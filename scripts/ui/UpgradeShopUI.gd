@@ -128,7 +128,7 @@ func _build_ui() -> void:
 		_buttons[key] = btn
 
 	var close_btn := Button.new()
-	close_btn.text = "Back to Sorting  [Tab / Esc]"
+	close_btn.text = "Back to Sorting  [U / Esc]"
 	close_btn.custom_minimum_size = Vector2(240, 42)
 	close_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	close_btn.pressed.connect(close_shop)

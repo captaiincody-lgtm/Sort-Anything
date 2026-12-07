@@ -1,10 +1,9 @@
 extends Node
 
-## Global SoundManager autoload: pooled tactile ASMR SFX + pentatonic combo scale + cozy music loop.
+## Global SoundManager autoload: pooled tactile ASMR SFX + studio FluidSynth upbeat Halloween BGM!
 
-const SFX_POOL_SIZE := 14
+const SFX_POOL_SIZE := 16
 
-# Two octaves of joyful C-major pentatonic pitch ratios for combo stacking!
 const PENTATONIC_RATIOS: Array[float] = [
 	1.000, 1.122, 1.260, 1.498, 1.682,
 	2.000, 2.245, 2.520, 2.997, 3.364,
@@ -28,20 +27,21 @@ func _ready() -> void:
 
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.bus = "Master"
-	_bgm_player.volume_db = -14.0
+	_bgm_player.volume_db = -10.5
 	add_child(_bgm_player)
 
-	if _streams.has("bgm_candy_shop"):
-		var bgm: AudioStream = _streams["bgm_candy_shop"]
-		if bgm is AudioStreamWAV:
-			(bgm as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
-			var wav := bgm as AudioStreamWAV
-			# Loop seamlessly over full sample length
-			var bytes_per_sample := 2 if wav.format == AudioStreamWAV.FORMAT_16_BITS else 1
-			var ch := 2 if wav.stereo else 1
-			wav.loop_begin = 0
-			wav.loop_end = int(wav.data.size() / max(1, bytes_per_sample * ch))
+	# Use our studio-synthesized upbeat Halloween OGG track!
+	var bgm_path := "res://assets/audio/bgm_halloween_upbeat.ogg"
+	if ResourceLoader.exists(bgm_path):
+		var bgm := load(bgm_path)
+		if bgm is AudioStreamOggVorbis:
+			(bgm as AudioStreamOggVorbis).loop = true
 		_bgm_player.stream = bgm
+	elif _streams.has("bgm_candy_shop"):
+		var fallback: AudioStream = _streams["bgm_candy_shop"]
+		if fallback is AudioStreamWAV:
+			(fallback as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+		_bgm_player.stream = fallback
 
 	GameState.settings_changed.connect(_apply_audio_settings)
 	_apply_audio_settings()
@@ -51,6 +51,14 @@ func _load_streams() -> void:
 	var names := [
 		"candy_pickup",
 		"candy_stack",
+		"jar_clink",
+		"lid_pop",
+		"chain_jingle",
+		"trinket_chime",
+		"kid_thankyou",
+		"crt_static",
+		"frank_buzz",
+		"rat_squeak",
 		"bag_pour",
 		"set_complete",
 		"radar_ping",
@@ -66,6 +74,10 @@ func _load_streams() -> void:
 		var path := "res://assets/audio/%s.wav" % n
 		if ResourceLoader.exists(path):
 			_streams[n] = load(path)
+
+
+func get_stream(name: String) -> AudioStream:
+	return _streams.get(name, null)
 
 
 func _apply_audio_settings() -> void:
@@ -95,7 +107,12 @@ func play_pickup(streak: int = 0) -> void:
 	play_sfx("candy_pickup", p, -5.0)
 
 
-func play_stack_combo(combo: int) -> void:
+func play_jar_combo(combo: int) -> void:
 	var idx := clampi(combo % PENTATONIC_RATIOS.size(), 0, PENTATONIC_RATIOS.size() - 1)
 	var ratio := PENTATONIC_RATIOS[idx]
-	play_sfx("candy_stack", ratio, -3.0)
+	play_sfx("jar_clink", ratio, -3.5)
+	play_sfx("candy_stack", ratio * 0.5, -9.0)
+
+
+func play_stack_combo(combo: int) -> void:
+	play_jar_combo(combo)

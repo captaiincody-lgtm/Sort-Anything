@@ -239,82 +239,67 @@ func _build_doors() -> void:
 
 
 func _decorate_halloween_candy_door(door_root: Node3D) -> void:
-	# 1. GIANT 3D CANDY WREATH mounted right on the front (+Z) of the door!
-	var wreath_candies := [
-		"lollipop", "snockers", "pb_cup", "candy_corn",
-		"gummy_worm", "eyeball_gum", "boo_mallow", "astro_crunch",
-		"sour_belt", "taffy_squish", "sour_skull", "mint_disc",
-	]
-	var wreath_center := Vector3(0.0, 1.48, 0.10)
-	var wreath_radius := 0.44
-	for i in range(wreath_candies.size()):
-		var ang := (float(i) / float(wreath_candies.size())) * TAU
-		var cid: String = wreath_candies[i]
-		var cnode := AssetHelper.instantiate_glb(CandyCatalog.get_model_path(cid), Vector3(1.95, 1.95, 1.95))
-		cnode.position = wreath_center + Vector3(cos(ang) * wreath_radius, sin(ang) * wreath_radius, 0.02)
-		# Tilt each candy outward so its colorful top/front faces into the hallway!
-		cnode.rotation = Vector3(PI * 0.5, 0.0, ang - PI * 0.5)
+	# Sleek, gothic, uncluttered candy indication!
+	# The gothic dark-oak & wrought-iron door already features a built-in stained-glass candy-jar emblem;
+	# accent it cleanly with ONE glowing glass apothecary candy jar on a small dark-wood pedestal beside
+	# the door, a single carved pumpkin lantern on the other side, and warm gothic porch light!
+	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.72)
+
+	# Small gothic pedestal + glowing display glass jar filled with colorful candies on the right!
+	var ped := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.42, 0.62, 0.42)
+	pm.material = dark_wood
+	ped.mesh = pm
+	ped.position = Vector3(0.98, 0.31, 0.30)
+	door_root.add_child(ped)
+
+	var disp_jar := AssetHelper.instantiate_glb("res://assets/models/props/candy_jar.glb", Vector3(0.75, 0.75, 0.75))
+	disp_jar.position = Vector3(0.98, 0.62, 0.30)
+	var gmat := StandardMaterial3D.new()
+	gmat.albedo_color = Color(0.84, 0.94, 1.0, 0.28)
+	gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gmat.roughness = 0.08
+	_apply_mat_rec(disp_jar, gmat)
+	door_root.add_child(disp_jar)
+
+	var disp_lid := AssetHelper.instantiate_glb("res://assets/models/props/jar_lid.glb", Vector3(0.75, 0.75, 0.75))
+	disp_lid.position = Vector3(0.98, 1.02, 0.30)
+	door_root.add_child(disp_lid)
+
+	# A few vivid 3D candies visible right inside the pedestal display jar!
+	var showcase := ["candy_corn", "lollipop", "pb_cup", "gummy_worm", "snockers", "eyeball_gum"]
+	for i in range(showcase.size()):
+		var ang := (float(i) / float(showcase.size())) * TAU
+		var cnode := AssetHelper.instantiate_glb(CandyCatalog.get_model_path(showcase[i]), Vector3(0.78, 0.78, 0.78))
+		cnode.position = Vector3(0.98 + cos(ang) * 0.08, 0.70 + float(i) * 0.045, 0.30 + sin(ang) * 0.08)
+		cnode.rotation = Vector3(0.3, ang, 0.2)
 		door_root.add_child(cnode)
 
-	# Crowning Golden King-Size Candy Bar right in the center of the wreath!
-	var center_bar := AssetHelper.instantiate_glb(CandyCatalog.get_model_path(CandyCatalog.GOLDEN_ID), Vector3(1.85, 1.85, 1.85))
-	center_bar.position = wreath_center + Vector3(0.0, 0.0, 0.04)
-	center_bar.rotation = Vector3(PI * 0.5, 0.0, 0.18)
-	door_root.add_child(center_bar)
+	# One tasteful subtle gothic candy icon crest centered cleanly on the door front
+	var crest := AssetHelper.instantiate_glb(CandyCatalog.get_model_path("candy_corn"), Vector3(1.65, 1.65, 1.65))
+	crest.position = Vector3(0.0, 2.66, 0.14)
+	door_root.add_child(crest)
 
-	# 2. Giant Crossed Rainbow Swirl-O-Pop Lollipops framing the top of the door!
-	for side_x in [-1.0, 1.0]:
-		var big_pop := AssetHelper.instantiate_glb(CandyCatalog.get_model_path("lollipop"), Vector3(3.4, 3.4, 3.4))
-		big_pop.position = Vector3(side_x * 0.48, 2.26, 0.14)
-		big_pop.rotation = Vector3(PI * 0.5, 0.0, side_x * 0.65)
-		door_root.add_child(big_pop)
+	# Single glowing Jack-o'-Lantern on the left side for moody gothic symmetry
+	var jack := AssetHelper.instantiate_glb("res://assets/models/props/jack_o_lantern.glb", Vector3(0.78, 0.78, 0.78))
+	jack.position = Vector3(-0.98, 0.0, 0.30)
+	door_root.add_child(jack)
 
-	# 3. Extra oversized candies studding the lower door panel!
-	var lower_showcase := [
-		["caramel_apple", Vector3(-0.34, 0.66, 0.10), Vector3(0.2, 0.0, 0.15)],
-		["jawbreaker", Vector3(0.0, 0.68, 0.11), Vector3(0.3, 0.4, 0.0)],
-		["gold_coin", Vector3(0.34, 0.66, 0.10), Vector3(PI * 0.5, 0.0, 0.0)],
-		["fizz_rocket", Vector3(-0.24, 0.36, 0.10), Vector3(PI * 0.5, 0.0, 0.25)],
-		["butter_drop", Vector3(0.24, 0.36, 0.10), Vector3(PI * 0.5, 0.0, -0.25)],
-	]
-	for item in lower_showcase:
-		var node := AssetHelper.instantiate_glb(CandyCatalog.get_model_path(item[0]), Vector3(2.1, 2.1, 2.1))
-		node.position = item[1]
-		node.rotation = item[2]
-		door_root.add_child(node)
-
-	# 4. Overflowing Pumpkin Trick-or-Treat Bucket + Spilled 3D Candies right at the doorstep (+Z)!
-	var pail := AssetHelper.instantiate_glb("res://assets/models/props/pumpkin_bucket.glb", Vector3(1.25, 1.25, 1.25))
-	pail.position = Vector3(-0.62, 0.0, 0.36)
-	pail.rotation.y = 0.45
-	door_root.add_child(pail)
-
-	var spill_types := ["snockers", "candy_corn", "pb_cup", "lollipop", "gummy_worm", "boo_mallow", "sour_belt", "eyeball_gum", "astro_crunch", "taffy_squish"]
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 3110
-	for k in range(16):
-		var sc := AssetHelper.instantiate_glb(CandyCatalog.get_model_path(spill_types[k % spill_types.size()]), Vector3(1.25, 1.25, 1.25))
-		if k < 6:
-			# Heaped overflowing out of the doorstep pumpkin bucket!
-			sc.position = Vector3(-0.62 + rng.randf_range(-0.14, 0.14), 0.26 + rng.randf_range(0.0, 0.12), 0.36 + rng.randf_range(-0.14, 0.14))
-		else:
-			# Spilled cheerfully across the doorstep in front of Door 1!
-			sc.position = Vector3(rng.randf_range(-0.78, 0.78), 0.015, rng.randf_range(0.24, 0.72))
-		sc.rotation = Vector3(rng.randf_range(-0.25, 0.25), rng.randf() * TAU, rng.randf_range(-0.25, 0.25))
-		door_root.add_child(sc)
-
-	# 5. Flanking glowing Jack-o'-Lanterns & warm candy-shop porch light on the hallway (+Z) side!
-	for px_off in [-1.05, 1.05]:
-		var jack := AssetHelper.instantiate_glb("res://assets/models/props/jack_o_lantern.glb", Vector3(0.85, 0.85, 0.85))
-		jack.position = Vector3(px_off, 0.0, 0.34)
-		door_root.add_child(jack)
-
+	# Moody amber-violet gothic sconce glow
 	var warm := OmniLight3D.new()
-	warm.position = Vector3(0.0, 2.05, 0.85)
-	warm.light_color = Color(1.0, 0.64, 0.22)
-	warm.light_energy = 2.4
-	warm.omni_range = 5.2
+	warm.position = Vector3(0.0, 2.2, 0.85)
+	warm.light_color = Color(1.0, 0.56, 0.22)
+	warm.light_energy = 1.9
+	warm.omni_range = 4.6
 	door_root.add_child(warm)
+
+
+func _apply_mat_rec(node: Node, mat: Material) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).material_override = mat
+	for c in node.get_children():
+		_apply_mat_rec(c, mat)
 
 
 func _setup_player() -> void:
@@ -440,6 +425,13 @@ func _setup_ui() -> void:
 	_pause_ui.resume_requested.connect(_toggle_pause)
 	add_child(_pause_ui)
 
+	_binder_ui = TrinketBinderUI.new()
+	_binder_ui.binder_closed.connect(_close_binder)
+	add_child(_binder_ui)
+
+
+var _binder_ui: TrinketBinderUI
+
 
 func _sync_pixel_shader() -> void:
 	if _pixel_overlay and _pixel_overlay.material is ShaderMaterial:
@@ -450,12 +442,36 @@ func _sync_pixel_shader() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
-		_toggle_pause()
+		if _binder_ui and _binder_ui.visible:
+			_close_binder()
+		else:
+			_toggle_pause()
 		get_viewport().set_input_as_handled()
 		return
-	if not _is_paused and event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+	if event.is_action_pressed("toggle_binder"):
+		if _binder_ui and _binder_ui.visible:
+			_close_binder()
+		elif not _is_paused:
+			_open_binder()
+		get_viewport().set_input_as_handled()
+		return
+	if not _is_paused and not (_binder_ui and _binder_ui.visible) and event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
 		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
 			_player.set_mouse_captured(true)
+
+
+func _open_binder() -> void:
+	_is_paused = true
+	_player.input_locked = true
+	_player.set_mouse_captured(false)
+	_binder_ui.open_binder()
+
+
+func _close_binder() -> void:
+	_binder_ui.visible = false
+	_is_paused = false
+	_player.input_locked = false
+	_player.set_mouse_captured(true)
 
 
 func _toggle_pause() -> void:

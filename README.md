@@ -1,33 +1,32 @@
 # Sort Anything! 🍬🎃
 
-A cozy, colorful, first-person **3D pixelated-style sorting game** built with **Godot 4** and **Blender 4**.
+A spooky-cozy, first-person **3D pixelated-style sorting game** built with **Godot 4**, **Blender 4**, and **FluidSynth**!
 
-Start in **The Sorting Hallway** — a whimsical room-select corridor lined with themed doors — and step through **Door 1: Halloween Candy** to sort **2,500 pieces** of overflowing, silly fake Halloween candy across **18 colorful varieties** into towering, neat stacks!
+Start in **The Sorting Hallway** — a whimsical room-select corridor — and step through the sleek gothic **Door 1: Halloween Candy** to sort **2,500 pieces** of overflowing Halloween candy across **18 colorful varieties** into glass apothecary candy jars, seal them, deliver them to smiling trick-or-treaters at the moonlit window, and build your interactive **Trinket Binder**!
 
 ---
 
 ## Features
 
-- **First-Person Mode-Selection Hallway (`Hallway.tscn`)**:
-  - Walk up to **Door 1: Halloween Candy** (flanked by glowing Jack-o'-Lanterns) to begin sorting.
-  - Peek and knock on **5 future themed teaser doors** (*Retro Toy Box*, *Wizard's Potion Pantry*, *Grandma's Button Tin*, *Arcade Prize Vault*, *Cozy Bookshop*).
-- **2,500 Overflowing 3D Pixel-Art Candies (`CandyRoom.tscn`)**:
-  - Powered by a custom `MultiMeshInstance3D` engine so all **2,500 candies** run smoothly at 60–120+ FPS.
-  - **5 Giant Patterned Halloween Bags** heaped to overflowing on a cozy checkered rug — press `E` on any bag to shake and pour a cascading candy waterfall!
-  - **18 Hilarious Fake Candy Varieties**, each with a custom Blender 3D mesh, nearest-neighbor pixel-art texture, and HUD icon:
-    *Snockers Bar, Spooky Peanut Cup, Zom-B-Gummies, Swirl-O-Pop, Hexa-Corn, BRAINZ Jawbreaker, Fizz-Rocket Roll, Wicked Sour Belt, Eyeball Gumball, Boo-Mallow, Astro-Crunch, Taffy Squish, Caramel Crunch Pop, Vamp-Licorice, Witch's Mint Disc, Goblin Gold Coin, Acid Skull Drop, and Butter-Spell Drop* — plus **5 hidden Golden King-Size Collector Bars**!
-- **Tactile Cozy Sorting Mechanics (Zero Pressure, Maximum Flow)**:
-  - **Auto-Claiming Sorting Trays**: Drop any candy onto an empty wooden tray to claim it for that variety — build your candy shop layout however you like!
-  - **Exact Multi-Layer Stacking**: Candies fly from your held Pumpkin Bucket in juicy arcs and snap into neat stacked pyramids & columns.
-  - **Pentatonic ASMR Audio Combos**: Rapidly stacking candies climbs a joyful C-major pentatonic marimba scale and multiplies your **Sugar Coins** (`x1` to `x5`).
-  - **Smart Same-Type Magnet (`Right-Click`)**: Pull ONLY matching candies from a wide upgradeable radius.
-  - **Candy Radar (`Q`)**: Makes stray candies hop up and shine with golden vertical light pillars so you never lose the last few pieces!
-  - **Candy Shop Upgrade Cart (`Tab` / `U` or `E` at the Cart)**: Upgrade your *Jumbo Pumpkin Bucket* (18 → 125 capacity), *Turbo Candy Scoop*, *Sugar-Sort Magnet*, *Sweet-Tooth Radar+*, *Sugar-Rush Sneakers*, and *Golden Pet Treat Jar*.
-- **Random Chaos Pet Events (Dog & Cat!)**:
-  - **Barnaby the Zoomies Pup** and **Mochi the Chaos Cat** periodically burst into the room and zoom through the **unsorted** candy bags, sending loose candies flying in colorful fountains across the room!
-  - **Sorted trays are always safe!** Press `E` near Barnaby or Mochi to pet them / give a Golden Treat for a heart explosion and bonus Sugar Coins. (Press `P` or open `Esc` Settings to summon a pet anytime — or toggle Pet Chaos Events OFF for pure zen mode!)
-- **Toggleable Retro Pixel-Art Camera Shader & Auto-Save**:
-  - Toggle the retro pixel post-process shader, audio/music, and pet chaos anytime in `Esc` Settings. Progress auto-saves every 30 seconds and on exit.
+- **Gothic Mode-Selection Hallway (`Hallway.tscn`)**:
+  - **Door 1: Halloween Candy** — Sleek dark-oak & wrought-iron gothic door with a built-in stained-glass candy-jar emblem, flanked by a glowing pedestal display jar and Jack-o'-Lantern.
+  - 5 future themed teaser doors you can walk up and knock on (*Retro Toy Box, Potion Pantry, Grandma's Button Tin, Arcade Prize Vault, Cozy Bookshop*).
+- **Clustered Glass Apothecary Candy Jars (`CandyRoom.tscn`)**:
+  - All **18 Glass Candy Jars** are grouped right next to each other on a stepped double-row gothic apothecary counter—so the only running around is collecting scattered candy!
+  - Pouring candy into a jar fills it visibly inside the clear glass; when a jar reaches **100% full**, a vintage **brass & cork lid drops and seals shut**!
+- **Moonlit Left-Wall Trick-or-Treat Delivery Window & Interactive Trinket Binder (`Tab`)**:
+  - Pick up any sealed 100% full Candy Jar (`E` / Click) and carry it to the **Left-Wall Window Sill**.
+  - A smiling pixelated-3D **Trick-or-Treater Kid** whose favorite candy matches that jar arrives outside in the moonlight, cheers *"Thank you!"*, takes the jar, and leaves one of **18 unique Halloween Trinkets** on the window sill!
+  - Pick up the trinket to add it to your **Leather-Bound Two-Page Trinket Binder (`Tab`)**, where every trinket hangs from a **segmented metal chain with physics-driven pendulum swinging**, metallic jingles, and custom click interactions!
+- **Creepy-Cozy Gothic Room Atmosphere**:
+  - Creepy mossy cobblestone brick floor, dark Victorian damask walls, draped pixel spiderwebs, and moody candlelight + moonlight.
+  - **Animatronic Frankenstein** in the corner (`[E]` to press the Try-Me button!).
+  - **Old Retro CRT Static TV** (`[E]` to turn the volume dial — **strictly MUTED at 0% by default** so it never makes noise unless you turn it up!).
+  - **Real Crawling & Rappelling Spiders** skittering across the bricks and dangling on silk threads.
+  - **Mischievous Scurrying Rats** that dart out of mouse-holes and carry loose candies to new spots (never touching your Candy Jars!).
+  - **Random Chaos Pet Events** (Barnaby the Zoomies Pup & Mochi the Chaos Cat — toggleable in `Esc` Settings).
+- **Upbeat Studio-Synthesized Halloween Soundtrack**:
+  - Composed in Python MIDI and rendered through **FluidSynth + FluidR3_GM SoundFont** (`bgm_halloween_upbeat.ogg`) with bouncy Xylophone, Harpsichord, Pizzicato Strings, Upright Bass, Pipe Organ, Celesta, and Skeleton Woodblocks!
 
 ---
 
@@ -36,32 +35,31 @@ Start in **The Sorting Hallway** — a whimsical room-select corridor lined with
 | Input | Action |
 | :--- | :--- |
 | `W A S D` / Arrows | Walk around |
-| `Shift` | Sprint |
-| `Space` | Cozy hop |
-| `C` / `Ctrl` | Crouch close to floor candy |
-| `Left-Click` (Hold) | Scoop loose candy into Pumpkin Bucket / Rapid-stack onto Sorting Tray |
-| `Right-Click` (Hold) | **Smart Magnet**: vacuum ONLY matching candy variety |
+| `Shift` / `Space` / `C` | Sprint / Hop / Crouch close to floor candy |
+| `Left-Click` (Hold) | Scoop loose candy into Pumpkin Bucket / Pour into Glass Candy Jar |
+| `Right-Click` (Hold) | **Smart Magnet**: vacuum ONLY matching candy variety (or set down carried jar) |
 | `Mouse Wheel` / `1–9` | Switch active candy in your Pumpkin Bucket |
-| `E` | Shake overflowing bag / Pet Barnaby or Mochi / Open Cart / Open Doors |
+| `E` | Carry full sealed jar / Place jar at Window / Pick up Trinket / Shake Bag / CRT TV Dial / Frankenstein / Pet / Doors |
+| `Tab` | Open **Interactive Two-Page Trinket Binder** |
+| `U` | Open **Candy Shop Upgrade Cart** |
 | `Q` | **Candy Radar Ping** (highlights stray loose candies!) |
-| `Tab` / `U` | Open Candy Shop Upgrades anywhere |
-| `P` | Summon Barnaby or Mochi immediately (for fun!) |
+| `P` | Summon Barnaby or Mochi immediately |
 | `Esc` | Pause & Cozy Settings |
 
 ---
 
-## How to Run in Godot 4
+## How to Run in Godot 4.7+
 
-1. Open **Godot 4.3+** (tested with Godot 4.7.2).
-2. Click **Import** and select `project.godot` in this folder.
-3. Wait a few seconds for Godot to import the `.glb` models, pixel textures, and `.wav` sounds, then press **F5 (Play)**!
+1. Pull/clone this repo and open `project.godot` in **Godot 4.7.2** (or newer).
+2. Press **F5 (Play)**!
 
-## Regenerating the Blender 3D Art & Audio
-
-All 3D assets are generated reproducibly with Blender 4 (`blender_src/*.blend` source files are also included):
+## Regenerating Art & Music
 
 ```bash
 python3 art_pipeline/generate_textures.py
+python3 art_pipeline/generate_gothic_assets.py
 python3 art_pipeline/generate_audio.py
+python3 art_pipeline/generate_halloween_music.py
 blender --background --python art_pipeline/generate_blender_assets.py
+blender --background --python art_pipeline/generate_gothic_blender.py
 ```

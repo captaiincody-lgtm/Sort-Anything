@@ -140,7 +140,7 @@ func _build_ui() -> void:
 	root.add_child(hint_panel)
 
 	_controls_hint = Label.new()
-	_controls_hint.text = "[LMB] Hold Scoop / Stack\n[RMB] Same-Type Magnet\n[Scroll] Pick Active Candy\n[E] Shake Bag / Pet / Shop\n[Q] Candy Radar  [Tab] Shop\n[C] Crouch   [Esc] Settings"
+	_controls_hint.text = "[LMB] Scoop / Fill Candy Jar\n[RMB] Same-Type Magnet\n[Scroll] Pick Active Candy\n[E] Carry Full Jar / Window / TV / Bag\n[Tab] Trinket Binder   [U] Shop\n[Q] Radar   [C] Crouch   [Esc] Menu"
 	_controls_hint.add_theme_font_size_override("font_size", 13)
 	_controls_hint.add_theme_color_override("font_color", Color(0.95, 0.90, 1.0))
 	hint_panel.add_child(_controls_hint)
@@ -242,12 +242,12 @@ func _build_ui() -> void:
 	bot_vbox.add_child(_bucket_row)
 
 
-func set_progress(sorted: int, total: int, sets_done: int, golden: int) -> void:
+func set_progress(sorted: int, total: int, sets_done: int, golden: int, trinkets: int = 0) -> void:
 	var pct := (float(sorted) / maxf(1.0, float(total))) * 100.0
 	_progress_bar.max_value = total
 	_progress_bar.value = sorted
 	_progress_label.text = "HALLOWEEN CANDY: %d / %d (%.1f%%)" % [sorted, total, pct]
-	_stats_label.text = "Sets Complete: %d / %d   •   Golden King-Size Bars: %d / 5" % [sets_done, CandyCatalog.get_variety_count(), golden]
+	_stats_label.text = "Jars Sealed: %d / %d   •   Binder Trinkets: %d / 18   •   Golden Bars: %d / 5" % [sets_done, CandyCatalog.get_variety_count(), trinkets, golden]
 
 
 func set_coins(coins: int) -> void:

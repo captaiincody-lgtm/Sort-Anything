@@ -1,11 +1,12 @@
 extends Node
 
-## Global GameState autoload: progression, upgrades, cozy settings, and save/load persistence.
+## Global GameState autoload: progression, upgrades, trinket binder collection, settings, and persistence.
 
 signal coins_changed(new_coins: int)
 signal upgrades_changed()
 signal settings_changed()
 signal progress_updated(sorted_count: int, total_count: int)
+signal trinkets_changed()
 
 const SAVE_PATH := "user://sort_anything_save.json"
 
@@ -15,6 +16,10 @@ var halloween_total: int = 2500
 var halloween_sets_completed: int = 0
 var golden_candies_found: int = 0
 var best_combo: int = 0
+
+# Collected Halloween trinket IDs & delivered candy type indices!
+var trinkets_collected: Array[String] = []
+var delivered_types: Array[int] = []
 
 # Upgrade levels (0 to max_level)
 var upgrades: Dictionary = {
@@ -36,7 +41,7 @@ const UPGRADE_DEFS: Dictionary = {
 	},
 	"scoop": {
 		"name": "Turbo Candy Scoop",
-		"desc": "Vacuum & stack candies super fast with a wider reach!",
+		"desc": "Vacuum & pour candies into jars super fast with wider reach!",
 		"max": 4,
 		"costs": [75, 180, 360, 650],
 		"values_label": ["Lv.1", "Lv.2", "Lv.3", "Lv.4", "MAX"],
@@ -57,7 +62,7 @@ const UPGRADE_DEFS: Dictionary = {
 	},
 	"sneakers": {
 		"name": "Sugar-Rush Sneakers",
-		"desc": "Zip smoothly between candy bags and sorting tables!",
+		"desc": "Zip smoothly between bags, candy jars, and the delivery window!",
 		"max": 3,
 		"costs": [65, 175, 360],
 		"values_label": ["100%", "118%", "136%", "155%"],
@@ -75,11 +80,11 @@ const UPGRADE_DEFS: Dictionary = {
 var pet_chaos_enabled: bool = true
 var pixel_camera_enabled: bool = true
 var pixel_size: float = 2.0
-var mouse_sensitivity: float = 0.0024
+var mouse_sensitivity: float = 0.0028
 var master_volume: float = 0.85
 var bgm_enabled: bool = true
 
-# Saved room state (tray assignments & counts)
+# Saved room state (jar assignments, counts, sealed/delivered states)
 var saved_room_state: Dictionary = {}
 
 
@@ -100,7 +105,8 @@ func _register_input_actions() -> void:
 		"crouch": [KEY_C, KEY_CTRL],
 		"interact": [KEY_E],
 		"radar_ping": [KEY_Q],
-		"toggle_shop": [KEY_TAB, KEY_U],
+		"toggle_binder": [KEY_TAB],
+		"toggle_shop": [KEY_U],
 		"trigger_pet": [KEY_P],
 	}
 	for action_name in key_bindings.keys():
@@ -130,6 +136,25 @@ func add_coins(amount: int) -> void:
 		return
 	sugar_coins += amount
 	coins_changed.emit(sugar_coins)
+
+
+func collect_trinket(trinket_id: String) -> bool:
+	if trinket_id == "" or trinkets_collected.has(trinket_id):
+		return false
+	trinkets_collected.append(trinket_id)
+	trinkets_changed.emit()
+	save_game()
+	return true
+
+
+func has_trinket(trinket_id: String) -> bool:
+	return trinkets_collected.has(trinket_id)
+
+
+func mark_jar_delivered(type_idx: int) -> void:
+	if not delivered_types.has(type_idx):
+		delivered_types.append(type_idx)
+		save_game()
 
 
 func can_buy_upgrade(key: String) -> bool:
@@ -173,7 +198,7 @@ func get_scoop_interval() -> float:
 
 
 func get_stack_interval() -> float:
-	var intervals := [0.095, 0.070, 0.050, 0.036, 0.024]
+	var intervals := [0.09, 0.065, 0.048, 0.034, 0.022]
 	return intervals[clampi(int(upgrades.get("scoop", 0)), 0, intervals.size() - 1)]
 
 
@@ -227,6 +252,8 @@ func save_game() -> void:
 		"halloween_sets_completed": halloween_sets_completed,
 		"golden_candies_found": golden_candies_found,
 		"best_combo": best_combo,
+		"trinkets_collected": trinkets_collected,
+		"delivered_types": delivered_types,
 		"upgrades": upgrades,
 		"settings": {
 			"pet_chaos_enabled": pet_chaos_enabled,
@@ -260,6 +287,16 @@ func load_game() -> void:
 	halloween_sets_completed = int(parsed.get("halloween_sets_completed", 0))
 	golden_candies_found = int(parsed.get("golden_candies_found", 0))
 	best_combo = int(parsed.get("best_combo", 0))
+	trinkets_collected.clear()
+	var tc = parsed.get("trinkets_collected", [])
+	if typeof(tc) == TYPE_ARRAY:
+		for item in tc:
+			trinkets_collected.append(str(item))
+	delivered_types.clear()
+	var dt = parsed.get("delivered_types", [])
+	if typeof(dt) == TYPE_ARRAY:
+		for item in dt:
+			delivered_types.append(int(item))
 	var u = parsed.get("upgrades", {})
 	if typeof(u) == TYPE_DICTIONARY:
 		for k in upgrades.keys():
@@ -269,7 +306,7 @@ func load_game() -> void:
 		pet_chaos_enabled = bool(s.get("pet_chaos_enabled", true))
 		pixel_camera_enabled = bool(s.get("pixel_camera_enabled", true))
 		pixel_size = float(s.get("pixel_size", 2.0))
-		mouse_sensitivity = float(s.get("mouse_sensitivity", 0.0024))
+		mouse_sensitivity = float(s.get("mouse_sensitivity", 0.0028))
 		master_volume = float(s.get("master_volume", 0.85))
 		bgm_enabled = bool(s.get("bgm_enabled", true))
 	var rs = parsed.get("room_state", {})
@@ -281,6 +318,9 @@ func reset_halloween_room() -> void:
 	halloween_sorted = 0
 	halloween_sets_completed = 0
 	golden_candies_found = 0
+	trinkets_collected.clear()
+	delivered_types.clear()
 	saved_room_state = {}
 	progress_updated.emit(0, halloween_total)
+	trinkets_changed.emit()
 	save_game()

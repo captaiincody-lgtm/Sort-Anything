@@ -1,31 +1,39 @@
 class_name CandyRoomController
 extends Node3D
 
-## Main Halloween Candy Sorting Parlor Controller!
-## Coordinates the warm candy-shop room, 5 giant overflowing bags, 2,500 candies across 18 varieties,
-## 18 auto-claiming Sorting Trays, Upgrade Cart, Sorting Combos, Candy Radar, and Chaos Pet Events!
+## Gothic-Cozy Halloween Candy Sorting Room!
+## - Creepy mossy brick floor, dark Victorian walls with spiderwebs, moody candlelight & moonlight!
+## - ALL 18 Glass Candy Jars clustered conveniently on a stepped double-row apothecary counter!
+## - Fill a jar to 100% -> brass/cork lid snaps shut -> press [E] to carry it to the Left Window!
+## - A smiling Trick-or-Treater Kid arrives outside ("Thank you!"), grabs their favorite candy jar,
+##   and leaves a gleaming Halloween Trinket on the sill -> pick it up & open your Binder with [Tab]!
+## - Includes: Retro CRT Static TV (SILENT by default; [E] turns volume dial), Animatronic Frankenstein,
+##   real crawling/rappelling Spiders, candy-relocating Rats, Upgrade Cart [U], and Chaos Pets [P]!
 
 signal exit_to_hallway_requested()
 
 var _player: FirstPersonController
 var _candy_mgr: CandyManager
 var _pet_event: PetChaosEvent
+var _delivery_window: DeliveryWindow
+var _decor: GothicDecorAndCritters
 var _hud: RoomHUD
+var _binder_ui: TrinketBinderUI
 var _shop_ui: UpgradeShopUI
 var _pause_ui: PauseSettingsUI
 var _pixel_overlay: ColorRect
 
-var _trays: Array[SortingTray] = []
+var _jars: Array[CandyJar] = []
 var _bags: Array[CandyBag] = []
-var _hovered_tray: SortingTray = null
+var _hovered_jar: CandyJar = null
+var _carried_jar: CandyJar = null
 
-# Sorting combo & timers
 var _combo_count: int = 0
 var _combo_timer: float = 0.0
 var _scoop_cd: float = 0.0
-var _stack_cd: float = 0.0
+var _deposit_cd: float = 0.0
 var _radar_cd: float = 0.0
-var _pet_spawn_timer: float = 115.0
+var _pet_spawn_timer: float = 125.0
 var _autosave_timer: float = 30.0
 var _pickup_streak: int = 0
 var _ui_open: bool = false
@@ -34,8 +42,9 @@ var _victory_celebrated: bool = false
 
 func _ready() -> void:
 	_setup_environment()
-	_build_room_architecture()
-	_build_tables_and_trays()
+	_build_gothic_room_architecture()
+	_build_clustered_jar_counter()
+	_build_left_delivery_window()
 	_build_overflowing_bags()
 	_build_shop_cart_and_exit_door()
 	_setup_player()
@@ -43,11 +52,16 @@ func _ready() -> void:
 	_candy_mgr = CandyManager.new()
 	_candy_mgr.name = "CandyManager"
 	add_child(_candy_mgr)
-	_candy_mgr.initialize(_player, _trays, _bags)
-	_candy_mgr.candy_picked_up.connect(_on_candy_picked_up)
-	_candy_mgr.candy_stacked.connect(_on_candy_stacked)
+	_candy_mgr.initialize(_player, _jars, _bags)
+	_candy_mgr.candy_jarred.connect(_on_candy_jarred)
 	_candy_mgr.golden_candy_found.connect(_on_golden_found)
 	_candy_mgr.bucket_changed.connect(_refresh_bucket_ui)
+
+	_decor = GothicDecorAndCritters.new()
+	_decor.name = "GothicDecorAndCritters"
+	add_child(_decor)
+	_decor.setup(_candy_mgr)
+	_decor.rat_moved_candy.connect(_on_rat_moved_candy)
 
 	_pet_event = PetChaosEvent.new()
 	_pet_event.name = "PetChaosEvent"
@@ -61,39 +75,41 @@ func _ready() -> void:
 	GameState.settings_changed.connect(_sync_pixel_shader)
 	GameState.coins_changed.connect(func(c): _hud.set_coins(c))
 	GameState.upgrades_changed.connect(_refresh_bucket_ui)
+	GameState.trinkets_changed.connect(_refresh_progress_hud)
 	_sync_pixel_shader()
 	_refresh_all_hud()
 
-	_hud.show_toast("Welcome to Halloween Candy Sort! 2,500 pieces across 18 tasty varieties!", 4.5, Color(1.0, 0.62, 0.16))
+	_hud.show_toast("Fill the 18 Glass Candy Jars, seal them, and deliver to the Left Window! Press [Tab] for your Trinket Binder!", 5.2, Color(1.0, 0.65, 0.20))
 
 
 func _setup_environment() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.14, 0.07, 0.22)
+	e.background_color = Color(0.05, 0.03, 0.09)
+	# Moody, atmospheric creepy-cozy gothic ambient light (darker so candlelight, neon candy & moon pop!)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(1.0, 0.90, 0.84)
-	e.ambient_light_energy = 0.72
+	e.ambient_light_color = Color(0.46, 0.38, 0.60)
+	e.ambient_light_energy = 0.44
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.environment = e
 	add_child(env)
 
-	# Warm candy-shop overhead lighting!
-	var main_light := DirectionalLight3D.new()
-	main_light.rotation_degrees = Vector3(-62.0, 28.0, 0.0)
-	main_light.light_color = Color(1.0, 0.95, 0.88)
-	main_light.light_energy = 0.85
-	main_light.shadow_enabled = true
-	add_child(main_light)
+	# Soft dramatic moonlight directional fill
+	var moon_dir := DirectionalLight3D.new()
+	moon_dir.rotation_degrees = Vector3(-56.0, -32.0, 0.0)
+	moon_dir.light_color = Color(0.76, 0.80, 1.0)
+	moon_dir.light_energy = 0.42
+	moon_dir.shadow_enabled = true
+	add_child(moon_dir)
 
-	# Cozy colorful candy-shop warm/magical ceiling pools
+	# Atmospheric pools of warm flickering candle/lantern light over the jar counter & overflowing bags!
 	var light_spots := [
-		[Vector3(0.0, 3.6, 0.0), Color(1.0, 0.88, 0.72), 2.1, 11.0],
-		[Vector3(-4.8, 3.2, -3.5), Color(1.0, 0.72, 0.42), 1.4, 8.5],
-		[Vector3(4.8, 3.2, -3.5), Color(0.95, 0.65, 1.0), 1.4, 8.5],
-		[Vector3(-4.8, 3.2, 3.2), Color(1.0, 0.78, 0.50), 1.3, 8.0],
-		[Vector3(4.8, 3.2, 3.2), Color(1.0, 0.75, 0.45), 1.3, 8.0],
+		[Vector3(0.0, 3.3, -3.4), Color(1.0, 0.72, 0.36), 2.1, 8.8],     # Warm apothecary jar counter pool
+		[Vector3(-2.6, 3.1, -3.6), Color(1.0, 0.66, 0.28), 1.3, 6.2],
+		[Vector3(2.6, 3.1, -3.6), Color(1.0, 0.66, 0.28), 1.3, 6.2],
+		[Vector3(0.0, 3.4, 1.2), Color(1.0, 0.68, 0.34), 1.9, 9.2],      # Central overflowing bags pool
+		[Vector3(-3.8, 2.8, 5.2), Color(0.95, 0.52, 0.26), 1.1, 6.5],    # Upgrade cart glow
 	]
 	for ls in light_spots:
 		var ol := OmniLight3D.new()
@@ -123,112 +139,115 @@ func _make_static_box(size: Vector3, pos: Vector3, mat: Material) -> StaticBody3
 	return sb
 
 
-func _build_room_architecture() -> void:
-	# Room dimensions: 14.4m wide (X: -7.2..7.2) x 13.4m deep (Z: -6.7..6.7) x 4.4m tall
-	var floor_mat := AssetHelper.make_pixel_material("res://assets/textures/props/wood_warm.png", 0.72, Vector3(7.0, 7.0, 1.0))
-	var wall_mat := AssetHelper.make_pixel_material("res://assets/textures/props/candy_wallpaper.png", 0.84, Vector3(6.0, 2.0, 1.0))
-	var rug_mat := AssetHelper.make_pixel_material("res://assets/textures/props/halloween_rug.png", 0.92, Vector3(3.0, 3.0, 1.0))
+func _build_gothic_room_architecture() -> void:
+	# Room: X = -7.2..7.2, Z = -6.7..6.7, Height = 4.4m
+	var brick_mat := AssetHelper.make_pixel_material("res://assets/textures/props/creepy_brick_floor.png", 0.86, Vector3(9.0, 9.0, 1.0))
+	var wall_mat := AssetHelper.make_pixel_material("res://assets/textures/props/gothic_wall.png", 0.88, Vector3(6.0, 1.6, 1.0))
 	var ceil_mat := StandardMaterial3D.new()
-	ceil_mat.albedo_color = Color(0.20, 0.11, 0.30)
+	ceil_mat.albedo_color = Color(0.09, 0.06, 0.14)
+	var beam_mat := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.8, Vector3(4.0, 1.0, 1.0))
 
-	_make_static_box(Vector3(14.8, 0.2, 13.8), Vector3(0.0, -0.1, 0.0), floor_mat)
+	# Creepy Mossy Cobblestone Brick Floor & Dark Ceiling!
+	_make_static_box(Vector3(14.8, 0.2, 13.8), Vector3(0.0, -0.1, 0.0), brick_mat)
 	_make_static_box(Vector3(14.8, 0.2, 13.8), Vector3(0.0, 4.5, 0.0), ceil_mat)
-	_make_static_box(Vector3(0.2, 4.6, 13.8), Vector3(-7.3, 2.2, 0.0), wall_mat)
-	_make_static_box(Vector3(0.2, 4.6, 13.8), Vector3(7.3, 2.2, 0.0), wall_mat)
-	_make_static_box(Vector3(14.8, 4.6, 0.2), Vector3(0.0, 2.2, -6.8), wall_mat)
-	_make_static_box(Vector3(14.8, 4.6, 0.2), Vector3(0.0, 2.2, 6.8), wall_mat)
 
-	# Giant central cozy Halloween checkered rug!
-	var rug := MeshInstance3D.new()
-	var rmesh := PlaneMesh.new()
-	rmesh.size = Vector2(7.8, 6.6)
-	rmesh.material = rug_mat
-	rug.mesh = rmesh
-	rug.position = Vector3(0.0, 0.012, -0.2)
-	add_child(rug)
+	# Dark Gothic Victorian Walls (leave clean framed window opening on the Left/West wall around Z = 0.2!)
+	_make_static_box(Vector3(0.2, 4.6, 13.8), Vector3(7.3, 2.2, 0.0), wall_mat)   # East Wall
+	_make_static_box(Vector3(14.8, 4.6, 0.2), Vector3(0.0, 2.2, -6.8), wall_mat) # North Wall
+	_make_static_box(Vector3(14.8, 4.6, 0.2), Vector3(0.0, 2.2, 6.8), wall_mat)  # South Wall
 
-	# Festive Jack-o'-Lanterns in room corners!
-	for corner in [Vector3(-6.4, 0.0, -5.8), Vector3(6.4, 0.0, -5.8), Vector3(-6.4, 0.0, 5.8), Vector3(6.4, 0.0, 5.8)]:
-		var jack := AssetHelper.instantiate_glb("res://assets/models/props/jack_o_lantern.glb", Vector3(1.15, 1.15, 1.15))
+	# West (Left-Hand) Wall split around the Gothic Delivery Window (Z = -0.85 .. +1.25, Y = 0.95 .. 2.95)
+	_make_static_box(Vector3(0.2, 4.6, 5.95), Vector3(-7.3, 2.2, -3.82), wall_mat) # North segment
+	_make_static_box(Vector3(0.2, 4.6, 5.55), Vector3(-7.3, 2.2, 4.02), wall_mat)  # South segment
+	_make_static_box(Vector3(0.2, 0.96, 2.2), Vector3(-7.3, 0.48, 0.2), wall_mat)  # Under window sill
+	_make_static_box(Vector3(0.2, 1.55, 2.2), Vector3(-7.3, 3.72, 0.2), wall_mat)  # Above window
+
+	# Dark wooden gothic ceiling rafters!
+	for rz in [-4.5, -1.5, 1.5, 4.5]:
+		var beam := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(14.6, 0.24, 0.26)
+		bm.material = beam_mat
+		beam.mesh = bm
+		beam.position = Vector3(0.0, 4.30, rz)
+		add_child(beam)
+
+	# Glowing Jack-o'-Lanterns tucked in spooky corners
+	for corner in [Vector3(-6.2, 0.0, -5.8), Vector3(-6.2, 0.0, 5.8)]:
+		var jack := AssetHelper.instantiate_glb("res://assets/models/props/jack_o_lantern.glb", Vector3(1.05, 1.05, 1.05))
 		jack.position = corner
 		add_child(jack)
 		jack.look_at(Vector3(0.0, 0.3, 0.0), Vector3.UP)
 
-	# Playful colorful paper bunting flags strung overhead across the ceiling!
-	var flag_colors := [
-		Color(1.0, 0.48, 0.12),
-		Color(0.72, 0.24, 0.96),
-		Color(0.32, 0.95, 0.42),
-		Color(1.0, 0.28, 0.62),
-		Color(1.0, 0.88, 0.22),
-	]
-	for row_z in [-3.4, 0.0, 3.4]:
-		for i in range(13):
-			var u := float(i) / 12.0
-			var fx := lerpf(-6.6, 6.6, u)
-			var sag := sin(u * PI) * 0.55
-			var flag := MeshInstance3D.new()
-			var fm := PrismMesh.new()
-			fm.size = Vector3(0.34, 0.42, 0.04)
-			var fmat := StandardMaterial3D.new()
-			fmat.albedo_color = flag_colors[(i + int(absf(row_z))) % flag_colors.size()]
-			fmat.emission_enabled = true
-			fmat.emission = fmat.albedo_color
-			fmat.emission_energy_multiplier = 0.28
-			fm.material = fmat
-			flag.mesh = fm
-			flag.position = Vector3(fx, 3.72 - sag, row_z)
-			flag.rotation_degrees.z = 180.0
-			add_child(flag)
+
+func _build_clustered_jar_counter() -> void:
+	"""ALL 18 Glass Candy Jars clustered tightly together in 2 stepped rows of 9 on a gothic
+	apothecary counter! Everything is right within easy reach so you never run miles between jars."""
+	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.68, Vector3(4.0, 1.0, 1.0))
+
+	# Main front counter tier (Height = 0.80m, Width = 7.4m, centered at Z = -4.8)
+	_make_static_box(Vector3(7.4, 0.80, 1.55), Vector3(0.0, 0.40, -4.95), dark_wood)
+	# Stepped rear riser tier so back-row jars are elevated & super easy to see and aim at!
+	_make_static_box(Vector3(7.4, 0.34, 0.72), Vector3(0.0, 0.97, -5.36), dark_wood)
+
+	# Overhead gothic apothecary header sign
+	var sign := Label3D.new()
+	sign.text = "★ APOTHECARY CANDY JARS (18 VARIETIES) ★\nFill a jar to 100% → Lid seals → Carry to Left Window!"
+	sign.font_size = 26
+	sign.outline_size = 8
+	sign.outline_modulate = Color(0.08, 0.04, 0.14)
+	sign.modulate = Color(1.0, 0.88, 0.45)
+	sign.pixel_size = 0.0034
+	sign.position = Vector3(0.0, 2.55, -5.55)
+	add_child(sign)
+
+	_jars.clear()
+	var jar_idx := 0
+	# Front row: 9 jars (X = -3.12 .. +3.12, spacing = 0.78m, Z = -4.54, Y = 0.80)
+	for col in range(9):
+		var jx := -3.12 + float(col) * 0.78
+		var jar := CandyJar.new()
+		jar.name = "CandyJar_%02d" % jar_idx
+		jar.position = Vector3(jx, 0.80, -4.54)
+		add_child(jar)
+		jar.setup(jar_idx)
+		jar.jar_sealed.connect(_on_jar_sealed)
+		_jars.append(jar)
+		jar_idx += 1
+
+	# Back elevated row: 9 jars (X = -3.12 .. +3.12, Z = -5.34, Y = 1.14)
+	for col in range(9):
+		var jx := -3.12 + float(col) * 0.78
+		var jar := CandyJar.new()
+		jar.name = "CandyJar_%02d" % jar_idx
+		jar.position = Vector3(jx, 1.14, -5.34)
+		add_child(jar)
+		jar.setup(jar_idx)
+		jar.jar_sealed.connect(_on_jar_sealed)
+		_jars.append(jar)
+		jar_idx += 1
 
 
-func _build_tables_and_trays() -> void:
-	"""Creates 3 wide perimeter candy-shop sorting counters holding all 18 Sorting Trays!
-	6 on Left Wall, 6 on Back (North) Wall, 6 on Right Wall — spacious, clean, and joyful!"""
-	var table_mat := AssetHelper.make_pixel_material("res://assets/textures/props/wood_warm.png", 0.65, Vector3(3.0, 1.0, 1.0))
-	var table_h := 0.78
-
-	# Back (North) long sorting counter (6 trays: X = -3.75 .. +3.75)
-	_make_static_box(Vector3(9.4, table_h, 1.25), Vector3(0.0, table_h * 0.5, -5.9), table_mat)
-	# Left (West) long sorting counter (6 trays: Z = -4.2 .. +3.3)
-	_make_static_box(Vector3(1.25, table_h, 9.4), Vector3(-6.35, table_h * 0.5, -0.45), table_mat)
-	# Right (East) long sorting counter (6 trays: Z = -4.2 .. +3.3)
-	_make_static_box(Vector3(1.25, table_h, 9.4), Vector3(6.35, table_h * 0.5, -0.45), table_mat)
-
-	var tray_configs: Array[Array] = []
-	# 6 Back Wall trays (facing +Z toward player)
-	for i in range(6):
-		var tx := -3.75 + float(i) * 1.50
-		tray_configs.append([Vector3(tx, table_h, -5.85), 0.0])
-	# 6 Left Wall trays (facing +X toward room center)
-	for i in range(6):
-		var tz := -4.2 + float(i) * 1.50
-		tray_configs.append([Vector3(-6.30, table_h, tz), PI * 0.5])
-	# 6 Right Wall trays (facing -X toward room center)
-	for i in range(6):
-		var tz := -4.2 + float(i) * 1.50
-		tray_configs.append([Vector3(6.30, table_h, tz), -PI * 0.5])
-
-	_trays.clear()
-	for idx in range(tray_configs.size()):
-		var tray := SortingTray.new()
-		tray.name = "SortingTray_%02d" % idx
-		tray.position = tray_configs[idx][0]
-		tray.rotation.y = tray_configs[idx][1]
-		add_child(tray)
-		tray.setup(idx)
-		tray.set_completed.connect(_on_tray_set_completed)
-		_trays.append(tray)
+func _build_left_delivery_window() -> void:
+	"""Gothic Delivery Window on the Left-Hand (West) Wall!"""
+	_delivery_window = DeliveryWindow.new()
+	_delivery_window.name = "DeliveryWindow"
+	_delivery_window.position = Vector3(-7.12, 0.96, 0.2)
+	_delivery_window.rotation.y = PI * 0.5 # Local +Z faces INTO the room (+X), -Z is OUTSIDE!
+	add_child(_delivery_window)
+	_delivery_window.delivery_started.connect(_on_delivery_started)
+	_delivery_window.trinket_left_on_sill.connect(_on_trinket_left)
+	_delivery_window.trinket_picked_up.connect(_on_trinket_picked_up)
 
 
 func _build_overflowing_bags() -> void:
-	"""5 giant colorful overflowing Halloween trick-or-treat bags on the central checkered rug!"""
+	"""5 Giant Overflowing Halloween Candy Bags spread across the creepy brick floor!"""
 	var bag_layout := [
-		["bag_pumpkin", Vector3(-1.55, 0.0, -0.85), 0.3],
-		["bag_witch", Vector3(1.60, 0.0, -0.95), -0.45],
-		["bag_ghost", Vector3(0.0, 0.0, 0.15), 0.12],
-		["bag_stripe", Vector3(-1.75, 0.0, 1.25), 0.8],
-		["bag_bat", Vector3(1.75, 0.0, 1.15), -0.7],
+		["bag_pumpkin", Vector3(-1.85, 0.0, 0.35), 0.35],
+		["bag_witch", Vector3(1.90, 0.0, 0.25), -0.45],
+		["bag_ghost", Vector3(0.0, 0.0, 1.35), 0.12],
+		["bag_stripe", Vector3(-2.15, 0.0, 2.55), 0.8],
+		["bag_bat", Vector3(2.15, 0.0, 2.45), -0.7],
 	]
 	_bags.clear()
 	for i in range(bag_layout.size()):
@@ -243,10 +262,10 @@ func _build_overflowing_bags() -> void:
 
 
 func _build_shop_cart_and_exit_door() -> void:
-	# Striped Candy Shop Upgrade Kiosk near South-West corner!
+	# Candy Shop Upgrade Cart near South-West corner ([E] or [U]!)
 	var cart := StaticBody3D.new()
 	cart.collision_layer = 1 | 4
-	cart.position = Vector3(-3.8, 0.0, 5.75)
+	cart.position = Vector3(-4.0, 0.0, 5.75)
 	cart.rotation.y = PI
 	cart.set_meta("upgrade_cart", true)
 	var ccol := CollisionShape3D.new()
@@ -257,18 +276,18 @@ func _build_shop_cart_and_exit_door() -> void:
 	cart.add_child(ccol)
 	cart.add_child(AssetHelper.instantiate_glb("res://assets/models/props/candy_cart.glb", Vector3.ONE))
 	var clbl := Label3D.new()
-	clbl.text = "★ UPGRADE SHOP ★\n[E] or [Tab] to Spend Coins!"
-	clbl.font_size = 26
+	clbl.text = "★ UPGRADE CART ★\n[E] or [U] to Spend Coins!"
+	clbl.font_size = 24
 	clbl.outline_size = 8
-	clbl.outline_modulate = Color(0.18, 0.05, 0.25)
-	clbl.modulate = Color(1.0, 0.90, 0.35)
-	clbl.pixel_size = 0.0036
+	clbl.outline_modulate = Color(0.14, 0.04, 0.20)
+	clbl.modulate = Color(1.0, 0.88, 0.35)
+	clbl.pixel_size = 0.0034
 	clbl.position = Vector3(0.0, 2.75, 0.0)
 	clbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	cart.add_child(clbl)
 	add_child(cart)
 
-	# Return-to-Hallway Door on South Wall!
+	# Return-to-Hallway Gothic Door on South Wall!
 	var door := StaticBody3D.new()
 	door.collision_layer = 1 | 4
 	door.position = Vector3(0.0, 0.0, 6.62)
@@ -279,15 +298,15 @@ func _build_shop_cart_and_exit_door() -> void:
 	dcol.shape = dbox
 	dcol.position = Vector3(0.0, 1.25, 0.0)
 	door.add_child(dcol)
-	door.add_child(AssetHelper.instantiate_glb("res://assets/models/props/hallway_door.glb", Vector3.ONE))
+	door.add_child(AssetHelper.instantiate_glb("res://assets/models/props/halloween_candy_door.glb", Vector3.ONE))
 	var dlbl := Label3D.new()
 	dlbl.text = "← BACK TO THE HALLWAY\n[E] Save & Exit Room"
 	dlbl.font_size = 24
 	dlbl.outline_size = 8
-	dlbl.outline_modulate = Color(0.14, 0.05, 0.20)
-	dlbl.modulate = Color(1.0, 0.94, 0.78)
+	dlbl.outline_modulate = Color(0.12, 0.04, 0.18)
+	dlbl.modulate = Color(0.96, 0.90, 0.78)
 	dlbl.pixel_size = 0.0034
-	dlbl.position = Vector3(0.0, 2.75, -0.25)
+	dlbl.position = Vector3(0.0, 2.85, -0.25)
 	dlbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	door.add_child(dlbl)
 	add_child(door)
@@ -298,7 +317,6 @@ func _setup_player() -> void:
 	_player.show_bucket = true
 	_player.position = Vector3(0.0, 0.1, 4.6)
 	add_child(_player)
-	_player.set_mouse_captured(true)
 
 
 func _setup_ui() -> void:
@@ -316,6 +334,10 @@ func _setup_ui() -> void:
 
 	_hud = RoomHUD.new()
 	add_child(_hud)
+
+	_binder_ui = TrinketBinderUI.new()
+	_binder_ui.binder_closed.connect(_close_all_modals)
+	add_child(_binder_ui)
 
 	_shop_ui = UpgradeShopUI.new()
 	_shop_ui.shop_closed.connect(_close_all_modals)
@@ -338,17 +360,25 @@ func _sync_pixel_shader() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
-		if _shop_ui.visible or _pause_ui.visible:
+		if _binder_ui.visible or _shop_ui.visible or _pause_ui.visible:
 			_close_all_modals()
 		else:
 			_open_pause()
 		get_viewport().set_input_as_handled()
 		return
 
+	if event.is_action_pressed("toggle_binder"):
+		if _binder_ui.visible:
+			_close_all_modals()
+		elif not _pause_ui.visible and not _shop_ui.visible:
+			_open_binder()
+		get_viewport().set_input_as_handled()
+		return
+
 	if event.is_action_pressed("toggle_shop"):
 		if _shop_ui.visible:
 			_close_all_modals()
-		elif not _pause_ui.visible:
+		elif not _pause_ui.visible and not _binder_ui.visible:
 			_open_shop()
 		get_viewport().set_input_as_handled()
 		return
@@ -356,11 +386,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _ui_open:
 		return
 
-	# Re-capture mouse if user clicked window
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
-		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
-			_player.set_mouse_captured(true)
-			return
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_candy_mgr.cycle_active_bucket_type(-1)
@@ -377,16 +403,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		var filter_t := _candy_mgr.get_active_bucket_type()
 		var found := _candy_mgr.trigger_radar_ping(filter_t)
 		if filter_t >= 0 and found == 0:
-			# Fallback to pinging ANY remaining candy!
 			found = _candy_mgr.trigger_radar_ping(-1)
 		if found > 0:
 			var label := "matching" if filter_t >= 0 else "stray"
 			_hud.show_toast("CANDY RADAR! Highlighted %d %s candies!" % [found, label], 2.5, Color(1.0, 0.92, 0.30))
 		else:
-			_hud.show_toast("CANDY RADAR: All loose candies are in your bucket or sorted!", 2.5)
+			_hud.show_toast("CANDY RADAR: All loose candies are in your bucket or jars!", 2.5)
 
 	if event.is_action_pressed("trigger_pet"):
 		_on_summon_pet_now()
+
+
+func _open_binder() -> void:
+	_ui_open = true
+	_player.input_locked = true
+	_player.set_mouse_captured(false)
+	_binder_ui.open_binder()
 
 
 func _open_shop() -> void:
@@ -405,6 +437,7 @@ func _open_pause() -> void:
 
 
 func _close_all_modals() -> void:
+	_binder_ui.visible = false
 	_shop_ui.visible = false
 	_pause_ui.visible = false
 	_ui_open = false
@@ -418,6 +451,8 @@ func _save_room_progress() -> void:
 
 
 func _save_and_exit_hallway() -> void:
+	if _carried_jar != null:
+		_put_down_carried_jar()
 	_save_room_progress()
 	_close_all_modals()
 	SoundManager.play_sfx("door_open", 0.92, -2.0)
@@ -440,28 +475,25 @@ func _on_reset_room() -> void:
 
 func _process(delta: float) -> void:
 	_scoop_cd = maxf(0.0, _scoop_cd - delta)
-	_stack_cd = maxf(0.0, _stack_cd - delta)
+	_deposit_cd = maxf(0.0, _deposit_cd - delta)
 	_radar_cd = maxf(0.0, _radar_cd - delta)
 
-	# Combo decay timer
 	if _combo_timer > 0.0:
 		_combo_timer -= delta
 		if _combo_timer <= 0.0:
 			_combo_count = 0
 			_hud.set_combo(0, 1)
 
-	# Autosave every 30s
 	_autosave_timer -= delta
 	if _autosave_timer <= 0.0:
 		_autosave_timer = 30.0
 		_save_room_progress()
 
-	# Random Chaos Pet Event timer!
 	if not _ui_open and GameState.pet_chaos_enabled and not _pet_event.is_active():
 		if GameState.halloween_sorted < _candy_mgr.total_candies - 40:
 			_pet_spawn_timer -= delta
 			if _pet_spawn_timer <= 0.0:
-				_pet_spawn_timer = randf_range(135.0, 210.0)
+				_pet_spawn_timer = randf_range(140.0, 210.0)
 				_pet_event.trigger_visit()
 
 	if _ui_open:
@@ -478,17 +510,35 @@ func _handle_aim_and_interactions() -> void:
 	var collider = hit.get("collider", null) if not hit.is_empty() else null
 	var hit_pos: Vector3 = hit.get("position", ray_origin + ray_dir * 3.0) if not hit.is_empty() else (ray_origin + ray_dir * 3.0)
 
-	# Reset previous hovered tray glow
-	var current_tray: SortingTray = null
-	if collider and collider.has_meta("sorting_tray"):
-		current_tray = collider.get_meta("sorting_tray")
-	if _hovered_tray and _hovered_tray != current_tray:
-		_hovered_tray.set_hovered(false)
-	_hovered_tray = current_tray
-	if _hovered_tray:
-		_hovered_tray.set_hovered(true)
+	var current_jar: CandyJar = collider.get_meta("candy_jar") if (collider and collider.has_meta("candy_jar")) else null
+	if _hovered_jar and _hovered_jar != current_jar:
+		_hovered_jar.set_hovered(false)
+	_hovered_jar = current_jar
+	if _hovered_jar:
+		_hovered_jar.set_hovered(true)
 
-	# 1. Check Chaos Pet petting!
+	# 1. Left-Wall Delivery Window!
+	if collider and collider.has_meta("delivery_window"):
+		_handle_delivery_window_interaction()
+		return
+
+	# 2. Old Retro CRT TV (Volume Dial — silent unless turned up!)
+	if collider and collider.has_meta("crt_tv"):
+		var vol_lbl := GothicDecorAndCritters.CRT_VOL_LABELS[_decor.crt_vol_idx]
+		_hud.set_prompt("Old Static CRT TV (Volume: %s)" % vol_lbl, "[E] Turn Volume Dial", Color(0.75, 0.88, 1.0))
+		if Input.is_action_just_pressed("interact"):
+			var new_lbl := _decor.cycle_crt_volume()
+			_hud.show_toast("CRT TV Static Volume: %s" % new_lbl, 2.0, Color(0.68, 0.86, 1.0))
+		return
+
+	# 3. Animatronic Frankenstein!
+	if collider and collider.has_meta("animatronic_frank"):
+		_hud.set_prompt("Animatronic Frankenstein", "[E] Press Spooky Try-Me Button!", Color(0.58, 1.0, 0.52))
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			_decor.trigger_frankenstein()
+		return
+
+	# 4. Chaos Pet petting!
 	if collider and collider.has_meta("chaos_pet"):
 		var pet: PetChaosEvent = collider.get_meta("chaos_pet")
 		_hud.set_prompt(pet.pet_name, "[E] Pet & Give Golden Treat! (+%d Coins)" % GameState.get_pet_treat_bonus(), Color(1.0, 0.72, 0.88))
@@ -496,26 +546,38 @@ func _handle_aim_and_interactions() -> void:
 			pet.pet_and_calm()
 		return
 
-	# 2. Check Upgrade Cart!
+	# 5. Upgrade Cart!
 	if collider and collider.has_meta("upgrade_cart"):
-		_hud.set_prompt("Candy Shop Upgrade Cart", "[E] or [Tab] Open Upgrades (★ %d Coins)" % GameState.sugar_coins, Color(1.0, 0.88, 0.35))
+		_hud.set_prompt("Candy Shop Upgrade Cart", "[E] or [U] Open Upgrades (★ %d Coins)" % GameState.sugar_coins, Color(1.0, 0.88, 0.35))
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
 			_open_shop()
 		return
 
-	# 3. Check Exit Door!
+	# 6. Exit Door!
 	if collider and collider.has_meta("exit_door"):
-		_hud.set_prompt("Hallway Door", "[E] Save Progress & Return to The Hallway", Color(1.0, 0.94, 0.76))
+		_hud.set_prompt("Gothic Hallway Door", "[E] Save Progress & Return to The Hallway", Color(1.0, 0.94, 0.76))
 		if Input.is_action_just_pressed("interact"):
 			_save_and_exit_hallway()
 		return
 
-	# 4. Check Sorting Tray!
-	if current_tray != null:
-		_handle_tray_interaction(current_tray)
+	# If currently carrying a sealed full Candy Jar, guide player to the Left Window!
+	if _carried_jar != null:
+		var cinfo := CandyCatalog.get_by_index(_carried_jar.assigned_type)
+		_hud.set_prompt(
+			"Carrying Full %s Jar!" % cinfo.get("name", "Candy"),
+			"Walk to the Left-Wall Window Sill to hand it to a Trick-or-Treater!  •  [Right-Click] Set Jar Back Down",
+			Color(1.0, 0.90, 0.32)
+		)
+		if Input.is_action_just_pressed("secondary_action"):
+			_put_down_carried_jar()
 		return
 
-	# 5. Check Aimed Loose Candy (even on top of bags!) & Bags!
+	# 7. Glass Candy Jar interaction!
+	if current_jar != null:
+		_handle_jar_interaction(current_jar)
+		return
+
+	# 8. Loose Candy & Overflowing Bags!
 	var aimed_cid := _candy_mgr.find_aimed_loose_candy(ray_origin, ray_dir, 4.4)
 	var aimed_bag: CandyBag = collider.get_meta("candy_bag") if (collider and collider.has_meta("candy_bag")) else null
 
@@ -532,11 +594,9 @@ func _handle_aim_and_interactions() -> void:
 	else:
 		_hud.set_prompt("")
 
-	# Shake bag with E
 	if aimed_bag != null and Input.is_action_just_pressed("interact"):
 		aimed_bag.shake_and_pour()
 
-	# Left-Click (Hold) -> Scoop candies under aim!
 	if Input.is_action_pressed("primary_action") and _scoop_cd <= 0.0:
 		var scoop_center := _candy_mgr.c_pos[aimed_cid] if aimed_cid >= 0 else hit_pos
 		if _candy_mgr.try_collect_golden_near(scoop_center, 0.95):
@@ -551,9 +611,8 @@ func _handle_aim_and_interactions() -> void:
 			_player.pulse_bucket(0.65)
 		elif _candy_mgr.bucket_total >= GameState.get_bucket_capacity():
 			_scoop_cd = 0.45
-			_hud.show_toast("Pumpkin Bucket FULL (%d/%d)! Drop candies onto a Sorting Tray!" % [_candy_mgr.bucket_total, GameState.get_bucket_capacity()], 2.0, Color(1.0, 0.55, 0.20))
+			_hud.show_toast("Pumpkin Bucket FULL (%d/%d)! Pour candies into the Glass Candy Jars!" % [_candy_mgr.bucket_total, GameState.get_bucket_capacity()], 2.0, Color(1.0, 0.55, 0.20))
 
-	# Right-Click (Hold) -> Smart Same-Type Magnet!
 	if Input.is_action_pressed("secondary_action") and _scoop_cd <= 0.0:
 		var magnet_type := _candy_mgr.c_type[aimed_cid] if aimed_cid >= 0 else _candy_mgr.get_active_bucket_type()
 		if magnet_type >= 0:
@@ -567,50 +626,96 @@ func _handle_aim_and_interactions() -> void:
 				_player.pulse_bucket(0.8)
 
 
-func _handle_tray_interaction(tray: SortingTray) -> void:
-	if tray.assigned_type < 0:
+func _handle_jar_interaction(jar: CandyJar) -> void:
+	if jar.is_sealed and not jar.is_delivered:
+		var info := CandyCatalog.get_by_index(jar.assigned_type)
+		_hud.set_prompt("★ Sealed %s Jar (100%% FULL!) ★" % info["name"], "[E] or [LMB] Pick up & carry to the Left Delivery Window!", Color(1.0, 0.90, 0.28))
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			_pick_up_sealed_jar(jar)
+		return
+
+	if jar.assigned_type < 0:
 		var act := _candy_mgr.get_active_bucket_type()
 		if act >= 0:
 			var info := CandyCatalog.get_by_index(act)
-			_hud.set_prompt("Empty Sorting Tray", "[Hold LMB] Start neat %s stack! (Scroll to change active candy)" % info["name"], Color(1.0, 0.92, 0.45))
+			_hud.set_prompt("Empty Glass Candy Jar", "[Hold LMB] Fill this jar with %s! (Scroll to change candy)" % info["name"], Color(1.0, 0.92, 0.45))
 		else:
-			_hud.set_prompt("Empty Sorting Tray", "Scoop candies from the overflowing bags first!", Color(0.92, 0.88, 0.96))
+			_hud.set_prompt("Empty Glass Candy Jar", "Scoop candy from the bags first, then pour it inside!", Color(0.92, 0.88, 0.96))
 	else:
-		var info := CandyCatalog.get_by_index(tray.assigned_type)
-		var held_matching: int = (_candy_mgr.bucket_by_type.get(tray.assigned_type, []) as Array).size()
-		if tray.is_completed:
-			_hud.set_prompt("★ %s — COMPLETE! ★" % info["name"], "Every piece neatly stacked! (%d/%d)" % [tray.stacked_count, int(info["count"])], Color(1.0, 0.90, 0.28))
-		elif held_matching > 0:
-			_hud.set_prompt("%s Tray (%d / %d)" % [info["name"], tray.stacked_count, int(info["count"])], "[Hold LMB] Stack %d from your bucket!" % held_matching, info["color"].lightened(0.25))
+		var info := CandyCatalog.get_by_index(jar.assigned_type)
+		var held_matching: int = (_candy_mgr.bucket_by_type.get(jar.assigned_type, []) as Array).size()
+		if held_matching > 0:
+			_hud.set_prompt("%s Jar (%d / %d)" % [info["name"], jar.filled_count, int(info["count"])], "[Hold LMB] Pour %d from your bucket into jar!" % held_matching, info["color"].lightened(0.25))
 		else:
-			_hud.set_prompt("%s Tray (%d / %d)" % [info["name"], tray.stacked_count, int(info["count"])], "No %s in bucket right now — scoop more!" % info["name"], Color(0.90, 0.85, 0.95))
+			_hud.set_prompt("%s Jar (%d / %d)" % [info["name"], jar.filled_count, int(info["count"])], "No %s in bucket right now — scoop more!" % info["name"], Color(0.90, 0.85, 0.95))
 
-	if Input.is_action_pressed("primary_action") and _stack_cd <= 0.0:
+	if Input.is_action_pressed("primary_action") and _deposit_cd <= 0.0:
 		var batch := 1 + int(GameState.upgrades.get("scoop", 0)) / 2
-		var res := _candy_mgr.deposit_onto_tray(tray, batch)
+		var res := _candy_mgr.deposit_into_jar(jar, batch)
 		if res > 0:
-			_stack_cd = GameState.get_stack_interval()
+			_deposit_cd = GameState.get_stack_interval()
 			_player.pulse_bucket(0.75)
 		elif res == -2:
-			_stack_cd = 0.5
+			_deposit_cd = 0.5
 			var act := _candy_mgr.get_active_bucket_type()
 			var cname: String = CandyCatalog.get_by_index(act).get("name", "This candy")
-			_hud.show_toast("%s already has a tray! Scroll to pick another candy or find its pile." % cname, 2.8, Color(1.0, 0.55, 0.25))
+			_hud.show_toast("%s already has a jar on the counter! Look for its matching icon." % cname, 2.6, Color(1.0, 0.55, 0.25))
+
+
+func _handle_delivery_window_interaction() -> void:
+	if _delivery_window.has_trinket_waiting():
+		var tname: String = str(_delivery_window.pending_trinket.get("name", "Halloween Trinket"))
+		_hud.set_prompt("★ %s ★" % tname, "[E] or [LMB] Pick up Trinket & add to your Binder [Tab]!", Color(1.0, 0.90, 0.30))
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			_delivery_window.collect_trinket_from_sill()
+	elif _carried_jar != null:
+		if _delivery_window.can_accept_jar():
+			var cinfo := CandyCatalog.get_by_index(_carried_jar.assigned_type)
+			_hud.set_prompt("Trick-or-Treat Window Sill", "[E] or [LMB] Place Full %s Jar on Window Sill!" % cinfo["name"], Color(1.0, 0.92, 0.35))
+			if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+				var type_idx := _carried_jar.assigned_type
+				_carried_jar.mark_delivered()
+				_candy_mgr.set_jar_candies_visible(_carried_jar.jar_index, false)
+				GameState.mark_jar_delivered(type_idx)
+				_carried_jar = null
+				_player.set_carried_jar_visual(false)
+				_delivery_window.place_jar_on_sill(type_idx)
+				_save_room_progress()
+		else:
+			_hud.set_prompt("Trick-or-Treat Window Sill", "Wait for the current trick-or-treater to finish!", Color(0.85, 0.90, 1.0))
+	else:
+		_hud.set_prompt("Trick-or-Treat Delivery Window", "Fill any Candy Jar to 100%, then carry the sealed jar here!", Color(0.80, 0.90, 1.0))
+
+
+func _pick_up_sealed_jar(jar: CandyJar) -> void:
+	_carried_jar = jar
+	jar.set_carried(true)
+	_candy_mgr.set_jar_candies_visible(jar.jar_index, false)
+	var col: Color = CandyCatalog.get_by_index(jar.assigned_type).get("color", Color.ORANGE)
+	_player.set_carried_jar_visual(true, col)
+	SoundManager.play_sfx("jar_clink", 0.85, -3.0)
+	_hud.show_toast("Picked up Full %s Jar! Carry it to the Left-Wall Window!" % CandyCatalog.get_by_index(jar.assigned_type)["name"], 3.2, Color(1.0, 0.88, 0.30))
+
+
+func _put_down_carried_jar() -> void:
+	if _carried_jar == null:
+		return
+	_carried_jar.set_carried(false)
+	_candy_mgr.set_jar_candies_visible(_carried_jar.jar_index, true)
+	_carried_jar = null
+	_player.set_carried_jar_visual(false)
+	SoundManager.play_sfx("jar_clink", 0.78, -4.0)
 
 
 func _on_bag_shaken(bag: CandyBag) -> void:
 	var poured := _candy_mgr.pour_from_bag(bag)
 	if poured > 0:
-		_hud.show_toast("WHOOSH! Spilled %d candies out onto the rug!" % poured, 2.2, Color(1.0, 0.65, 0.18))
+		_hud.show_toast("WHOOSH! Spilled %d candies out onto the brick floor!" % poured, 2.2, Color(1.0, 0.65, 0.18))
 	else:
-		_hud.show_toast("This bag's top mound is already spilled out — check the rug!", 2.2)
+		_hud.show_toast("This bag's top mound is already spilled out!", 2.0)
 
 
-func _on_candy_picked_up(_type_idx: int) -> void:
-	pass
-
-
-func _on_candy_stacked(_type_idx: int, _tray: SortingTray) -> void:
+func _on_candy_jarred(_type_idx: int, _jar: CandyJar) -> void:
 	_combo_count += 1
 	_combo_timer = 2.6
 	if _combo_count > GameState.best_combo:
@@ -618,25 +723,43 @@ func _on_candy_stacked(_type_idx: int, _tray: SortingTray) -> void:
 
 	var mult := clampi(1 + (_combo_count / 10), 1, 5)
 	GameState.add_coins(1 * mult)
-	SoundManager.play_stack_combo(_combo_count - 1)
+	SoundManager.play_jar_combo(_combo_count - 1)
 	_hud.set_combo(_combo_count, mult)
 	_refresh_progress_hud()
 
 	if not _victory_celebrated and GameState.halloween_sorted >= _candy_mgr.total_candies:
 		_victory_celebrated = true
 		SoundManager.play_sfx("set_complete", 1.0, 0.0)
-		_hud.show_toast("★ INCREDIBLE!! ALL 2,500 HALLOWEEN CANDIES SORTED!! ★", 8.0, Color(1.0, 0.90, 0.22))
+		_hud.show_toast("★ AMAZING!! ALL 2,500 CANDIES SORTED INTO JARS!! Deliver any sealed jars at the Window! ★", 8.0, Color(1.0, 0.90, 0.22))
 		_save_room_progress()
 
 
-func _on_tray_set_completed(_tray: SortingTray, type_idx: int) -> void:
+func _on_jar_sealed(_jar: CandyJar, type_idx: int) -> void:
 	var info := CandyCatalog.get_by_index(type_idx)
-	GameState.halloween_sets_completed += 1
 	GameState.add_coins(120)
 	SoundManager.play_sfx("set_complete", 1.0, -1.0)
-	_hud.show_toast("★ SET COMPLETE: %s! (+120 Sugar Coins!) ★" % info["name"], 4.2, Color(1.0, 0.90, 0.25))
+	_hud.show_toast("★ %s JAR SEALED (100%%)! Press [E] to carry it to the Left Window! (+120 Coins) ★" % info["name"], 4.8, Color(1.0, 0.90, 0.25))
 	_refresh_progress_hud()
 	_save_room_progress()
+
+
+func _on_delivery_started(_type_idx: int, kid_name: String, _quote: String) -> void:
+	_hud.show_toast("%s spotted their favorite candy jar at the window!" % kid_name, 3.2, Color(0.75, 0.92, 1.0))
+
+
+func _on_trinket_left(trinket: Dictionary) -> void:
+	_hud.show_toast("★ %s left you a %s on the Window Sill! Pick it up [E]! ★" % [trinket.get("kid", "Kid"), trinket.get("name", "Trinket")], 4.8, Color(1.0, 0.88, 0.28))
+
+
+func _on_trinket_picked_up(trinket: Dictionary) -> void:
+	GameState.collect_trinket(str(trinket.get("id", "")))
+	GameState.add_coins(80)
+	_hud.show_toast("★ Added %s to your Trinket Binder! Press [Tab] to inspect & swing it! ★" % trinket.get("name", "Trinket"), 4.6, Color(0.65, 1.0, 0.72))
+	_refresh_progress_hud()
+
+
+func _on_rat_moved_candy(candy_name: String) -> void:
+	_hud.show_toast("Squeak! A mischievous rat just dragged a %s across the brick floor!" % candy_name, 2.8, Color(0.78, 0.72, 0.92))
 
 
 func _on_golden_found(total_found: int) -> void:
@@ -646,7 +769,7 @@ func _on_golden_found(total_found: int) -> void:
 
 
 func _on_pet_arrived(pname: String, is_dog: bool) -> void:
-	var action := "WOOF!! %s busted in with the zoomies! Scatter alert — press [E] to pet!" if is_dog else "MEOW!! %s is batting the loose candy everywhere! Press [E] to give a treat!"
+	var action := "WOOF!! %s busted in with the zoomies! Press [E] to pet!" if is_dog else "MEOW!! %s is batting the loose candy everywhere! Press [E] to give a treat!"
 	_hud.show_toast(action % pname, 5.0, Color(1.0, 0.42, 0.72))
 
 
@@ -655,7 +778,7 @@ func _on_pet_calmed(pname: String, bonus: int) -> void:
 
 
 func _on_pet_left(pname: String) -> void:
-	_hud.show_toast("%s trotted happily back into the hallway! (Your sorted trays are safe!)" % pname, 3.2, Color(0.75, 0.95, 1.0))
+	_hud.show_toast("%s trotted happily back out! (Your Candy Jars are safe!)" % pname, 3.0, Color(0.75, 0.95, 1.0))
 
 
 func _refresh_all_hud() -> void:
@@ -665,12 +788,12 @@ func _refresh_all_hud() -> void:
 
 
 func _refresh_progress_hud() -> void:
-	var sets_done := 0
-	for t in _trays:
-		if t.is_completed:
-			sets_done += 1
-	GameState.halloween_sets_completed = sets_done
-	_hud.set_progress(GameState.halloween_sorted, _candy_mgr.total_candies, sets_done, GameState.golden_candies_found)
+	var sealed_cnt := 0
+	for j in _jars:
+		if j.is_sealed:
+			sealed_cnt += 1
+	GameState.halloween_sets_completed = sealed_cnt
+	_hud.set_progress(GameState.halloween_sorted, _candy_mgr.total_candies, sealed_cnt, GameState.golden_candies_found, GameState.trinkets_collected.size())
 
 
 func _refresh_bucket_ui() -> void:
