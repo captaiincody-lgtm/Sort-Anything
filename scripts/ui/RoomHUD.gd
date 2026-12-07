@@ -219,8 +219,8 @@ func _build_ui() -> void:
 	bot_panel.anchor_bottom = 1.0
 	bot_panel.offset_left = -360
 	bot_panel.offset_right = 360
-	bot_panel.offset_top = -106
-	bot_panel.offset_bottom = -12
+	bot_panel.offset_top = -124
+	bot_panel.offset_bottom = -16
 	bot_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.16, 0.08, 0.24, 0.88), Color(1.0, 0.55, 0.16, 0.92), 12))
 	bot_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(bot_panel)

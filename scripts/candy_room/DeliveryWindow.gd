@@ -30,8 +30,10 @@ var _trinket_visual: Node3D
 var _trinket_icon: Sprite3D
 var _trinket_light: OmniLight3D
 var _kid_node: Node3D
-var _kid_speech: Label3D
-var _sill_hint: Label3D
+
+var _world_labels: WorldLabelOverlay = null
+var _sill_label_id: int = -1
+var _speech_label_id: int = -1
 
 var _state_t: float = 0.0
 var _kid_start_local := Vector3(2.4, -0.92, -1.15)
@@ -39,17 +41,16 @@ var _kid_window_local := Vector3(0.0, -0.92, -0.92)
 var _kid_exit_local := Vector3(-2.6, -0.92, -1.15)
 
 
-func _ready() -> void:
+func setup(world_labels: WorldLabelOverlay = null) -> void:
+	_world_labels = world_labels
 	_build_window_architecture()
 	_build_props_and_kid()
 
 
 func _build_window_architecture() -> void:
-	# Local +Z faces INTO the room; local -Z is OUTSIDE in the moonlit autumn night!
 	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.72)
 	var iron_mat := AssetHelper.make_pixel_material("res://assets/textures/props/gothic_iron.png", 0.42)
 
-	# Deep moonlit night alcove outside the window (recessed diorama box!)
 	var night_mat := StandardMaterial3D.new()
 	night_mat.albedo_color = Color(0.05, 0.06, 0.16)
 	night_mat.emission_enabled = true
@@ -65,7 +66,6 @@ func _build_window_architecture() -> void:
 	back_sky.position = Vector3(0.0, 0.55, -2.1)
 	add_child(back_sky)
 
-	# Glowing Full Moon outside the window!
 	var moon := MeshInstance3D.new()
 	var mm := SphereMesh.new()
 	mm.radius = 0.34
@@ -82,7 +82,6 @@ func _build_window_architecture() -> void:
 	moon.position = Vector3(-0.78, 1.32, -1.9)
 	add_child(moon)
 
-	# Cool silvery moonlight pouring through the window into the gothic room!
 	var moonlight := OmniLight3D.new()
 	moonlight.position = Vector3(0.0, 1.1, -0.55)
 	moonlight.light_color = Color(0.68, 0.82, 1.0)
@@ -90,7 +89,6 @@ func _build_window_architecture() -> void:
 	moonlight.omni_range = 6.5
 	add_child(moonlight)
 
-	# Gothic Window Frame (Left/Right mullions, top arch header, decorative iron bars)
 	for part in [
 		[Vector3(0.18, 2.05, 0.36), Vector3(-1.02, 0.92, -0.05), dark_wood],
 		[Vector3(0.18, 2.05, 0.36), Vector3(1.02, 0.92, -0.05), dark_wood],
@@ -107,7 +105,6 @@ func _build_window_architecture() -> void:
 		mi.position = part[1]
 		add_child(mi)
 
-	# Wide Interactive Wooden Window Sill!
 	_sill_body = StaticBody3D.new()
 	_sill_body.collision_layer = 1 | 4
 	_sill_body.set_meta("delivery_window", self)
@@ -127,21 +124,11 @@ func _build_window_architecture() -> void:
 	_sill_body.add_child(sill_mesh)
 	add_child(_sill_body)
 
-	# Helpful atmospheric sign above sill
-	_sill_hint = Label3D.new()
-	_sill_hint.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_sill_hint.font_size = 22
-	_sill_hint.outline_size = 7
-	_sill_hint.outline_modulate = Color(0.08, 0.04, 0.14)
-	_sill_hint.modulate = Color(0.88, 0.94, 1.0)
-	_sill_hint.pixel_size = 0.003
-	_sill_hint.position = Vector3(0.0, 1.68, 0.22)
-	_sill_hint.text = "TRICK-OR-TREAT WINDOW\nPlace a sealed full Candy Jar on the sill!"
-	add_child(_sill_hint)
+	if _world_labels != null:
+		_sill_label_id = _world_labels.register_label(self, Vector3(0.0, 1.72, 0.22), "TRICK-OR-TREAT WINDOW\nPlace a sealed full Candy Jar on the sill!", 14, Color(0.88, 0.94, 1.0), 10.5, true)
 
 
 func _build_props_and_kid() -> void:
-	# Sealed Jar visual sitting on the window sill while kid walks up!
 	_sill_jar_visual = Node3D.new()
 	_sill_jar_visual.position = Vector3(0.0, 0.0, 0.10)
 	_sill_jar_visual.visible = false
@@ -170,7 +157,6 @@ func _build_props_and_kid() -> void:
 	_sill_jar_visual.add_child(jlid)
 	add_child(_sill_jar_visual)
 
-	# Glowing Collectible Trinket dropped on the window sill!
 	_trinket_visual = Node3D.new()
 	_trinket_visual.position = Vector3(0.0, 0.02, 0.16)
 	_trinket_visual.visible = false
@@ -191,22 +177,14 @@ func _build_props_and_kid() -> void:
 	_trinket_visual.add_child(_trinket_light)
 	add_child(_trinket_visual)
 
-	# Smiling Trick-or-Treater Kid outside the window!
 	_kid_node = AssetHelper.instantiate_glb("res://assets/models/props/trick_or_treater.glb", Vector3(1.18, 1.18, 1.18))
 	_kid_node.position = _kid_start_local
 	_kid_node.visible = false
 	add_child(_kid_node)
 
-	_kid_speech = Label3D.new()
-	_kid_speech.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_kid_speech.font_size = 24
-	_kid_speech.outline_size = 8
-	_kid_speech.outline_modulate = Color(0.12, 0.04, 0.20)
-	_kid_speech.modulate = Color(1.0, 0.94, 0.42)
-	_kid_speech.pixel_size = 0.0032
-	_kid_speech.position = Vector3(0.0, 1.32, -0.42)
-	_kid_speech.visible = false
-	add_child(_kid_speech)
+	if _world_labels != null:
+		_speech_label_id = _world_labels.register_label(self, Vector3(0.0, 1.25, -0.35), "", 15, Color(1.0, 0.94, 0.42), 12.0, true)
+		_world_labels.update_label(_speech_label_id, "", Color(-1, -1, -1), false)
 
 
 func _override_mat(node: Node, mat: Material) -> void:
@@ -239,8 +217,9 @@ func place_jar_on_sill(type_idx: int) -> bool:
 	_kid_node.position = _kid_start_local
 	_kid_node.rotation.y = 0.0
 	_kid_node.visible = true
-	_kid_speech.visible = false
-	_sill_hint.text = "A Trick-or-Treater spotted their favorite candy!"
+	if _world_labels != null:
+		_world_labels.update_label(_speech_label_id, "", Color(-1, -1, -1), false)
+		_world_labels.update_label(_sill_label_id, "A Trick-or-Treater spotted their favorite candy!")
 	state = WinState.KID_ARRIVING
 	_state_t = 0.0
 
@@ -256,7 +235,8 @@ func collect_trinket_from_sill() -> Dictionary:
 	_trinket_visual.visible = false
 	state = WinState.IDLE
 	pending_trinket = {}
-	_sill_hint.text = "TRICK-OR-TREAT WINDOW\nPlace a sealed full Candy Jar on the sill!"
+	if _world_labels != null:
+		_world_labels.update_label(_sill_label_id, "TRICK-OR-TREAT WINDOW\nPlace a sealed full Candy Jar on the sill!")
 	SoundManager.play_sfx("trinket_chime", 1.0, -1.0)
 	trinket_picked_up.emit(info)
 	return info
@@ -274,17 +254,15 @@ func _process(delta: float) -> void:
 			if u >= 1.0:
 				state = WinState.KID_HAPPY
 				_state_t = 0.0
-				_kid_speech.text = "%s:\n\"%s\"" % [pending_trinket.get("kid", "Trick-or-Treater"), pending_trinket.get("quote", "Thank you!!")]
-				_kid_speech.visible = true
+				if _world_labels != null:
+					_world_labels.update_label(_speech_label_id, "%s:\n\"%s\"" % [pending_trinket.get("kid", "Trick-or-Treater"), pending_trinket.get("quote", "Thank you!!")], Color(1.0, 0.94, 0.42), true)
 				SoundManager.play_sfx("kid_thankyou", randf_range(0.96, 1.08), -1.0)
 
 		WinState.KID_HAPPY:
 			_state_t += delta
-			# Joyful excited bounce & happy smile!
 			_kid_node.position = _kid_window_local + Vector3(0.0, absf(sin(_state_t * 9.5)) * 0.14, 0.0)
 			_kid_node.rotation.z = sin(_state_t * 7.0) * 0.08
 			if _state_t >= 2.6:
-				# Kid happily takes the jar & leaves their Halloween trinket on the sill!
 				_sill_jar_visual.visible = false
 				_spawn_trinket_on_sill()
 				_kid_node.rotation.z = 0.0
@@ -300,9 +278,10 @@ func _process(delta: float) -> void:
 			_kid_node.rotation.y = lerpf(0.0, -0.8, u)
 			if u >= 1.0:
 				_kid_node.visible = false
-				_kid_speech.visible = false
+				if _world_labels != null:
+					_world_labels.update_label(_speech_label_id, "", Color(-1, -1, -1), false)
+					_world_labels.update_label(_sill_label_id, "★ %s ★\n[E / Click] Pick up Trinket for Binder!" % pending_trinket.get("name", "Trinket"), Color(1.0, 0.90, 0.30), true)
 				state = WinState.TRINKET_READY
-				_sill_hint.text = "★ %s ★\n[E / Click] Pick up Trinket for Binder!" % pending_trinket.get("name", "Trinket")
 				trinket_left_on_sill.emit(pending_trinket)
 
 		WinState.TRINKET_READY:

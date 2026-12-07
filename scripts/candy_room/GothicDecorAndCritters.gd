@@ -16,7 +16,8 @@ const CRT_VOL_LABELS: Array[String] = ["MUTED (0%)", "Quiet (25%)", "Medium (60%
 var crt_vol_idx: int = 0 # STRICTLY MUTED BY DEFAULT!
 var _crt_audio: AudioStreamPlayer3D
 var _crt_light: OmniLight3D
-var _crt_label: Label3D
+var _crt_label_id: int = -1
+var _world_labels: WorldLabelOverlay = null
 
 var _frank_root: Node3D
 var _frank_light: OmniLight3D
@@ -29,13 +30,14 @@ var _candy_mgr: CandyManager
 var _rng := RandomNumberGenerator.new()
 
 
-func setup(candy_mgr: CandyManager) -> void:
+func setup(candy_mgr: CandyManager, world_labels: WorldLabelOverlay = null) -> void:
 	_candy_mgr = candy_mgr
+	_world_labels = world_labels
 	_rng.seed = 10312026
 	_build_spiderwebs()
 	_build_crt_tv()
 	_build_animatronic_frankenstein()
-	_build_crawling_spiders()
+	_build_cute_ceiling_jumping_spiders()
 	_build_scurrying_rats()
 
 
@@ -48,7 +50,6 @@ func _build_spiderwebs() -> void:
 	web_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	web_mat.roughness = 0.9
 
-	# Corner & ceiling webs draped around the gothic room!
 	var webs := [
 		[Vector3(-6.45, 3.65, -5.95), Vector3(0.0, 45.0, 0.0), 1.9],
 		[Vector3(6.45, 3.65, -5.95), Vector3(0.0, -45.0, 0.0), 1.9],
@@ -73,7 +74,6 @@ func _build_spiderwebs() -> void:
 func _build_crt_tv() -> void:
 	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.72)
 
-	# Dusty vintage TV stand in South-East corner!
 	var stand_pos := Vector3(5.6, 0.0, 4.7)
 	var tv_root := StaticBody3D.new()
 	tv_root.collision_layer = 1 | 4
@@ -100,7 +100,6 @@ func _build_crt_tv() -> void:
 	crt_model.position = Vector3(0.0, 0.68, 0.0)
 	tv_root.add_child(crt_model)
 
-	# Live animated pixelated static CRT screen! (Faces +Z out of TV front!)
 	var screen := MeshInstance3D.new()
 	var qm := QuadMesh.new()
 	qm.size = Vector2(0.50, 0.42)
@@ -112,7 +111,6 @@ func _build_crt_tv() -> void:
 	screen.position = Vector3(-0.07, 0.99, 0.286)
 	tv_root.add_child(screen)
 
-	# Subtle ghostly pale-blue CRT screen light
 	_crt_light = OmniLight3D.new()
 	_crt_light.light_color = Color(0.65, 0.80, 1.0)
 	_crt_light.light_energy = 0.95
@@ -120,7 +118,6 @@ func _build_crt_tv() -> void:
 	_crt_light.position = Vector3(0.0, 1.0, 0.65)
 	tv_root.add_child(_crt_light)
 
-	# Spatial CRT static audio — STRICTLY SILENT / STOPPED BY DEFAULT!
 	_crt_audio = AudioStreamPlayer3D.new()
 	_crt_audio.max_distance = 10.0
 	_crt_audio.position = Vector3(0.0, 1.0, 0.2)
@@ -133,18 +130,10 @@ func _build_crt_tv() -> void:
 		_crt_audio.stream = wav
 	tv_root.add_child(_crt_audio)
 
-	_crt_label = Label3D.new()
-	_crt_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_crt_label.font_size = 20
-	_crt_label.outline_size = 7
-	_crt_label.outline_modulate = Color(0.08, 0.05, 0.14)
-	_crt_label.modulate = Color(0.75, 0.88, 1.0)
-	_crt_label.pixel_size = 0.0028
-	_crt_label.position = Vector3(0.0, 1.82, 0.0)
-	_crt_label.text = "Old CRT TV • Vol: MUTED (0%)\n[E] Turn Volume Dial"
-	tv_root.add_child(_crt_label)
-
 	add_child(tv_root)
+
+	if _world_labels != null:
+		_crt_label_id = _world_labels.register_label(tv_root, Vector3(0.0, 1.72, 0.0), "Old CRT TV • MUTED (0%)\n[E] Volume Dial", 13, Color(0.76, 0.90, 1.0), 7.5, true)
 
 
 func cycle_crt_volume() -> String:
@@ -157,13 +146,13 @@ func cycle_crt_volume() -> String:
 		_crt_audio.volume_db = linear_to_db(vol * 0.45)
 		if not _crt_audio.playing and _crt_audio.stream:
 			_crt_audio.play()
-	_crt_label.text = "Old CRT TV • Vol: %s\n[E] Turn Volume Dial" % lbl
+	if _world_labels != null and _crt_label_id >= 0:
+		_world_labels.update_label(_crt_label_id, "Old CRT TV • %s\n[E] Volume Dial" % lbl)
 	SoundManager.play_sfx("door_knock", 1.6, -6.0)
 	return lbl
 
 
 func _build_animatronic_frankenstein() -> void:
-	# Spooky Animatronic Frankenstein standing proudly in the North-East haunted corner!
 	var fbody := StaticBody3D.new()
 	fbody.collision_layer = 1 | 4
 	fbody.position = Vector3(5.85, 0.0, -5.2)
@@ -180,7 +169,6 @@ func _build_animatronic_frankenstein() -> void:
 	_frank_root = AssetHelper.instantiate_glb("res://assets/models/props/animatronic_frank.glb", Vector3(1.12, 1.12, 1.12))
 	fbody.add_child(_frank_root)
 
-	# Eerie emerald mad-scientist uplight at Frankenstein's feet!
 	_frank_light = OmniLight3D.new()
 	_frank_light.light_color = Color(0.28, 1.0, 0.36)
 	_frank_light.light_energy = 1.65
@@ -188,18 +176,10 @@ func _build_animatronic_frankenstein() -> void:
 	_frank_light.position = Vector3(0.0, 0.45, 0.65)
 	fbody.add_child(_frank_light)
 
-	var flbl := Label3D.new()
-	flbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	flbl.font_size = 20
-	flbl.outline_size = 7
-	flbl.outline_modulate = Color(0.06, 0.14, 0.06)
-	flbl.modulate = Color(0.62, 1.0, 0.55)
-	flbl.pixel_size = 0.0028
-	flbl.position = Vector3(0.0, 2.48, 0.0)
-	flbl.text = "Animatronic Frank\n[E] Press Try-Me Button!"
-	fbody.add_child(flbl)
-
 	add_child(fbody)
+
+	if _world_labels != null:
+		_world_labels.register_label(fbody, Vector3(0.0, 2.38, 0.0), "Animatronic Frank\n[E] Try-Me Button!", 13, Color(0.62, 1.0, 0.56), 8.0, true)
 
 
 func trigger_frankenstein() -> void:
@@ -207,46 +187,27 @@ func trigger_frankenstein() -> void:
 	SoundManager.play_sfx("frank_buzz", randf_range(0.92, 1.08), -2.0)
 
 
-func _build_crawling_spiders() -> void:
-	# 5 floor-skittering spiders + 2 silk-thread ceiling-dangling spiders!
-	for i in range(5):
-		var sp := AssetHelper.instantiate_glb("res://assets/models/props/spider.glb", Vector3(0.85, 0.85, 0.85))
-		var start_p := Vector3(_rng.randf_range(-5.5, 5.5), 0.01, _rng.randf_range(-3.0, 5.2))
-		sp.position = start_p
+func _build_cute_ceiling_jumping_spiders() -> void:
+	"""Just 3 adorable, fuzzy, puppy-eyed Jumping Spiders hanging out up on the ceiling & rafters!"""
+	var ceiling_spots := [
+		Vector3(-2.4, 4.34, -1.5),
+		Vector3(2.8, 4.34, 1.5),
+		Vector3(-0.6, 4.34, 4.5),
+	]
+	for spot in ceiling_spots:
+		var sp := AssetHelper.instantiate_glb("res://assets/models/props/jumping_spider.glb", Vector3(1.15, 1.15, 1.15))
+		sp.position = spot
+		# Flip upside down so they cling adorably to the ceiling rafters!
+		sp.rotation_degrees.z = 180.0
 		add_child(sp)
 		_spiders.append({
 			"node": sp,
-			"mode": "floor",
-			"target": Vector3(_rng.randf_range(-5.8, 5.8), 0.01, _rng.randf_range(-3.0, 5.2)),
-			"pause": _rng.randf_range(0.4, 2.0),
-			"speed": _rng.randf_range(0.85, 1.55),
-			"wiggle": _rng.randf() * TAU,
-		})
-
-	# 2 Ceiling silk-rappelling spiders!
-	for pos in [Vector3(-4.2, 3.8, -3.2), Vector3(3.8, 3.8, 2.6)]:
-		var sp := AssetHelper.instantiate_glb("res://assets/models/props/spider.glb", Vector3(0.95, 0.95, 0.95))
-		sp.position = pos
-		add_child(sp)
-		# Thin white silk thread from ceiling down to spider
-		var thread := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.005
-		cm.bottom_radius = 0.005
-		cm.height = 1.0
-		var tmat := StandardMaterial3D.new()
-		tmat.albedo_color = Color(0.92, 0.94, 1.0, 0.7)
-		tmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		cm.material = tmat
-		thread.mesh = cm
-		add_child(thread)
-		_spiders.append({
-			"node": sp,
-			"thread": thread,
-			"mode": "dangle",
-			"anchor": Vector3(pos.x, 4.35, pos.z),
-			"phase": _rng.randf() * TAU,
-			"speed": _rng.randf_range(0.45, 0.75),
+			"base_z": spot.z,
+			"target_x": clampf(spot.x + _rng.randf_range(-1.6, 1.6), -5.6, 5.6),
+			"pause": _rng.randf_range(1.2, 3.2),
+			"hop_t": 0.0,
+			"speed": _rng.randf_range(0.9, 1.4),
+			"look_phase": _rng.randf() * TAU,
 		})
 
 
@@ -321,31 +282,28 @@ func _update_frankenstein(delta: float) -> void:
 func _update_spiders(delta: float) -> void:
 	for s in _spiders:
 		var node: Node3D = s["node"]
-		if s["mode"] == "floor":
-			if s["pause"] > 0.0:
-				s["pause"] -= delta
-				continue
-			var tgt: Vector3 = s["target"]
-			var to_t := tgt - node.position
-			to_t.y = 0.0
-			if to_t.length() < 0.18:
-				s["pause"] = _rng.randf_range(0.6, 2.8)
-				s["target"] = Vector3(_rng.randf_range(-5.8, 5.8), 0.01, _rng.randf_range(-2.6, 5.4))
-			else:
-				var dir := to_t.normalized()
-				node.position += dir * float(s["speed"]) * delta
-				node.rotation.y = lerp_angle(node.rotation.y, atan2(dir.x, dir.z), clampf(delta * 10.0, 0.0, 1.0))
-				s["wiggle"] += delta * 24.0
-				node.rotation.z = sin(s["wiggle"]) * 0.12
-		elif s["mode"] == "dangle":
-			s["phase"] += delta * float(s["speed"])
-			var anchor: Vector3 = s["anchor"]
-			var drop := 0.55 + (0.5 + 0.5 * sin(s["phase"])) * 1.35
-			node.position = Vector3(anchor.x, anchor.y - drop, anchor.z)
-			node.rotation.y += delta * 0.65
-			var thread: MeshInstance3D = s["thread"]
-			thread.scale = Vector3(1.0, drop, 1.0)
-			thread.position = Vector3(anchor.x, anchor.y - drop * 0.5, anchor.z)
+		s["look_phase"] += delta * 2.4
+		if s["pause"] > 0.0:
+			s["pause"] -= delta
+			# Adorable curious head-tilt peeking down from the ceiling rafter!
+			node.rotation_degrees.x = sin(s["look_phase"]) * 12.0
+			node.position.y = 4.34
+			continue
+		var tx: float = s["target_x"]
+		var dx := tx - node.position.x
+		if absf(dx) < 0.14:
+			s["pause"] = _rng.randf_range(2.0, 4.8)
+			s["target_x"] = clampf(node.position.x + _rng.randf_range(-2.2, 2.2), -5.6, 5.6)
+			s["hop_t"] = 0.0
+			node.position.y = 4.34
+		else:
+			var step := signf(dx) * float(s["speed"]) * delta
+			node.position.x += step
+			# Playful tiny jumping-spider hop along the ceiling beam!
+			s["hop_t"] += delta * 11.0
+			node.position.y = 4.34 - absf(sin(s["hop_t"])) * 0.07
+			var target_yaw := PI * 0.5 if dx > 0.0 else -PI * 0.5
+			node.rotation.y = lerp_angle(node.rotation.y, target_yaw, clampf(delta * 8.0, 0.0, 1.0))
 
 
 func _update_rats(delta: float) -> void:

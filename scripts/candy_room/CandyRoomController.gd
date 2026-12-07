@@ -17,6 +17,7 @@ var _candy_mgr: CandyManager
 var _pet_event: PetChaosEvent
 var _delivery_window: DeliveryWindow
 var _decor: GothicDecorAndCritters
+var _world_labels: WorldLabelOverlay
 var _hud: RoomHUD
 var _binder_ui: TrinketBinderUI
 var _shop_ui: UpgradeShopUI
@@ -41,6 +42,11 @@ var _victory_celebrated: bool = false
 
 
 func _ready() -> void:
+	SoundManager.play_music("halloween")
+	_world_labels = WorldLabelOverlay.new()
+	_world_labels.name = "WorldLabelOverlay"
+	add_child(_world_labels)
+
 	_setup_environment()
 	_build_gothic_room_architecture()
 	_build_clustered_jar_counter()
@@ -60,7 +66,7 @@ func _ready() -> void:
 	_decor = GothicDecorAndCritters.new()
 	_decor.name = "GothicDecorAndCritters"
 	add_child(_decor)
-	_decor.setup(_candy_mgr)
+	_decor.setup(_candy_mgr, _world_labels)
 	_decor.rat_moved_candy.connect(_on_rat_moved_candy)
 
 	_pet_event = PetChaosEvent.new()
@@ -87,7 +93,6 @@ func _setup_environment() -> void:
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color(0.05, 0.03, 0.09)
-	# Moody, atmospheric creepy-cozy gothic ambient light (darker so candlelight, neon candy & moon pop!)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.46, 0.38, 0.60)
 	e.ambient_light_energy = 0.44
@@ -95,7 +100,6 @@ func _setup_environment() -> void:
 	env.environment = e
 	add_child(env)
 
-	# Soft dramatic moonlight directional fill
 	var moon_dir := DirectionalLight3D.new()
 	moon_dir.rotation_degrees = Vector3(-56.0, -32.0, 0.0)
 	moon_dir.light_color = Color(0.76, 0.80, 1.0)
@@ -103,13 +107,12 @@ func _setup_environment() -> void:
 	moon_dir.shadow_enabled = true
 	add_child(moon_dir)
 
-	# Atmospheric pools of warm flickering candle/lantern light over the jar counter & overflowing bags!
 	var light_spots := [
-		[Vector3(0.0, 3.3, -3.4), Color(1.0, 0.72, 0.36), 2.1, 8.8],     # Warm apothecary jar counter pool
-		[Vector3(-2.6, 3.1, -3.6), Color(1.0, 0.66, 0.28), 1.3, 6.2],
-		[Vector3(2.6, 3.1, -3.6), Color(1.0, 0.66, 0.28), 1.3, 6.2],
-		[Vector3(0.0, 3.4, 1.2), Color(1.0, 0.68, 0.34), 1.9, 9.2],      # Central overflowing bags pool
-		[Vector3(-3.8, 2.8, 5.2), Color(0.95, 0.52, 0.26), 1.1, 6.5],    # Upgrade cart glow
+		[Vector3(0.0, 3.3, -3.4), Color(1.0, 0.72, 0.36), 2.2, 9.0],
+		[Vector3(-2.6, 3.1, -3.6), Color(1.0, 0.66, 0.28), 1.35, 6.2],
+		[Vector3(2.6, 3.1, -3.6), Color(1.0, 0.66, 0.28), 1.35, 6.2],
+		[Vector3(0.0, 3.4, 1.2), Color(1.0, 0.68, 0.34), 1.9, 9.2],
+		[Vector3(-3.8, 2.8, 5.2), Color(0.95, 0.52, 0.26), 1.1, 6.5],
 	]
 	for ls in light_spots:
 		var ol := OmniLight3D.new()
@@ -120,10 +123,11 @@ func _setup_environment() -> void:
 		add_child(ol)
 
 
-func _make_static_box(size: Vector3, pos: Vector3, mat: Material) -> StaticBody3D:
+func _make_static_box(size: Vector3, pos: Vector3, mat: Material, rot_y: float = 0.0) -> StaticBody3D:
 	var sb := StaticBody3D.new()
 	sb.collision_layer = 1
 	sb.position = pos
+	sb.rotation.y = rot_y
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
 	bs.size = size
@@ -140,29 +144,24 @@ func _make_static_box(size: Vector3, pos: Vector3, mat: Material) -> StaticBody3
 
 
 func _build_gothic_room_architecture() -> void:
-	# Room: X = -7.2..7.2, Z = -6.7..6.7, Height = 4.4m
 	var brick_mat := AssetHelper.make_pixel_material("res://assets/textures/props/creepy_brick_floor.png", 0.86, Vector3(9.0, 9.0, 1.0))
 	var wall_mat := AssetHelper.make_pixel_material("res://assets/textures/props/gothic_wall.png", 0.88, Vector3(6.0, 1.6, 1.0))
 	var ceil_mat := StandardMaterial3D.new()
 	ceil_mat.albedo_color = Color(0.09, 0.06, 0.14)
 	var beam_mat := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.8, Vector3(4.0, 1.0, 1.0))
 
-	# Creepy Mossy Cobblestone Brick Floor & Dark Ceiling!
 	_make_static_box(Vector3(14.8, 0.2, 13.8), Vector3(0.0, -0.1, 0.0), brick_mat)
 	_make_static_box(Vector3(14.8, 0.2, 13.8), Vector3(0.0, 4.5, 0.0), ceil_mat)
 
-	# Dark Gothic Victorian Walls (leave clean framed window opening on the Left/West wall around Z = 0.2!)
-	_make_static_box(Vector3(0.2, 4.6, 13.8), Vector3(7.3, 2.2, 0.0), wall_mat)   # East Wall
-	_make_static_box(Vector3(14.8, 4.6, 0.2), Vector3(0.0, 2.2, -6.8), wall_mat) # North Wall
-	_make_static_box(Vector3(14.8, 4.6, 0.2), Vector3(0.0, 2.2, 6.8), wall_mat)  # South Wall
+	_make_static_box(Vector3(0.2, 4.6, 13.8), Vector3(7.3, 2.2, 0.0), wall_mat)
+	_make_static_box(Vector3(14.8, 4.6, 0.2), Vector3(0.0, 2.2, -6.8), wall_mat)
+	_make_static_box(Vector3(14.8, 4.6, 0.2), Vector3(0.0, 2.2, 6.8), wall_mat)
 
-	# West (Left-Hand) Wall split around the Gothic Delivery Window (Z = -0.85 .. +1.25, Y = 0.95 .. 2.95)
-	_make_static_box(Vector3(0.2, 4.6, 5.95), Vector3(-7.3, 2.2, -3.82), wall_mat) # North segment
-	_make_static_box(Vector3(0.2, 4.6, 5.55), Vector3(-7.3, 2.2, 4.02), wall_mat)  # South segment
-	_make_static_box(Vector3(0.2, 0.96, 2.2), Vector3(-7.3, 0.48, 0.2), wall_mat)  # Under window sill
-	_make_static_box(Vector3(0.2, 1.55, 2.2), Vector3(-7.3, 3.72, 0.2), wall_mat)  # Above window
+	_make_static_box(Vector3(0.2, 4.6, 5.95), Vector3(-7.3, 2.2, -3.82), wall_mat)
+	_make_static_box(Vector3(0.2, 4.6, 5.55), Vector3(-7.3, 2.2, 4.02), wall_mat)
+	_make_static_box(Vector3(0.2, 0.96, 2.2), Vector3(-7.3, 0.48, 0.2), wall_mat)
+	_make_static_box(Vector3(0.2, 1.55, 2.2), Vector3(-7.3, 3.72, 0.2), wall_mat)
 
-	# Dark wooden gothic ceiling rafters!
 	for rz in [-4.5, -1.5, 1.5, 4.5]:
 		var beam := MeshInstance3D.new()
 		var bm := BoxMesh.new()
@@ -172,7 +171,6 @@ func _build_gothic_room_architecture() -> void:
 		beam.position = Vector3(0.0, 4.30, rz)
 		add_child(beam)
 
-	# Glowing Jack-o'-Lanterns tucked in spooky corners
 	for corner in [Vector3(-6.2, 0.0, -5.8), Vector3(-6.2, 0.0, 5.8)]:
 		var jack := AssetHelper.instantiate_glb("res://assets/models/props/jack_o_lantern.glb", Vector3(1.05, 1.05, 1.05))
 		jack.position = corner
@@ -181,67 +179,87 @@ func _build_gothic_room_architecture() -> void:
 
 
 func _build_clustered_jar_counter() -> void:
-	"""ALL 18 Glass Candy Jars clustered tightly together in 2 stepped rows of 9 on a gothic
-	apothecary counter! Everything is right within easy reach so you never run miles between jars."""
-	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.68, Vector3(4.0, 1.0, 1.0))
+	"""3 organic, slightly curved/staggered tiers of 6 Glass Candy Jars (18 total)!
+	Looks like a charming, lived-in crescent apothecary display rather than a rigid rectangle!"""
+	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.68, Vector3(3.0, 1.0, 1.0))
 
-	# Main front counter tier (Height = 0.80m, Width = 7.4m, centered at Z = -4.8)
-	_make_static_box(Vector3(7.4, 0.80, 1.55), Vector3(0.0, 0.40, -4.95), dark_wood)
-	# Stepped rear riser tier so back-row jars are elevated & super easy to see and aim at!
-	_make_static_box(Vector3(7.4, 0.34, 0.72), Vector3(0.0, 0.97, -5.36), dark_wood)
+	# Gently crescent-curved 3-tier apothecary counter (center + softly angled left & right wings!)
+	# Tier 1 (Front, Y = 0.76), Tier 2 (Middle, Y = 1.08), Tier 3 (Back, Y = 1.40)
+	_make_static_box(Vector3(3.2, 0.76, 2.35), Vector3(0.0, 0.38, -4.95), dark_wood, 0.0)
+	_make_static_box(Vector3(2.4, 0.76, 2.15), Vector3(-2.35, 0.38, -4.55), dark_wood, 0.26)
+	_make_static_box(Vector3(2.4, 0.76, 2.15), Vector3(2.35, 0.38, -4.55), dark_wood, -0.26)
 
-	# Overhead gothic apothecary header sign
-	var sign := Label3D.new()
-	sign.text = "★ APOTHECARY CANDY JARS (18 VARIETIES) ★\nFill a jar to 100% → Lid seals → Carry to Left Window!"
-	sign.font_size = 26
-	sign.outline_size = 8
-	sign.outline_modulate = Color(0.08, 0.04, 0.14)
-	sign.modulate = Color(1.0, 0.88, 0.45)
-	sign.pixel_size = 0.0034
-	sign.position = Vector3(0.0, 2.55, -5.55)
-	add_child(sign)
+	# Middle riser steps (organic staggered heights & curve!)
+	_make_static_box(Vector3(3.0, 0.32, 1.45), Vector3(0.0, 0.92, -5.35), dark_wood, 0.0)
+	_make_static_box(Vector3(2.1, 0.32, 1.35), Vector3(-2.20, 0.92, -5.00), dark_wood, 0.26)
+	_make_static_box(Vector3(2.1, 0.32, 1.35), Vector3(2.20, 0.92, -5.00), dark_wood, -0.26)
+
+	# Top rear apothecary shelf riser!
+	_make_static_box(Vector3(2.8, 0.32, 0.76), Vector3(0.0, 1.24, -5.72), dark_wood, 0.0)
+	_make_static_box(Vector3(1.9, 0.32, 0.72), Vector3(-2.05, 1.24, -5.42), dark_wood, 0.26)
+	_make_static_box(Vector3(1.9, 0.32, 0.72), Vector3(2.05, 1.24, -5.42), dark_wood, -0.26)
+
+	var sign_anchor := Node3D.new()
+	sign_anchor.position = Vector3(0.0, 2.58, -5.70)
+	add_child(sign_anchor)
+	_world_labels.register_label(
+		sign_anchor,
+		Vector3.ZERO,
+		"★ APOTHECARY CANDY JARS ★\nFill to 100% → Seal Lid → Carry to Left Window!",
+		15,
+		Color(1.0, 0.88, 0.45),
+		12.5,
+		true
+	)
+
+	# Organic crescent placement: 3 curved rows x 6 jars with subtle hand-placed stagger & tilt!
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9091
+	var row_defs := [
+		{"y": 0.76, "base_z": -4.22, "arc_z": 0.48, "span_x": 2.45}, # Front row (6 jars)
+		{"y": 1.08, "base_z": -4.96, "arc_z": 0.42, "span_x": 2.38}, # Middle row (6 jars)
+		{"y": 1.40, "base_z": -5.66, "arc_z": 0.36, "span_x": 2.22}, # Top back row (6 jars)
+	]
 
 	_jars.clear()
 	var jar_idx := 0
-	# Front row: 9 jars (X = -3.12 .. +3.12, spacing = 0.78m, Z = -4.54, Y = 0.80)
-	for col in range(9):
-		var jx := -3.12 + float(col) * 0.78
-		var jar := CandyJar.new()
-		jar.name = "CandyJar_%02d" % jar_idx
-		jar.position = Vector3(jx, 0.80, -4.54)
-		add_child(jar)
-		jar.setup(jar_idx)
-		jar.jar_sealed.connect(_on_jar_sealed)
-		_jars.append(jar)
-		jar_idx += 1
+	for r_i in range(row_defs.size()):
+		var rd: Dictionary = row_defs[r_i]
+		for col in range(6):
+			var u := (float(col) / 5.0) * 2.0 - 1.0 # -1.0 .. +1.0
+			# Slight alternating row stagger so jars nestle naturally between the row in front!
+			var stagger_x := (0.14 if r_i == 1 else (-0.08 if r_i == 2 else 0.0)) + rng.randf_range(-0.09, 0.09)
+			var jx := u * float(rd["span_x"]) + stagger_x
+			# Curved horseshoe bend forward on the wings + cozy organic depth jitter!
+			var jz := float(rd["base_z"]) + (u * u) * float(rd["arc_z"]) + rng.randf_range(-0.10, 0.10)
+			var jy: float = float(rd["y"])
 
-	# Back elevated row: 9 jars (X = -3.12 .. +3.12, Z = -5.34, Y = 1.14)
-	for col in range(9):
-		var jx := -3.12 + float(col) * 0.78
-		var jar := CandyJar.new()
-		jar.name = "CandyJar_%02d" % jar_idx
-		jar.position = Vector3(jx, 1.14, -5.34)
-		add_child(jar)
-		jar.setup(jar_idx)
-		jar.jar_sealed.connect(_on_jar_sealed)
-		_jars.append(jar)
-		jar_idx += 1
+			var jar := CandyJar.new()
+			jar.name = "CandyJar_%02d" % jar_idx
+			jar.position = Vector3(jx, jy, jz)
+			jar.rotation.y = -u * 0.28 + rng.randf_range(-0.18, 0.18)
+			var sc := rng.randf_range(0.94, 1.05)
+			jar.scale = Vector3(sc, sc, sc)
+			add_child(jar)
+			jar.setup(jar_idx, _world_labels)
+			jar.jar_sealed.connect(_on_jar_sealed)
+			_jars.append(jar)
+			jar_idx += 1
 
 
 func _build_left_delivery_window() -> void:
-	"""Gothic Delivery Window on the Left-Hand (West) Wall!"""
 	_delivery_window = DeliveryWindow.new()
 	_delivery_window.name = "DeliveryWindow"
 	_delivery_window.position = Vector3(-7.12, 0.96, 0.2)
-	_delivery_window.rotation.y = PI * 0.5 # Local +Z faces INTO the room (+X), -Z is OUTSIDE!
+	_delivery_window.rotation.y = PI * 0.5
 	add_child(_delivery_window)
+	_delivery_window.setup(_world_labels)
 	_delivery_window.delivery_started.connect(_on_delivery_started)
 	_delivery_window.trinket_left_on_sill.connect(_on_trinket_left)
 	_delivery_window.trinket_picked_up.connect(_on_trinket_picked_up)
 
 
 func _build_overflowing_bags() -> void:
-	"""5 Giant Overflowing Halloween Candy Bags spread across the creepy brick floor!"""
 	var bag_layout := [
 		["bag_pumpkin", Vector3(-1.85, 0.0, 0.35), 0.35],
 		["bag_witch", Vector3(1.90, 0.0, 0.25), -0.45],
@@ -262,7 +280,6 @@ func _build_overflowing_bags() -> void:
 
 
 func _build_shop_cart_and_exit_door() -> void:
-	# Candy Shop Upgrade Cart near South-West corner ([E] or [U]!)
 	var cart := StaticBody3D.new()
 	cart.collision_layer = 1 | 4
 	cart.position = Vector3(-4.0, 0.0, 5.75)
@@ -275,19 +292,9 @@ func _build_shop_cart_and_exit_door() -> void:
 	ccol.position = Vector3(0.0, 1.1, 0.0)
 	cart.add_child(ccol)
 	cart.add_child(AssetHelper.instantiate_glb("res://assets/models/props/candy_cart.glb", Vector3.ONE))
-	var clbl := Label3D.new()
-	clbl.text = "★ UPGRADE CART ★\n[E] or [U] to Spend Coins!"
-	clbl.font_size = 24
-	clbl.outline_size = 8
-	clbl.outline_modulate = Color(0.14, 0.04, 0.20)
-	clbl.modulate = Color(1.0, 0.88, 0.35)
-	clbl.pixel_size = 0.0034
-	clbl.position = Vector3(0.0, 2.75, 0.0)
-	clbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	cart.add_child(clbl)
 	add_child(cart)
+	_world_labels.register_label(cart, Vector3(0.0, 2.65, 0.0), "★ UPGRADE CART ★\n[E] or [U] Spend Sugar Coins", 14, Color(1.0, 0.88, 0.35), 9.0, true)
 
-	# Return-to-Hallway Gothic Door on South Wall!
 	var door := StaticBody3D.new()
 	door.collision_layer = 1 | 4
 	door.position = Vector3(0.0, 0.0, 6.62)
@@ -299,17 +306,8 @@ func _build_shop_cart_and_exit_door() -> void:
 	dcol.position = Vector3(0.0, 1.25, 0.0)
 	door.add_child(dcol)
 	door.add_child(AssetHelper.instantiate_glb("res://assets/models/props/halloween_candy_door.glb", Vector3.ONE))
-	var dlbl := Label3D.new()
-	dlbl.text = "← BACK TO THE HALLWAY\n[E] Save & Exit Room"
-	dlbl.font_size = 24
-	dlbl.outline_size = 8
-	dlbl.outline_modulate = Color(0.12, 0.04, 0.18)
-	dlbl.modulate = Color(0.96, 0.90, 0.78)
-	dlbl.pixel_size = 0.0034
-	dlbl.position = Vector3(0.0, 2.85, -0.25)
-	dlbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	door.add_child(dlbl)
 	add_child(door)
+	_world_labels.register_label(door, Vector3(0.0, 2.85, -0.22), "← BACK TO THE HALLWAY\n[E] Save & Exit Room", 14, Color(0.98, 0.92, 0.80), 9.5, true)
 
 
 func _setup_player() -> void:
@@ -759,7 +757,9 @@ func _on_trinket_picked_up(trinket: Dictionary) -> void:
 
 
 func _on_rat_moved_candy(candy_name: String) -> void:
-	_hud.show_toast("Squeak! A mischievous rat just dragged a %s across the brick floor!" % candy_name, 2.8, Color(0.78, 0.72, 0.92))
+	var first := candy_name.left(1).to_lower()
+	var article := "an" if first in ["a", "e", "i", "o", "u"] else "a"
+	_hud.show_toast("Squeak! A mischievous rat just dragged %s %s across the brick floor!" % [article, candy_name], 2.8, Color(0.78, 0.72, 0.92))
 
 
 func _on_golden_found(total_found: int) -> void:

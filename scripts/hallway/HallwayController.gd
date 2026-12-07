@@ -9,6 +9,7 @@ signal enter_room_requested(room_id: String)
 
 var _player: FirstPersonController
 var _pause_ui: PauseSettingsUI
+var _world_labels: WorldLabelOverlay
 var _pixel_overlay: ColorRect
 var _hud_prompt: Label
 var _hud_sub: Label
@@ -76,6 +77,11 @@ const DOOR_DEFS: Array[Dictionary] = [
 
 
 func _ready() -> void:
+	SoundManager.play_music("hallway")
+	_world_labels = WorldLabelOverlay.new()
+	_world_labels.name = "WorldLabelOverlay"
+	add_child(_world_labels)
+
 	_setup_environment()
 	_build_hallway_architecture()
 	_build_doors()
@@ -126,7 +132,6 @@ func _build_hallway_architecture() -> void:
 	ceil_mat.albedo_color = Color(0.24, 0.17, 0.30)
 	ceil_mat.roughness = 0.9
 
-	# Hallway spans Z = +3.5 (back behind player) to Z = -14.5 (far end), width = 5.4m, height = 3.6m
 	_make_static_box(Vector3(5.8, 0.2, 18.6), Vector3(0.0, -0.1, -5.5), wood_mat)
 	_make_static_box(Vector3(5.8, 0.2, 18.6), Vector3(0.0, 3.7, -5.5), ceil_mat)
 	_make_static_box(Vector3(0.2, 3.8, 18.6), Vector3(-2.8, 1.8, -5.5), wall_mat)
@@ -134,7 +139,6 @@ func _build_hallway_architecture() -> void:
 	_make_static_box(Vector3(5.8, 3.8, 0.2), Vector3(0.0, 1.8, 3.7), end_wall_mat)
 	_make_static_box(Vector3(5.8, 3.8, 0.2), Vector3(0.0, 1.8, -14.7), end_wall_mat)
 
-	# Plush hallway carpet runner
 	var runner := MeshInstance3D.new()
 	var rm := PlaneMesh.new()
 	rm.size = Vector2(2.3, 16.8)
@@ -143,7 +147,6 @@ func _build_hallway_architecture() -> void:
 	runner.position = Vector3(0.0, 0.012, -5.5)
 	add_child(runner)
 
-	# Warm hanging ceiling lantern lights down the hallway!
 	for lz in [1.2, -2.5, -6.5, -10.5]:
 		var light := OmniLight3D.new()
 		light.position = Vector3(0.0, 3.1, lz)
@@ -165,16 +168,18 @@ func _build_hallway_architecture() -> void:
 		fixture.position = Vector3(0.0, 3.45, lz)
 		add_child(fixture)
 
-	# Welcome Banner at the far end & overhead sign
-	var title_sign := Label3D.new()
-	title_sign.text = "★ SORT ANYTHING! ★\nWalk to Door 1 (Halloween Candy) on your left!"
-	title_sign.font_size = 38
-	title_sign.outline_size = 10
-	title_sign.outline_modulate = Color(0.14, 0.06, 0.22)
-	title_sign.modulate = Color(1.0, 0.92, 0.48)
-	title_sign.pixel_size = 0.005
-	title_sign.position = Vector3(0.0, 2.35, -14.4)
-	add_child(title_sign)
+	var banner_anchor := Node3D.new()
+	banner_anchor.position = Vector3(0.0, 2.35, -14.3)
+	add_child(banner_anchor)
+	_world_labels.register_label(
+		banner_anchor,
+		Vector3.ZERO,
+		"★ SORT ANYTHING! ★\nWalk to Door 1 (Halloween Candy) on your left!",
+		16,
+		Color(1.0, 0.92, 0.48),
+		20.0,
+		true
+	)
 
 
 func _build_doors() -> void:
@@ -182,7 +187,6 @@ func _build_doors() -> void:
 		var side: int = int(d["side"])
 		var z_pos: float = float(d["z"])
 		var x_pos := float(side) * 2.64
-		# rot_y makes local +Z point INWARD toward the center of the hallway for BOTH sides!
 		var rot_y := -PI * 0.5 if side > 0 else PI * 0.5
 		var accent: Color = d["accent"]
 
@@ -205,7 +209,6 @@ func _build_doors() -> void:
 		door_root.add_child(model)
 
 		if not is_halloween:
-			# Subtle colored arch header on teaser doors
 			var trim_mat := StandardMaterial3D.new()
 			trim_mat.albedo_color = accent
 			trim_mat.roughness = 0.55
@@ -217,25 +220,24 @@ func _build_doors() -> void:
 			top_bar.position = Vector3(0.0, 2.52, 0.04)
 			door_root.add_child(top_bar)
 
-		# Door plaque label facing +Z (INWARD into hallway!)
-		var lbl := Label3D.new()
-		var subtitle_txt: String = d["subtitle"]
-		if is_halloween:
-			subtitle_txt = "Sorted: %d / %d  •  [E / Click] ENTER!" % [GameState.halloween_sorted, GameState.halloween_total]
-		lbl.text = "%s\n%s" % [d["title"], subtitle_txt]
-		lbl.font_size = 24
-		lbl.outline_size = 8
-		lbl.outline_modulate = Color(0.12, 0.05, 0.18)
-		lbl.modulate = Color(1.0, 0.94, 0.45) if d["playable"] else Color(0.88, 0.85, 0.92)
-		lbl.pixel_size = 0.0034
-		lbl.position = Vector3(0.0, 3.04 if is_halloween else 2.84, 0.18)
-		door_root.add_child(lbl)
-
-		# Showstopping Candy-Focused Halloween Door Decorations!
 		if is_halloween:
 			_decorate_halloween_candy_door(door_root)
 
 		add_child(door_root)
+
+		# Crisp un-pixelated 2D Door Plaque rendered above the retro pixel shader!
+		var subtitle_txt: String = d["subtitle"]
+		if is_halloween:
+			subtitle_txt = "Sorted: %d / %d  •  [E / Click] ENTER!" % [GameState.halloween_sorted, GameState.halloween_total]
+		_world_labels.register_label(
+			door_root,
+			Vector3(0.0, 3.05 if is_halloween else 2.86, 0.18),
+			"%s\n%s" % [d["title"], subtitle_txt],
+			14,
+			Color(1.0, 0.94, 0.48) if d["playable"] else Color(0.90, 0.88, 0.96),
+			10.0,
+			true
+		)
 
 
 func _decorate_halloween_candy_door(door_root: Node3D) -> void:

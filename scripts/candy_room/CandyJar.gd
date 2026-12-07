@@ -20,17 +20,19 @@ var _jar_visual: Node3D
 var _lid_visual: Node3D
 var _fill_core: MeshInstance3D
 var _glass_mat: StandardMaterial3D
-var _label_3d: Label3D
 var _icon_sprite: Sprite3D
 var _confetti: CPUParticles3D
 var _collider: CollisionShape3D
 
+var _world_labels: WorldLabelOverlay = null
+var _label_id: int = -1
 var _lid_anim_t: float = -1.0
 var _lid_rest_y: float = 0.54
 
 
-func setup(idx: int) -> void:
+func setup(idx: int, world_labels: WorldLabelOverlay = null) -> void:
 	jar_index = idx
+	_world_labels = world_labels
 	collision_layer = 1 | 4
 	collision_mask = 0
 	set_meta("candy_jar", self)
@@ -80,26 +82,18 @@ func setup(idx: int) -> void:
 	_lid_visual.visible = false
 	add_child(_lid_visual)
 
-	# Crisp pixel candy icon badge on the front of the jar!
+	# Crisp pixel candy icon badge hovering neatly above jar!
 	_icon_sprite = Sprite3D.new()
-	_icon_sprite.pixel_size = 0.0036
+	_icon_sprite.pixel_size = 0.0038
 	_icon_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_icon_sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	_icon_sprite.position = Vector3(0.0, 0.88, 0.0)
+	_icon_sprite.position = Vector3(0.0, 0.84, 0.0)
 	_icon_sprite.visible = false
 	add_child(_icon_sprite)
 
-	# Compact gothic parchment label above jar
-	_label_3d = Label3D.new()
-	_label_3d.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label_3d.font_size = 20
-	_label_3d.outline_size = 7
-	_label_3d.outline_modulate = Color(0.10, 0.05, 0.16)
-	_label_3d.modulate = Color(0.95, 0.90, 0.80)
-	_label_3d.pixel_size = 0.0028
-	_label_3d.position = Vector3(0.0, 0.72, 0.0)
-	_label_3d.text = "Empty Jar"
-	add_child(_label_3d)
+	# Crisp un-pixelated 2D screen-space counter badge above the jar!
+	if _world_labels != null:
+		_label_id = _world_labels.register_label(self, Vector3(0.0, 0.66, 0.0), "Empty", 12, Color(0.92, 0.88, 0.82), 7.8, true)
 
 	# Celebration sparkles when lid snaps shut!
 	_confetti = CPUParticles3D.new()
@@ -237,9 +231,9 @@ func set_hovered(hovered: bool) -> void:
 
 func _refresh_visuals() -> void:
 	if assigned_type < 0:
-		_label_3d.text = "Empty Jar"
-		_label_3d.modulate = Color(0.92, 0.88, 0.82)
 		_fill_core.visible = false
+		if _world_labels != null and _label_id >= 0:
+			_world_labels.update_label(_label_id, "Empty", Color(0.90, 0.86, 0.82), true)
 		return
 
 	var info := CandyCatalog.get_by_index(assigned_type)
@@ -252,24 +246,18 @@ func _refresh_visuals() -> void:
 		_fill_core.scale = Vector3(1.0, h_scale, 1.0)
 		_fill_core.position.y = 0.04 + 0.22 * h_scale
 
-	if is_delivered:
-		_label_3d.text = "★ %s ★\nDELIVERED!" % info["name"]
-		_label_3d.modulate = Color(0.55, 1.0, 0.65)
-		_label_3d.position.y = 0.34
-		_icon_sprite.position.y = 0.52
-	elif is_carried:
-		_label_3d.text = "(Carrying %s Jar)" % info["name"]
-		_label_3d.modulate = Color(1.0, 0.86, 0.42)
-	elif is_sealed:
-		_label_3d.text = "★ %s FULL! ★\n[E] Carry to Window!" % info["name"]
-		_label_3d.modulate = Color(1.0, 0.90, 0.28)
-		_label_3d.position.y = 0.82
-		_icon_sprite.position.y = 0.98
-	else:
-		_label_3d.text = "%s\n%d / %d" % [info["name"], filled_count, target]
-		_label_3d.modulate = Color(0.98, 0.94, 0.86)
-		_label_3d.position.y = 0.72
-		_icon_sprite.position.y = 0.88
+	if _world_labels != null and _label_id >= 0:
+		if is_delivered:
+			_icon_sprite.position.y = 0.46
+			_world_labels.update_label(_label_id, "★ DELIVERED ★", Color(0.55, 1.0, 0.65), true)
+		elif is_carried:
+			_world_labels.update_label(_label_id, "", Color(-1, -1, -1), false)
+		elif is_sealed:
+			_icon_sprite.position.y = 0.94
+			_world_labels.update_label(_label_id, "★ FULL! [E] ★", Color(1.0, 0.90, 0.28), true)
+		else:
+			_icon_sprite.position.y = 0.84
+			_world_labels.update_label(_label_id, "%d / %d" % [filled_count, target], Color(0.98, 0.95, 0.88), true)
 
 
 func _process(delta: float) -> void:

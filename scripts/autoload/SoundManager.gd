@@ -1,6 +1,8 @@
 extends Node
 
-## Global SoundManager autoload: pooled tactile ASMR SFX + studio FluidSynth upbeat Halloween BGM!
+## Global SoundManager autoload: pooled tactile ASMR SFX + per-scene studio FluidSynth BGM!
+## - Hallway Hub: lighthearted, sunny, non-Halloween cozy theme (bgm_hallway_cozy.ogg)
+## - Halloween Candy Room: upbeat, fun, bouncy Halloween theme (bgm_halloween_upbeat.ogg)
 
 const SFX_POOL_SIZE := 16
 
@@ -10,14 +12,17 @@ const PENTATONIC_RATIOS: Array[float] = [
 ]
 
 var _streams: Dictionary = {}
+var _music_streams: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
 var _pool_idx: int = 0
 var _bgm_player: AudioStreamPlayer
+var _current_music_key: String = ""
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_load_streams()
+	_load_music()
 
 	for i in range(SFX_POOL_SIZE):
 		var p := AudioStreamPlayer.new()
@@ -30,21 +35,36 @@ func _ready() -> void:
 	_bgm_player.volume_db = -10.5
 	add_child(_bgm_player)
 
-	# Use our studio-synthesized upbeat Halloween OGG track!
-	var bgm_path := "res://assets/audio/bgm_halloween_upbeat.ogg"
-	if ResourceLoader.exists(bgm_path):
-		var bgm := load(bgm_path)
-		if bgm is AudioStreamOggVorbis:
-			(bgm as AudioStreamOggVorbis).loop = true
-		_bgm_player.stream = bgm
-	elif _streams.has("bgm_candy_shop"):
-		var fallback: AudioStream = _streams["bgm_candy_shop"]
-		if fallback is AudioStreamWAV:
-			(fallback as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
-		_bgm_player.stream = fallback
-
 	GameState.settings_changed.connect(_apply_audio_settings)
 	_apply_audio_settings()
+	play_music("hallway")
+
+
+func _load_music() -> void:
+	var tracks := {
+		"hallway": "res://assets/audio/bgm_hallway_cozy.ogg",
+		"halloween": "res://assets/audio/bgm_halloween_upbeat.ogg",
+	}
+	for key in tracks.keys():
+		var path: String = tracks[key]
+		if ResourceLoader.exists(path):
+			var stream := load(path)
+			if stream is AudioStreamOggVorbis:
+				(stream as AudioStreamOggVorbis).loop = true
+			_music_streams[key] = stream
+
+
+func play_music(track_key: String) -> void:
+	if track_key == _current_music_key and _bgm_player.playing:
+		return
+	if not _music_streams.has(track_key):
+		return
+	_current_music_key = track_key
+	_bgm_player.stream = _music_streams[track_key]
+	if GameState.bgm_enabled:
+		_bgm_player.play()
+	else:
+		_bgm_player.stop()
 
 
 func _load_streams() -> void:
@@ -68,7 +88,6 @@ func _load_streams() -> void:
 		"upgrade_buy",
 		"door_open",
 		"door_knock",
-		"bgm_candy_shop",
 	]
 	for n in names:
 		var path := "res://assets/audio/%s.wav" % n
