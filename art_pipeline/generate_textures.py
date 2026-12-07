@@ -741,6 +741,56 @@ def make_prop_textures():
     rect(door, 12, 36, 52, 54, (168, 106, 62, 255))
     save_tex(door, os.path.join(PROP_TEX, "hallway_door.png"))
 
+    # 12. Themed Halloween Candy Door panel texture (vibrant plum wood + candy pixel motifs!)
+    cdoor = Image.new("RGBA", (64, 64), (82, 32, 118, 255))
+    for y in range(64):
+        for x in range(64):
+            # Candy-striped outer border!
+            if x < 5 or x >= 59 or y < 4 or y >= 60:
+                band = ((x + y) // 4) % 2
+                c = (255, 130, 22, 255) if band == 0 else (255, 228, 65, 255)
+            else:
+                c = (88, 36, 126, 255) if ((x + y) % 3 != 0) else (74, 28, 108, 255)
+            px(cdoor, x, y, c)
+    # Recessed bright plum-berry top & bottom candy panels
+    rect(cdoor, 9, 8, 55, 29, (56, 18, 86, 255))
+    rect(cdoor, 11, 10, 53, 27, (112, 46, 156, 255))
+    rect(cdoor, 9, 34, 55, 56, (56, 18, 86, 255))
+    rect(cdoor, 11, 36, 53, 54, (112, 46, 156, 255))
+    # Colorful pixel-art wrapped candies & sprinkles painted right on the door panels!
+    candy_spots = [
+        (16, 15, (255, 68, 148, 255), (255, 232, 65, 255)),
+        (30, 14, (58, 235, 110, 255), (255, 255, 255, 255)),
+        (43, 16, (55, 215, 255, 255), (255, 125, 24, 255)),
+        (17, 42, (255, 138, 20, 255), (255, 245, 225, 255)),
+        (31, 44, (255, 55, 105, 255), (95, 245, 255, 255)),
+        (44, 41, (255, 215, 38, 255), (255, 78, 175, 255)),
+    ]
+    for cx, cy, body_c, bow_c in candy_spots:
+        rect(cdoor, cx - 2, cy + 1, cx, cy + 4, bow_c)
+        rect(cdoor, cx + 6, cy + 1, cx + 8, cy + 4, bow_c)
+        rect(cdoor, cx, cy, cx + 6, cy + 5, body_c)
+        rect(cdoor, cx + 2, cy, cx + 4, cy + 5, bow_c)
+    # Festive colorful pixel sprinkles across the door!
+    sprinkle_cols = [(255, 230, 55, 255), (80, 250, 120, 255), (255, 85, 165, 255), (75, 225, 255, 255)]
+    for idx, (sx, sy) in enumerate([(14, 23), (24, 22), (38, 23), (49, 22), (14, 50), (26, 49), (39, 51), (48, 49), (22, 31), (40, 31)]):
+        rect(cdoor, sx, sy, sx + 2, sy + 2, sprinkle_cols[idx % len(sprinkle_cols)])
+    save_tex(cdoor, os.path.join(PROP_TEX, "door_halloween_candy.png"))
+
+    # 13. Candy-Shop Striped Arch Frame (Orange, Purple, Pink, Yellow!)
+    cframe = Image.new("RGBA", (64, 64), (255, 128, 22, 255))
+    stripe_cols = [
+        (255, 125, 22, 255),
+        (255, 235, 65, 255),
+        (255, 68, 152, 255),
+        (132, 48, 215, 255),
+    ]
+    for y in range(64):
+        for x in range(64):
+            idx = ((x + y) // 6) % len(stripe_cols)
+            px(cframe, x, y, stripe_cols[idx])
+    save_tex(cframe, os.path.join(PROP_TEX, "candy_frame_stripe.png"))
+
 
 def make_pet_textures():
     # Barnaby the Zoomies Pup (Golden corgi/retriever pixel fur + happy face + red bandana)

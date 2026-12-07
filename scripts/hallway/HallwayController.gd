@@ -182,6 +182,7 @@ func _build_doors() -> void:
 		var side: int = int(d["side"])
 		var z_pos: float = float(d["z"])
 		var x_pos := float(side) * 2.64
+		# rot_y makes local +Z point INWARD toward the center of the hallway for BOTH sides!
 		var rot_y := -PI * 0.5 if side > 0 else PI * 0.5
 		var accent: Color = d["accent"]
 
@@ -193,61 +194,127 @@ func _build_doors() -> void:
 
 		var col := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
-		bs.size = Vector3(1.5, 2.55, 0.35)
+		bs.size = Vector3(1.6, 2.6, 0.42)
 		col.shape = bs
-		col.position = Vector3(0.0, 1.25, 0.0)
+		col.position = Vector3(0.0, 1.28, 0.05)
 		door_root.add_child(col)
 
-		var model := AssetHelper.instantiate_glb("res://assets/models/props/hallway_door.glb", Vector3.ONE)
+		var is_halloween: bool = (d["id"] == "halloween_candy")
+		var door_glb := "res://assets/models/props/halloween_candy_door.glb" if is_halloween else "res://assets/models/props/hallway_door.glb"
+		var model := AssetHelper.instantiate_glb(door_glb, Vector3.ONE)
 		door_root.add_child(model)
 
-		# Colored wooden arch trim framing each themed door!
-		var trim_mat := StandardMaterial3D.new()
-		trim_mat.albedo_color = accent
-		trim_mat.roughness = 0.55
-		if d["playable"]:
-			trim_mat.emission_enabled = true
-			trim_mat.emission = accent
-			trim_mat.emission_energy_multiplier = 0.55
+		if not is_halloween:
+			# Subtle colored arch header on teaser doors
+			var trim_mat := StandardMaterial3D.new()
+			trim_mat.albedo_color = accent
+			trim_mat.roughness = 0.55
+			var top_bar := MeshInstance3D.new()
+			var tb_m := BoxMesh.new()
+			tb_m.size = Vector3(1.56, 0.14, 0.20)
+			tb_m.material = trim_mat
+			top_bar.mesh = tb_m
+			top_bar.position = Vector3(0.0, 2.52, 0.04)
+			door_root.add_child(top_bar)
 
-		var top_bar := MeshInstance3D.new()
-		var tb_m := BoxMesh.new()
-		tb_m.size = Vector3(1.62, 0.16, 0.22)
-		tb_m.material = trim_mat
-		top_bar.mesh = tb_m
-		top_bar.position = Vector3(0.0, 2.52, -0.02)
-		door_root.add_child(top_bar)
-
-		# Door plaque label
+		# Door plaque label facing +Z (INWARD into hallway!)
 		var lbl := Label3D.new()
 		var subtitle_txt: String = d["subtitle"]
-		if d["id"] == "halloween_candy":
+		if is_halloween:
 			subtitle_txt = "Sorted: %d / %d  •  [E / Click] ENTER!" % [GameState.halloween_sorted, GameState.halloween_total]
 		lbl.text = "%s\n%s" % [d["title"], subtitle_txt]
 		lbl.font_size = 24
 		lbl.outline_size = 8
 		lbl.outline_modulate = Color(0.12, 0.05, 0.18)
-		lbl.modulate = Color(1.0, 0.94, 0.55) if d["playable"] else Color(0.88, 0.85, 0.92)
+		lbl.modulate = Color(1.0, 0.94, 0.45) if d["playable"] else Color(0.88, 0.85, 0.92)
 		lbl.pixel_size = 0.0034
-		lbl.position = Vector3(0.0, 2.86, -0.12)
-		lbl.rotation.y = PI # Face inward toward hallway center!
+		lbl.position = Vector3(0.0, 3.04 if is_halloween else 2.84, 0.18)
 		door_root.add_child(lbl)
 
-		# Extra festive Halloween decor around Door 1!
-		if d["id"] == "halloween_candy":
-			for px_off in [-0.95, 0.95]:
-				var jack := AssetHelper.instantiate_glb("res://assets/models/props/jack_o_lantern.glb", Vector3(0.85, 0.85, 0.85))
-				jack.position = Vector3(px_off, 0.0, -0.35)
-				jack.rotation.y = PI
-				door_root.add_child(jack)
-			var warm := OmniLight3D.new()
-			warm.position = Vector3(0.0, 1.9, -0.75)
-			warm.light_color = Color(1.0, 0.58, 0.16)
-			warm.light_energy = 2.0
-			warm.omni_range = 4.6
-			door_root.add_child(warm)
+		# Showstopping Candy-Focused Halloween Door Decorations!
+		if is_halloween:
+			_decorate_halloween_candy_door(door_root)
 
 		add_child(door_root)
+
+
+func _decorate_halloween_candy_door(door_root: Node3D) -> void:
+	# 1. GIANT 3D CANDY WREATH mounted right on the front (+Z) of the door!
+	var wreath_candies := [
+		"lollipop", "snockers", "pb_cup", "candy_corn",
+		"gummy_worm", "eyeball_gum", "boo_mallow", "astro_crunch",
+		"sour_belt", "taffy_squish", "sour_skull", "mint_disc",
+	]
+	var wreath_center := Vector3(0.0, 1.48, 0.10)
+	var wreath_radius := 0.44
+	for i in range(wreath_candies.size()):
+		var ang := (float(i) / float(wreath_candies.size())) * TAU
+		var cid: String = wreath_candies[i]
+		var cnode := AssetHelper.instantiate_glb(CandyCatalog.get_model_path(cid), Vector3(1.95, 1.95, 1.95))
+		cnode.position = wreath_center + Vector3(cos(ang) * wreath_radius, sin(ang) * wreath_radius, 0.02)
+		# Tilt each candy outward so its colorful top/front faces into the hallway!
+		cnode.rotation = Vector3(PI * 0.5, 0.0, ang - PI * 0.5)
+		door_root.add_child(cnode)
+
+	# Crowning Golden King-Size Candy Bar right in the center of the wreath!
+	var center_bar := AssetHelper.instantiate_glb(CandyCatalog.get_model_path(CandyCatalog.GOLDEN_ID), Vector3(1.85, 1.85, 1.85))
+	center_bar.position = wreath_center + Vector3(0.0, 0.0, 0.04)
+	center_bar.rotation = Vector3(PI * 0.5, 0.0, 0.18)
+	door_root.add_child(center_bar)
+
+	# 2. Giant Crossed Rainbow Swirl-O-Pop Lollipops framing the top of the door!
+	for side_x in [-1.0, 1.0]:
+		var big_pop := AssetHelper.instantiate_glb(CandyCatalog.get_model_path("lollipop"), Vector3(3.4, 3.4, 3.4))
+		big_pop.position = Vector3(side_x * 0.48, 2.26, 0.14)
+		big_pop.rotation = Vector3(PI * 0.5, 0.0, side_x * 0.65)
+		door_root.add_child(big_pop)
+
+	# 3. Extra oversized candies studding the lower door panel!
+	var lower_showcase := [
+		["caramel_apple", Vector3(-0.34, 0.66, 0.10), Vector3(0.2, 0.0, 0.15)],
+		["jawbreaker", Vector3(0.0, 0.68, 0.11), Vector3(0.3, 0.4, 0.0)],
+		["gold_coin", Vector3(0.34, 0.66, 0.10), Vector3(PI * 0.5, 0.0, 0.0)],
+		["fizz_rocket", Vector3(-0.24, 0.36, 0.10), Vector3(PI * 0.5, 0.0, 0.25)],
+		["butter_drop", Vector3(0.24, 0.36, 0.10), Vector3(PI * 0.5, 0.0, -0.25)],
+	]
+	for item in lower_showcase:
+		var node := AssetHelper.instantiate_glb(CandyCatalog.get_model_path(item[0]), Vector3(2.1, 2.1, 2.1))
+		node.position = item[1]
+		node.rotation = item[2]
+		door_root.add_child(node)
+
+	# 4. Overflowing Pumpkin Trick-or-Treat Bucket + Spilled 3D Candies right at the doorstep (+Z)!
+	var pail := AssetHelper.instantiate_glb("res://assets/models/props/pumpkin_bucket.glb", Vector3(1.25, 1.25, 1.25))
+	pail.position = Vector3(-0.62, 0.0, 0.36)
+	pail.rotation.y = 0.45
+	door_root.add_child(pail)
+
+	var spill_types := ["snockers", "candy_corn", "pb_cup", "lollipop", "gummy_worm", "boo_mallow", "sour_belt", "eyeball_gum", "astro_crunch", "taffy_squish"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3110
+	for k in range(16):
+		var sc := AssetHelper.instantiate_glb(CandyCatalog.get_model_path(spill_types[k % spill_types.size()]), Vector3(1.25, 1.25, 1.25))
+		if k < 6:
+			# Heaped overflowing out of the doorstep pumpkin bucket!
+			sc.position = Vector3(-0.62 + rng.randf_range(-0.14, 0.14), 0.26 + rng.randf_range(0.0, 0.12), 0.36 + rng.randf_range(-0.14, 0.14))
+		else:
+			# Spilled cheerfully across the doorstep in front of Door 1!
+			sc.position = Vector3(rng.randf_range(-0.78, 0.78), 0.015, rng.randf_range(0.24, 0.72))
+		sc.rotation = Vector3(rng.randf_range(-0.25, 0.25), rng.randf() * TAU, rng.randf_range(-0.25, 0.25))
+		door_root.add_child(sc)
+
+	# 5. Flanking glowing Jack-o'-Lanterns & warm candy-shop porch light on the hallway (+Z) side!
+	for px_off in [-1.05, 1.05]:
+		var jack := AssetHelper.instantiate_glb("res://assets/models/props/jack_o_lantern.glb", Vector3(0.85, 0.85, 0.85))
+		jack.position = Vector3(px_off, 0.0, 0.34)
+		door_root.add_child(jack)
+
+	var warm := OmniLight3D.new()
+	warm.position = Vector3(0.0, 2.05, 0.85)
+	warm.light_color = Color(1.0, 0.64, 0.22)
+	warm.light_energy = 2.4
+	warm.omni_range = 5.2
+	door_root.add_child(warm)
 
 
 func _setup_player() -> void:
@@ -255,7 +322,6 @@ func _setup_player() -> void:
 	_player.show_bucket = false
 	_player.position = Vector3(0.0, 0.1, 1.8)
 	add_child(_player)
-	_player.set_mouse_captured(true)
 
 
 func _setup_ui() -> void:
@@ -272,7 +338,7 @@ func _setup_ui() -> void:
 		_pixel_overlay.material = sm
 	px_layer.add_child(_pixel_overlay)
 
-	# Simple cozy Hallway HUD
+	# Simple cozy Hallway HUD (ALL controls set MOUSE_FILTER_IGNORE so mouse look is NEVER blocked!)
 	var hud := CanvasLayer.new()
 	hud.layer = 10
 	add_child(hud)
@@ -289,6 +355,7 @@ func _setup_ui() -> void:
 	header.offset_right = 280
 	header.offset_top = 16
 	header.offset_bottom = 72
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.16, 0.08, 0.24, 0.86)
 	sb.border_color = Color(1.0, 0.65, 0.22)
@@ -301,6 +368,7 @@ func _setup_ui() -> void:
 	var hlbl := Label.new()
 	hlbl.text = "THE SORTING HALLWAY  •  ★ %d Coins  •  [WASD] Walk  [E/Click] Open Door  [Esc] Menu" % GameState.sugar_coins
 	hlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hlbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hlbl.add_theme_font_size_override("font_size", 14)
 	hlbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.78))
 	header.add_child(hlbl)
@@ -315,6 +383,7 @@ func _setup_ui() -> void:
 	cross.offset_top = -4
 	cross.offset_bottom = 4
 	cross.color = Color(1.0, 0.95, 0.80, 0.9)
+	cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(cross)
 
 	_hud_prompt = Label.new()
@@ -327,6 +396,7 @@ func _setup_ui() -> void:
 	_hud_prompt.offset_top = 20
 	_hud_prompt.offset_bottom = 52
 	_hud_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hud_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_prompt.add_theme_font_size_override("font_size", 20)
 	_hud_prompt.add_theme_color_override("font_outline_color", Color(0.12, 0.05, 0.20))
 	_hud_prompt.add_theme_constant_override("outline_size", 5)
@@ -342,6 +412,7 @@ func _setup_ui() -> void:
 	_hud_sub.offset_top = 48
 	_hud_sub.offset_bottom = 76
 	_hud_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hud_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_sub.add_theme_font_size_override("font_size", 15)
 	_hud_sub.add_theme_color_override("font_color", Color(1.0, 0.86, 0.35))
 	root.add_child(_hud_sub)
@@ -353,12 +424,14 @@ func _setup_ui() -> void:
 	_toast_panel.offset_right = 290
 	_toast_panel.offset_top = 92
 	_toast_panel.offset_bottom = 142
+	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_panel.add_theme_stylebox_override("panel", sb)
 	_toast_panel.visible = false
 	root.add_child(_toast_panel)
 
 	_toast_label = Label.new()
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_label.add_theme_font_size_override("font_size", 17)
 	_toast_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.72))
 	_toast_panel.add_child(_toast_label)
@@ -429,5 +502,9 @@ func _process(delta: float) -> void:
 				_toast_panel.visible = true
 				_toast_timer = 3.0
 	else:
-		_hud_prompt.text = ""
-		_hud_sub.text = ""
+		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+			_hud_prompt.text = "Click anywhere to look around"
+			_hud_sub.text = "[WASD] Walk  •  [Esc] Pause & Settings"
+		else:
+			_hud_prompt.text = ""
+			_hud_sub.text = ""

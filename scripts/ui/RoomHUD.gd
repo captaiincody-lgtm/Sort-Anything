@@ -30,6 +30,14 @@ var _icon_cache: Dictionary = {}
 func _ready() -> void:
 	layer = 10
 	_build_ui()
+	_ignore_mouse_recursive(self)
+
+
+func _ignore_mouse_recursive(node: Node) -> void:
+	if node is Control:
+		(node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c in node.get_children():
+		_ignore_mouse_recursive(c)
 
 
 func _make_panel_style(bg: Color, border: Color, radius: int = 10) -> StyleBoxFlat:

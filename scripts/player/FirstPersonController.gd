@@ -78,6 +78,9 @@ func _ready() -> void:
 	bucket_pivot.add_child(bucket_fill_mesh)
 
 
+	call_deferred("set_mouse_captured", true)
+
+
 func set_mouse_captured(captured: bool) -> void:
 	if captured:
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
@@ -85,9 +88,21 @@ func set_mouse_captured(captured: bool) -> void:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
 
-func _unhandled_input(event: InputEvent) -> void:
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_IN and not input_locked:
+		call_deferred("set_mouse_captured", true)
+
+
+func _input(event: InputEvent) -> void:
 	if input_locked:
 		return
+
+	# Ensure any click inside the game window immediately captures the mouse if not yet captured!
+	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+			return
+
 	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 		var mm := event as InputEventMouseMotion
 		var sens := GameState.mouse_sensitivity

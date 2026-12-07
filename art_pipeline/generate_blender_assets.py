@@ -669,6 +669,51 @@ def build_hallway_door():
     return [door_obj, knob_obj]
 
 
+def build_halloween_candy_door():
+    """Showstopping Halloween Candy Door: candy-motif plum panel, striped candy-shop frame,
+    candy-corn doorknob, and festive overhanging striped candy awning!"""
+    # Main candy-painted door panel
+    bm = bmesh.new()
+    panel = bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=(1.38, 0.12, 2.46), verts=panel["verts"])
+    bmesh.ops.translate(bm, vec=(0.0, 0.0, 1.23), verts=panel["verts"])
+    mat_panel = make_pixel_material("mat_hc_door_panel", os.path.join(PROP_TEX, "door_halloween_candy.png"), roughness=0.52)
+    panel_obj = finalize_mesh(bm, "hc_door_panel", mat_panel, uv_mode="front_planar")
+
+    # Candy-striped arch frame (left post, right post, top header)
+    bm_f = bmesh.new()
+    frame_parts = [
+        ((0.18, 0.22, 2.58), (-0.75, -0.04, 1.29)),
+        ((0.18, 0.22, 2.58), (0.75, -0.04, 1.29)),
+        ((1.72, 0.24, 0.22), (0.0, -0.05, 2.56)),
+    ]
+    for sc, tr in frame_parts:
+        c = bmesh.ops.create_cube(bm_f, size=1.0)
+        bmesh.ops.scale(bm_f, vec=sc, verts=c["verts"])
+        bmesh.ops.translate(bm_f, vec=tr, verts=c["verts"])
+    mat_frame = make_pixel_material("mat_hc_door_frame", os.path.join(PROP_TEX, "candy_frame_stripe.png"), roughness=0.42)
+    frame_obj = finalize_mesh(bm_f, "hc_door_frame", mat_frame, uv_mode="box")
+
+    # Striped pink-and-white Candy Shop Mini Awning jutting out over the door (-Y in Blender -> +Z in Godot!)
+    bm_a = bmesh.new()
+    awn = bmesh.ops.create_cube(bm_a, size=1.0)
+    bmesh.ops.scale(bm_a, vec=(1.88, 0.68, 0.12), verts=awn["verts"])
+    bmesh.ops.rotate(bm_a, cent=(0, 0, 0), matrix=Matrix.Rotation(-0.32, 3, "X"), verts=awn["verts"])
+    mat_awn = make_pixel_material("mat_hc_door_awning", os.path.join(PROP_TEX, "candy_awning.png"), roughness=0.45)
+    awn_obj = finalize_mesh(bm_a, "hc_door_awning", mat_awn, uv_mode="top_planar", place_bottom_at_zero=False)
+    awn_obj.location = Vector((0.0, -0.34, 2.55))
+
+    # Giant Candy-Corn Doorknob!
+    bm_k = bmesh.new()
+    knob = bmesh.ops.create_cone(bm_k, cap_ends=True, cap_tris=False, segments=8, radius1=0.075, radius2=0.02, depth=0.14)
+    bmesh.ops.rotate(bm_k, cent=(0, 0, 0), matrix=Matrix.Rotation(math.pi / 2.0, 3, "X"), verts=knob["verts"])
+    mat_corn = make_pixel_material("mat_hc_knob", os.path.join(CANDY_TEX, "candy_corn.png"), roughness=0.28)
+    knob_obj = finalize_mesh(bm_k, "hc_door_knob", mat_corn, uv_mode="front_planar", place_bottom_at_zero=False)
+    knob_obj.location = Vector((0.48, -0.11, 1.12))
+
+    return [panel_obj, frame_obj, awn_obj, knob_obj]
+
+
 def build_all_props():
     clear_scene()
     # Export 5 patterned bags!
@@ -699,6 +744,12 @@ def build_all_props():
     export_glb(door_parts, os.path.join(PROP_OUT, "hallway_door.glb"))
     for p in door_parts:
         p.location.x += 3.0
+        p.location.y += 4.2
+
+    hc_door_parts = build_halloween_candy_door()
+    export_glb(hc_door_parts, os.path.join(PROP_OUT, "halloween_candy_door.glb"))
+    for p in hc_door_parts:
+        p.location.x -= 3.0
         p.location.y += 4.2
 
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(BLEND_OUT, "props_halloween.blend"))
