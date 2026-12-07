@@ -139,7 +139,7 @@ func _build_ui() -> void:
 	vbox.add_child(_hallway_btn)
 
 	_reset_btn = Button.new()
-	_reset_btn.text = "Fresh Start (Re-fill All 2,500 Candies)"
+	_reset_btn.text = "Fresh Start (Re-fill All 10,000 Candies)"
 	_reset_btn.custom_minimum_size = Vector2(0, 36)
 	_reset_btn.pressed.connect(func(): reset_room_requested.emit())
 	vbox.add_child(_reset_btn)

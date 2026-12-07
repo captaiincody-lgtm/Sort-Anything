@@ -1,8 +1,8 @@
 class_name CandyCatalog
 extends RefCounted
 
-## Complete catalog of 18 playful fake Halloween candies (summing to exactly 2,500 pieces!)
-## plus the secret Golden King-Size Collector Bar.
+## Complete catalog of 18 playful fake Halloween candies — QUADRUPLED to exactly 10,000 pieces!
+## Plus the secret Golden King-Size Collector Bars hidden inside the overflowing bags.
 
 const GOLDEN_ID := "golden_king"
 
@@ -12,7 +12,7 @@ static var _varieties: Array[Dictionary] = [
 		"name": "Snockers Bar",
 		"tagline": "Packed with nougat, peanuts & questionable copyright!",
 		"color": Color(0.58, 0.30, 0.14),
-		"count": 150,
+		"count": 600,
 		"cols": 4, "rows": 5, "dx": 0.175, "dz": 0.105, "dy": 0.034,
 	},
 	{
@@ -20,7 +20,7 @@ static var _varieties: Array[Dictionary] = [
 		"name": "Spooky Peanut Cup",
 		"tagline": "Orange crinkle cup of pure peanut-buttery glory!",
 		"color": Color(1.0, 0.48, 0.08),
-		"count": 160,
+		"count": 640,
 		"cols": 5, "rows": 4, "dx": 0.135, "dz": 0.135, "dy": 0.034,
 	},
 	{
@@ -28,7 +28,7 @@ static var _varieties: Array[Dictionary] = [
 		"name": "Zom-B-Gummies",
 		"tagline": "Neon-lime & hot-pink wiggling sour crawlers!",
 		"color": Color(0.32, 0.96, 0.32),
-		"count": 140,
+		"count": 560,
 		"cols": 4, "rows": 5, "dx": 0.175, "dz": 0.105, "dy": 0.036,
 	},
 	{
@@ -36,15 +36,15 @@ static var _varieties: Array[Dictionary] = [
 		"name": "Swirl-O-Pop",
 		"tagline": "Hypnotic rainbow swirl on a crunchy paper stick!",
 		"color": Color(1.0, 0.25, 0.62),
-		"count": 135,
+		"count": 540,
 		"cols": 4, "rows": 4, "dx": 0.185, "dz": 0.125, "dy": 0.025,
 	},
 	{
 		"id": "candy_corn",
 		"name": "Hexa-Corn",
-		"tagline": "Love it or hate it — you definitely got 155 of 'em!",
+		"tagline": "Love it or hate it — you definitely got 620 of 'em!",
 		"color": Color(1.0, 0.72, 0.10),
-		"count": 155,
+		"count": 620,
 		"cols": 6, "rows": 5, "dx": 0.105, "dz": 0.095, "dy": 0.068,
 	},
 	{
@@ -52,7 +52,7 @@ static var _varieties: Array[Dictionary] = [
 		"name": "BRAINZ Jawbreaker",
 		"tagline": "Guaranteed to last until next Halloween!",
 		"color": Color(0.18, 0.90, 0.96),
-		"count": 130,
+		"count": 520,
 		"cols": 6, "rows": 4, "dx": 0.112, "dz": 0.112, "dy": 0.072,
 	},
 	{
@@ -60,7 +60,7 @@ static var _varieties: Array[Dictionary] = [
 		"name": "Fizz-Rocket Roll",
 		"tagline": "Chalky pastel space fuel wrapped in loud cellophane!",
 		"color": Color(0.95, 0.65, 0.88),
-		"count": 145,
+		"count": 580,
 		"cols": 4, "rows": 5, "dx": 0.175, "dz": 0.095, "dy": 0.044,
 	},
 	{
@@ -68,7 +68,7 @@ static var _varieties: Array[Dictionary] = [
 		"name": "Wicked Sour Belt",
 		"tagline": "Rainbow stripes dusted in maximum pucker-power!",
 		"color": Color(1.0, 0.28, 0.35),
-		"count": 135,
+		"count": 540,
 		"cols": 4, "rows": 5, "dx": 0.175, "dz": 0.100, "dy": 0.024,
 	},
 	{
@@ -76,7 +76,7 @@ static var _varieties: Array[Dictionary] = [
 		"name": "Eyeball Gumball",
 		"tagline": "It's staring right back at you. Chew anyway!",
 		"color": Color(0.25, 0.92, 0.35),
-		"count": 125,
+		"count": 500,
 		"cols": 6, "rows": 4, "dx": 0.112, "dz": 0.112, "dy": 0.074,
 	},
 	{
@@ -84,7 +84,7 @@ static var _varieties: Array[Dictionary] = [
 		"name": "Boo-Mallow",
 		"tagline": "Squishy vanilla ghost who is very polite (:o)!",
 		"color": Color(0.95, 0.90, 1.0),
-		"count": 135,
+		"count": 540,
 		"cols": 5, "rows": 4, "dx": 0.125, "dz": 0.125, "dy": 0.078,
 	},
 	{
@@ -92,7 +92,7 @@ static var _varieties: Array[Dictionary] = [
 		"name": "Astro-Crunch",
 		"tagline": "Crispy puffed stardust dipped in milk chocolate!",
 		"color": Color(0.14, 0.44, 0.96),
-		"count": 145,
+		"count": 580,
 		"cols": 4, "rows": 5, "dx": 0.172, "dz": 0.102, "dy": 0.032,
 	},
 	{
@@ -100,7 +100,7 @@ static var _varieties: Array[Dictionary] = [
 		"name": "Taffy Squish",
 		"tagline": "Cherry-strawberry chew — 100% wrapper-stickiness!",
 		"color": Color(1.0, 0.32, 0.55),
-		"count": 140,
+		"count": 560,
 		"cols": 5, "rows": 4, "dx": 0.145, "dz": 0.115, "dy": 0.040,
 	},
 	{
@@ -108,7 +108,7 @@ static var _varieties: Array[Dictionary] = [
 		"name": "Caramel Crunch Pop",
 		"tagline": "Mini dipped candy apple with festive sprinkles!",
 		"color": Color(0.90, 0.20, 0.22),
-		"count": 120,
+		"count": 480,
 		"cols": 5, "rows": 4, "dx": 0.128, "dz": 0.128, "dy": 0.112,
 	},
 	{
@@ -116,7 +116,7 @@ static var _varieties: Array[Dictionary] = [
 		"name": "Vamp-Licorice",
 		"tagline": "Glossy ruby-red twisted snack rope!",
 		"color": Color(0.84, 0.10, 0.24),
-		"count": 140,
+		"count": 560,
 		"cols": 4, "rows": 6, "dx": 0.175, "dz": 0.082, "dy": 0.036,
 	},
 	{
@@ -124,15 +124,15 @@ static var _varieties: Array[Dictionary] = [
 		"name": "Witch's Mint Disc",
 		"tagline": "Found at the bottom of every cozy cauldron!",
 		"color": Color(0.22, 0.90, 0.60),
-		"count": 135,
+		"count": 540,
 		"cols": 5, "rows": 5, "dx": 0.142, "dz": 0.112, "dy": 0.025,
 	},
 	{
 		"id": "gold_coin",
 		"name": "Goblin Gold Coin",
-		"tagline": "Shiny foil chocolate treasure — stacks sky-high!",
+		"tagline": "Shiny foil chocolate treasure — fills jars fast!",
 		"color": Color(1.0, 0.80, 0.16),
-		"count": 150,
+		"count": 600,
 		"cols": 6, "rows": 4, "dx": 0.118, "dz": 0.118, "dy": 0.018,
 	},
 	{
@@ -140,7 +140,7 @@ static var _varieties: Array[Dictionary] = [
 		"name": "Acid Skull Drop",
 		"tagline": "Toxic-grape crunch that tingles your tongue!",
 		"color": Color(0.70, 0.25, 0.98),
-		"count": 125,
+		"count": 500,
 		"cols": 6, "rows": 4, "dx": 0.112, "dz": 0.112, "dy": 0.072,
 	},
 	{
@@ -148,7 +148,7 @@ static var _varieties: Array[Dictionary] = [
 		"name": "Butter-Spell Drop",
 		"tagline": "Warm golden butterscotch magic in crinkly gold!",
 		"color": Color(1.0, 0.78, 0.14),
-		"count": 135,
+		"count": 540,
 		"cols": 5, "rows": 5, "dx": 0.142, "dz": 0.112, "dy": 0.025,
 	},
 ]

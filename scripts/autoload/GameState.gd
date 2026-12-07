@@ -12,7 +12,7 @@ const SAVE_PATH := "user://sort_anything_save.json"
 
 var sugar_coins: int = 0
 var halloween_sorted: int = 0
-var halloween_total: int = 2500
+var halloween_total: int = 10000
 var halloween_sets_completed: int = 0
 var golden_candies_found: int = 0
 var best_combo: int = 0
@@ -21,58 +21,58 @@ var best_combo: int = 0
 var trinkets_collected: Array[String] = []
 var delivered_types: Array[int] = []
 
-# Upgrade levels (0 to max_level)
+# Upgrade levels (0 to max_level) — rebalanced for 10,000 pieces!
 var upgrades: Dictionary = {
-	"bucket": 0,   # Capacity: 18 -> 32 -> 55 -> 85 -> 125
-	"scoop": 0,    # Speed & radius
-	"magnet": 0,   # Right-click Same-Type Magnet radius & pull speed
-	"radar": 0,    # Q Candy Radar duration & cooldown
+	"bucket": 0,   # Capacity: 40 -> 90 -> 180 -> 320 -> 550 -> 900
+	"scoop": 0,    # Speed, batch size & radius
+	"magnet": 0,   # Right-click Same-Type Magnet radius & pull power
+	"radar": 0,    # Q Candy Radar duration
 	"sneakers": 0, # Movement speed
-	"treats": 0,   # Pet Treat bonus coins & faster pet calm
+	"treats": 0,   # Pet Treat bonus coins
 }
 
 const UPGRADE_DEFS: Dictionary = {
 	"bucket": {
 		"name": "Jumbo Pumpkin Bucket",
-		"desc": "Hold way more candy in your pail at once!",
-		"max": 4,
-		"costs": [60, 160, 340, 620],
-		"values_label": ["18", "32", "55", "85", "125"],
+		"desc": "Hold massive hauls of candy in your pail at once!",
+		"max": 5,
+		"costs": [120, 320, 750, 1500, 2800],
+		"values_label": ["40", "90", "180", "320", "550", "900"],
 	},
 	"scoop": {
 		"name": "Turbo Candy Scoop",
-		"desc": "Vacuum & pour candies into jars super fast with wider reach!",
-		"max": 4,
-		"costs": [75, 180, 360, 650],
-		"values_label": ["Lv.1", "Lv.2", "Lv.3", "Lv.4", "MAX"],
+		"desc": "Vacuum & pour huge bursts of candy into jars super fast!",
+		"max": 5,
+		"costs": [150, 380, 820, 1650, 3100],
+		"values_label": ["Lv.1", "Lv.2", "Lv.3", "Lv.4", "Lv.5", "MAX"],
 	},
 	"magnet": {
 		"name": "Sugar-Sort Magnet",
-		"desc": "Right-Click pulls ONLY matching candies from farther away!",
-		"max": 4,
-		"costs": [90, 210, 400, 720],
-		"values_label": ["1.1m", "1.9m", "2.9m", "4.2m", "5.8m"],
+		"desc": "Right-Click pulls ONLY matching candies from across the room!",
+		"max": 5,
+		"costs": [160, 400, 880, 1800, 3400],
+		"values_label": ["1.5m", "2.4m", "3.5m", "4.8m", "6.5m", "8.5m"],
 	},
 	"radar": {
 		"name": "Sweet-Tooth Radar+",
-		"desc": "Press Q to make stray candies hop & glow longer!",
+		"desc": "Press Q to make stray candies hop & glow much longer!",
 		"max": 3,
-		"costs": [80, 200, 420],
-		"values_label": ["5s", "8s", "12s", "18s"],
+		"costs": [140, 360, 850],
+		"values_label": ["6s", "10s", "16s", "24s"],
 	},
 	"sneakers": {
 		"name": "Sugar-Rush Sneakers",
 		"desc": "Zip smoothly between bags, candy jars, and the delivery window!",
 		"max": 3,
-		"costs": [65, 175, 360],
-		"values_label": ["100%", "118%", "136%", "155%"],
+		"costs": [120, 340, 780],
+		"values_label": ["105%", "122%", "142%", "165%"],
 	},
 	"treats": {
 		"name": "Golden Pet Treat Jar",
-		"desc": "Petting Barnaby or Mochi showers you in bonus Sugar Coins!",
+		"desc": "Petting Barnaby or Mochi showers you in huge Sugar Coin bonuses!",
 		"max": 3,
-		"costs": [70, 190, 380],
-		"values_label": ["+50", "+120", "+220", "+380"],
+		"costs": [140, 380, 820],
+		"values_label": ["+120", "+300", "+650", "+1200"],
 	},
 }
 
@@ -188,42 +188,57 @@ func buy_upgrade(key: String) -> bool:
 
 
 func get_bucket_capacity() -> int:
-	var caps := [18, 32, 55, 85, 125]
+	var caps := [40, 90, 180, 320, 550, 900]
 	return caps[clampi(int(upgrades.get("bucket", 0)), 0, caps.size() - 1)]
 
 
 func get_scoop_interval() -> float:
-	var intervals := [0.11, 0.08, 0.058, 0.042, 0.028]
+	var intervals := [0.085, 0.068, 0.052, 0.040, 0.032, 0.025]
 	return intervals[clampi(int(upgrades.get("scoop", 0)), 0, intervals.size() - 1)]
 
 
 func get_stack_interval() -> float:
-	var intervals := [0.09, 0.065, 0.048, 0.034, 0.022]
+	var intervals := [0.075, 0.060, 0.048, 0.038, 0.030, 0.024]
 	return intervals[clampi(int(upgrades.get("scoop", 0)), 0, intervals.size() - 1)]
 
 
+func get_scoop_batch() -> int:
+	var batches := [2, 4, 7, 12, 18, 28]
+	return batches[clampi(int(upgrades.get("scoop", 0)), 0, batches.size() - 1)]
+
+
+func get_deposit_batch() -> int:
+	var batches := [2, 4, 7, 12, 18, 28]
+	return batches[clampi(int(upgrades.get("scoop", 0)), 0, batches.size() - 1)]
+
+
+func get_magnet_batch() -> int:
+	var batches := [3, 6, 10, 16, 24, 36]
+	return batches[clampi(int(upgrades.get("magnet", 0)), 0, batches.size() - 1)]
+
+
 func get_scoop_radius() -> float:
-	var radii := [0.48, 0.68, 0.92, 1.22, 1.58]
+	var radii := [0.60, 0.85, 1.15, 1.50, 1.95, 2.50]
 	return radii[clampi(int(upgrades.get("scoop", 0)), 0, radii.size() - 1)]
 
 
 func get_magnet_radius() -> float:
-	var radii := [1.1, 1.9, 2.9, 4.2, 5.8]
+	var radii := [1.5, 2.4, 3.5, 4.8, 6.5, 8.5]
 	return radii[clampi(int(upgrades.get("magnet", 0)), 0, radii.size() - 1)]
 
 
 func get_radar_duration() -> float:
-	var durs := [5.0, 8.0, 12.0, 18.0]
+	var durs := [6.0, 10.0, 16.0, 24.0]
 	return durs[clampi(int(upgrades.get("radar", 0)), 0, durs.size() - 1)]
 
 
 func get_walk_speed_mult() -> float:
-	var mults := [1.0, 1.18, 1.36, 1.55]
+	var mults := [1.05, 1.22, 1.42, 1.65]
 	return mults[clampi(int(upgrades.get("sneakers", 0)), 0, mults.size() - 1)]
 
 
 func get_pet_treat_bonus() -> int:
-	var bonuses := [50, 120, 220, 380]
+	var bonuses := [120, 300, 650, 1200]
 	return bonuses[clampi(int(upgrades.get("treats", 0)), 0, bonuses.size() - 1)]
 
 

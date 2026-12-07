@@ -2,7 +2,7 @@
 
 A spooky-cozy, first-person **3D pixelated-style sorting game** built with **Godot 4**, **Blender 4**, and **FluidSynth**!
 
-Start in **The Sorting Hallway** — a whimsical room-select corridor — and step through the sleek gothic **Door 1: Halloween Candy** to sort **2,500 pieces** of overflowing Halloween candy across **18 colorful varieties** into glass apothecary candy jars, seal them, deliver them to smiling trick-or-treaters at the moonlit window, and build your interactive **Trinket Binder**!
+Start in **The Sorting Hallway** — a whimsical room-select corridor with its own lighthearted soundtrack — and step through the sleek gothic **Door 1: Halloween Candy** to sort **10,000 pieces** of overflowing Halloween candy across **18 colorful varieties** into glass apothecary candy jars, seal them, deliver them to smiling trick-or-treaters at the moonlit window, and build your interactive **Trinket Binder**!
 
 ---
 
@@ -11,22 +11,24 @@ Start in **The Sorting Hallway** — a whimsical room-select corridor — and st
 - **Gothic Mode-Selection Hallway (`Hallway.tscn`)**:
   - **Door 1: Halloween Candy** — Sleek dark-oak & wrought-iron gothic door with a built-in stained-glass candy-jar emblem, flanked by a glowing pedestal display jar and Jack-o'-Lantern.
   - 5 future themed teaser doors you can walk up and knock on (*Retro Toy Box, Potion Pantry, Grandma's Button Tin, Arcade Prize Vault, Cozy Bookshop*).
-- **Clustered Glass Apothecary Candy Jars (`CandyRoom.tscn`)**:
-  - All **18 Glass Candy Jars** are grouped right next to each other on a stepped double-row gothic apothecary counter—so the only running around is collecting scattered candy!
+  - Cheerful non-Halloween hallway music (`bgm_hallway_cozy.ogg`).
+- **Organic 3-Tier Glass Apothecary Candy Jars (`CandyRoom.tscn`)**:
+  - All **18 Glass Candy Jars** are arranged in **3 gently curved, staggered tiers of 6 jars** on a crescent apothecary counter—so the only running around is collecting scattered candy from **7 overflowing Halloween bags**!
   - Pouring candy into a jar fills it visibly inside the clear glass; when a jar reaches **100% full**, a vintage **brass & cork lid drops and seals shut**!
+  - Ultra-compact icon+count Pumpkin Bucket HUD holds up to **900 candies** (upgradable from 40) and cleanly fits all 18 varieties inside the screen without overflowing.
 - **Moonlit Left-Wall Trick-or-Treat Delivery Window & Interactive Trinket Binder (`Tab`)**:
   - Pick up any sealed 100% full Candy Jar (`E` / Click) and carry it to the **Left-Wall Window Sill**.
   - A smiling pixelated-3D **Trick-or-Treater Kid** whose favorite candy matches that jar arrives outside in the moonlight, cheers *"Thank you!"*, takes the jar, and leaves one of **18 unique Halloween Trinkets** on the window sill!
   - Pick up the trinket to add it to your **Leather-Bound Two-Page Trinket Binder (`Tab`)**, where every trinket hangs from a **segmented metal chain with physics-driven pendulum swinging**, metallic jingles, and custom click interactions!
 - **Creepy-Cozy Gothic Room Atmosphere**:
-  - Creepy mossy cobblestone brick floor, dark Victorian damask walls, draped pixel spiderwebs, and moody candlelight + moonlight.
+  - Creepy mossy cobblestone brick floor, dark Victorian damask walls, draped pixel spiderwebs, crisp un-pixelated 2D world labels, and moody candlelight + moonlight.
   - **Animatronic Frankenstein** in the corner (`[E]` to press the Try-Me button!).
   - **Old Retro CRT Static TV** (`[E]` to turn the volume dial — **strictly MUTED at 0% by default** so it never makes noise unless you turn it up!).
-  - **Real Crawling & Rappelling Spiders** skittering across the bricks and dangling on silk threads.
+  - **3 Cute Ceiling Jumping Spiders** hopping gently across the ceiling rafters.
   - **Mischievous Scurrying Rats** that dart out of mouse-holes and carry loose candies to new spots (never touching your Candy Jars!).
   - **Random Chaos Pet Events** (Barnaby the Zoomies Pup & Mochi the Chaos Cat — toggleable in `Esc` Settings).
-- **Upbeat Studio-Synthesized Halloween Soundtrack**:
-  - Composed in Python MIDI and rendered through **FluidSynth + FluidR3_GM SoundFont** (`bgm_halloween_upbeat.ogg`) with bouncy Xylophone, Harpsichord, Pizzicato Strings, Upright Bass, Pipe Organ, Celesta, and Skeleton Woodblocks!
+- **Upbeat Studio-Synthesized Soundtracks**:
+  - Composed in Python MIDI and rendered through **FluidSynth + FluidR3_GM SoundFont** (`bgm_halloween_upbeat.ogg` & `bgm_hallway_cozy.ogg`).
 
 ---
 

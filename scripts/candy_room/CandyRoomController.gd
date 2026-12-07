@@ -33,6 +33,7 @@ var _combo_count: int = 0
 var _combo_timer: float = 0.0
 var _scoop_cd: float = 0.0
 var _deposit_cd: float = 0.0
+var _jar_sfx_cd: float = 0.0
 var _radar_cd: float = 0.0
 var _pet_spawn_timer: float = 125.0
 var _autosave_timer: float = 30.0
@@ -261,11 +262,13 @@ func _build_left_delivery_window() -> void:
 
 func _build_overflowing_bags() -> void:
 	var bag_layout := [
-		["bag_pumpkin", Vector3(-1.85, 0.0, 0.35), 0.35],
-		["bag_witch", Vector3(1.90, 0.0, 0.25), -0.45],
-		["bag_ghost", Vector3(0.0, 0.0, 1.35), 0.12],
-		["bag_stripe", Vector3(-2.15, 0.0, 2.55), 0.8],
-		["bag_bat", Vector3(2.15, 0.0, 2.45), -0.7],
+		["bag_pumpkin", Vector3(-2.35, 0.0, -0.15), 0.35],
+		["bag_witch", Vector3(2.35, 0.0, -0.25), -0.45],
+		["bag_ghost", Vector3(0.0, 0.0, 0.75), 0.12],
+		["bag_stripe", Vector3(-3.05, 0.0, 1.95), 0.80],
+		["bag_bat", Vector3(3.05, 0.0, 1.85), -0.70],
+		["bag_pumpkin", Vector3(-1.15, 0.0, 2.95), 1.45],
+		["bag_witch", Vector3(1.25, 0.0, 2.90), -1.35],
 	]
 	_bags.clear()
 	for i in range(bag_layout.size()):
@@ -474,6 +477,7 @@ func _on_reset_room() -> void:
 func _process(delta: float) -> void:
 	_scoop_cd = maxf(0.0, _scoop_cd - delta)
 	_deposit_cd = maxf(0.0, _deposit_cd - delta)
+	_jar_sfx_cd = maxf(0.0, _jar_sfx_cd - delta)
 	_radar_cd = maxf(0.0, _radar_cd - delta)
 
 	if _combo_timer > 0.0:
@@ -488,7 +492,7 @@ func _process(delta: float) -> void:
 		_save_room_progress()
 
 	if not _ui_open and GameState.pet_chaos_enabled and not _pet_event.is_active():
-		if GameState.halloween_sorted < _candy_mgr.total_candies - 40:
+		if GameState.halloween_sorted < _candy_mgr.total_candies - 100:
 			_pet_spawn_timer -= delta
 			if _pet_spawn_timer <= 0.0:
 				_pet_spawn_timer = randf_range(140.0, 210.0)
@@ -600,7 +604,7 @@ func _handle_aim_and_interactions() -> void:
 		if _candy_mgr.try_collect_golden_near(scoop_center, 0.95):
 			_scoop_cd = 0.25
 			return
-		var pick_batch := 1 + int(GameState.upgrades.get("scoop", 0))
+		var pick_batch := GameState.get_scoop_batch()
 		var picked := _candy_mgr.scoop_candies(scoop_center, GameState.get_scoop_radius(), -1, pick_batch)
 		if picked > 0:
 			_scoop_cd = GameState.get_scoop_interval()
@@ -615,7 +619,7 @@ func _handle_aim_and_interactions() -> void:
 		var magnet_type := _candy_mgr.c_type[aimed_cid] if aimed_cid >= 0 else _candy_mgr.get_active_bucket_type()
 		if magnet_type >= 0:
 			var center := _candy_mgr.c_pos[aimed_cid] if aimed_cid >= 0 else hit_pos
-			var batch := 2 + int(GameState.upgrades.get("magnet", 0))
+			var batch := GameState.get_magnet_batch()
 			var picked := _candy_mgr.scoop_candies(center, GameState.get_magnet_radius(), magnet_type, batch)
 			if picked > 0:
 				_scoop_cd = GameState.get_scoop_interval() * 0.85
@@ -648,7 +652,7 @@ func _handle_jar_interaction(jar: CandyJar) -> void:
 			_hud.set_prompt("%s Jar (%d / %d)" % [info["name"], jar.filled_count, int(info["count"])], "No %s in bucket right now — scoop more!" % info["name"], Color(0.90, 0.85, 0.95))
 
 	if Input.is_action_pressed("primary_action") and _deposit_cd <= 0.0:
-		var batch := 1 + int(GameState.upgrades.get("scoop", 0)) / 2
+		var batch := GameState.get_deposit_batch()
 		var res := _candy_mgr.deposit_into_jar(jar, batch)
 		if res > 0:
 			_deposit_cd = GameState.get_stack_interval()
@@ -715,28 +719,30 @@ func _on_bag_shaken(bag: CandyBag) -> void:
 
 func _on_candy_jarred(_type_idx: int, _jar: CandyJar) -> void:
 	_combo_count += 1
-	_combo_timer = 2.6
+	_combo_timer = 2.8
 	if _combo_count > GameState.best_combo:
 		GameState.best_combo = _combo_count
 
-	var mult := clampi(1 + (_combo_count / 10), 1, 5)
+	var mult := clampi(1 + (_combo_count / 15), 1, 8)
 	GameState.add_coins(1 * mult)
-	SoundManager.play_jar_combo(_combo_count - 1)
+	if _jar_sfx_cd <= 0.0:
+		_jar_sfx_cd = 0.035
+		SoundManager.play_jar_combo(_combo_count - 1)
 	_hud.set_combo(_combo_count, mult)
 	_refresh_progress_hud()
 
 	if not _victory_celebrated and GameState.halloween_sorted >= _candy_mgr.total_candies:
 		_victory_celebrated = true
 		SoundManager.play_sfx("set_complete", 1.0, 0.0)
-		_hud.show_toast("★ AMAZING!! ALL 2,500 CANDIES SORTED INTO JARS!! Deliver any sealed jars at the Window! ★", 8.0, Color(1.0, 0.90, 0.22))
+		_hud.show_toast("★ AMAZING!! ALL 10,000 CANDIES SORTED INTO JARS!! Deliver any sealed jars at the Window! ★", 8.0, Color(1.0, 0.90, 0.22))
 		_save_room_progress()
 
 
 func _on_jar_sealed(_jar: CandyJar, type_idx: int) -> void:
 	var info := CandyCatalog.get_by_index(type_idx)
-	GameState.add_coins(120)
+	GameState.add_coins(400)
 	SoundManager.play_sfx("set_complete", 1.0, -1.0)
-	_hud.show_toast("★ %s JAR SEALED (100%%)! Press [E] to carry it to the Left Window! (+120 Coins) ★" % info["name"], 4.8, Color(1.0, 0.90, 0.25))
+	_hud.show_toast("★ %s JAR SEALED (100%%)! Press [E] to carry it to the Left Window! (+400 Coins) ★" % info["name"], 4.8, Color(1.0, 0.90, 0.25))
 	_refresh_progress_hud()
 	_save_room_progress()
 
@@ -751,8 +757,8 @@ func _on_trinket_left(trinket: Dictionary) -> void:
 
 func _on_trinket_picked_up(trinket: Dictionary) -> void:
 	GameState.collect_trinket(str(trinket.get("id", "")))
-	GameState.add_coins(80)
-	_hud.show_toast("★ Added %s to your Trinket Binder! Press [Tab] to inspect & swing it! ★" % trinket.get("name", "Trinket"), 4.6, Color(0.65, 1.0, 0.72))
+	GameState.add_coins(250)
+	_hud.show_toast("★ Added %s to your Trinket Binder! (+250 Coins) Press [Tab] to inspect & swing it! ★" % trinket.get("name", "Trinket"), 4.6, Color(0.65, 1.0, 0.72))
 	_refresh_progress_hud()
 
 
@@ -763,7 +769,7 @@ func _on_rat_moved_candy(candy_name: String) -> void:
 
 
 func _on_golden_found(total_found: int) -> void:
-	_hud.show_toast("★ GOLDEN KING-SIZE BAR FOUND! (%d/5) +150 Sugar Coins! ★" % total_found, 4.5, Color(1.0, 0.88, 0.20))
+	_hud.show_toast("★ GOLDEN KING-SIZE BAR FOUND! (%d/8) +350 Sugar Coins! ★" % total_found, 4.5, Color(1.0, 0.88, 0.20))
 	_refresh_progress_hud()
 	_save_room_progress()
 

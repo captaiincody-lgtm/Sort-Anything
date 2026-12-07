@@ -2,11 +2,11 @@ class_name RoomHUD
 extends CanvasLayer
 
 ## Cozy, colorful Candy-Shop HUD:
-##  - Top Progress Bar (X / 2,500 Sorted + Sets Completed + Golden Bars + Sugar Coins)
-##  - Dynamic Sorting Combo badge (x2, x3, x4, x5!)
-##  - Center Crosshair + Context Prompt (candy name, tray count, bag shake, pet interaction)
-##  - Bottom Trick-or-Treat Bucket Hotbar showing crisp pixel-art icons & counts of held candies
-##  - Celebration Toast Banner (Set Complete!, Golden King-Size Found!, Pet Chaos Alert!)
+##  - Top Progress Bar (X / 10,000 Sorted + Jars Sealed + Trinkets + Golden Bars + Sugar Coins)
+##  - Dynamic Sorting Combo badge (x2 up to x8!)
+##  - Center Crosshair + Context Prompt (candy name, jar count, bag shake, pet interaction)
+##  - Bottom Trick-or-Treat Bucket Hotbar showing compact pixel-art icons & counts of held candies
+##  - Celebration Toast Banner (Jar Sealed!, Golden King-Size Found!, Pet Chaos Alert!)
 
 var _progress_bar: ProgressBar
 var _progress_label: Label
@@ -79,7 +79,7 @@ func _build_ui() -> void:
 	top_vbox.add_child(top_row)
 
 	_progress_label = Label.new()
-	_progress_label.text = "HALLOWEEN CANDY: 0 / 2,500 (0.0%)"
+	_progress_label.text = "HALLOWEEN CANDY: 0 / 10,000 (0.0%)"
 	_progress_label.add_theme_font_size_override("font_size", 18)
 	_progress_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.82))
 	_progress_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -93,7 +93,7 @@ func _build_ui() -> void:
 
 	_progress_bar = ProgressBar.new()
 	_progress_bar.min_value = 0
-	_progress_bar.max_value = 2500
+	_progress_bar.max_value = 10000
 	_progress_bar.value = 0
 	_progress_bar.show_percentage = false
 	_progress_bar.custom_minimum_size = Vector2(0, 14)
@@ -108,7 +108,7 @@ func _build_ui() -> void:
 	top_vbox.add_child(_progress_bar)
 
 	_stats_label = Label.new()
-	_stats_label.text = "Sets Complete: 0 / 18   •   Golden Bars: 0 / 5"
+	_stats_label.text = "Jars Sealed: 0 / 18   •   Binder Trinkets: 0 / 18   •   Golden Bars: 0 / 8"
 	_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_stats_label.add_theme_font_size_override("font_size", 13)
 	_stats_label.add_theme_color_override("font_color", Color(0.92, 0.78, 1.0))
@@ -211,34 +211,44 @@ func _build_ui() -> void:
 	_toast_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.72))
 	_toast_panel.add_child(_toast_label)
 
-	# --- BOTTOM BUCKET INVENTORY BAR ---
+	# --- BOTTOM BUCKET INVENTORY BAR (always centered & compact — all 18 types fit cleanly inside frame!) ---
+	var bot_center := CenterContainer.new()
+	bot_center.anchor_left = 0.0
+	bot_center.anchor_right = 1.0
+	bot_center.anchor_top = 1.0
+	bot_center.anchor_bottom = 1.0
+	bot_center.offset_left = 10
+	bot_center.offset_right = -10
+	bot_center.offset_top = -96
+	bot_center.offset_bottom = -10
+	bot_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(bot_center)
+
 	var bot_panel := PanelContainer.new()
-	bot_panel.anchor_left = 0.5
-	bot_panel.anchor_right = 0.5
-	bot_panel.anchor_top = 1.0
-	bot_panel.anchor_bottom = 1.0
-	bot_panel.offset_left = -360
-	bot_panel.offset_right = 360
-	bot_panel.offset_top = -124
-	bot_panel.offset_bottom = -16
-	bot_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.16, 0.08, 0.24, 0.88), Color(1.0, 0.55, 0.16, 0.92), 12))
+	bot_panel.name = "BucketPanel"
+	var bot_sb := _make_panel_style(Color(0.14, 0.07, 0.22, 0.90), Color(1.0, 0.55, 0.16, 0.92), 10)
+	bot_sb.content_margin_left = 10
+	bot_sb.content_margin_right = 10
+	bot_sb.content_margin_top = 5
+	bot_sb.content_margin_bottom = 5
+	bot_panel.add_theme_stylebox_override("panel", bot_sb)
 	bot_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(bot_panel)
+	bot_center.add_child(bot_panel)
 
 	var bot_vbox := VBoxContainer.new()
-	bot_vbox.add_theme_constant_override("separation", 4)
+	bot_vbox.add_theme_constant_override("separation", 3)
 	bot_panel.add_child(bot_vbox)
 
 	_bucket_title = Label.new()
-	_bucket_title.text = "PUMPKIN BUCKET: 0 / 18  (Empty — Scoop candy from the overflowing bags!)"
+	_bucket_title.text = "PUMPKIN BUCKET: 0 / 40  (Empty — Scoop candy from the overflowing bags!)"
 	_bucket_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_bucket_title.add_theme_font_size_override("font_size", 15)
+	_bucket_title.add_theme_font_size_override("font_size", 13)
 	_bucket_title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.65))
 	bot_vbox.add_child(_bucket_title)
 
 	_bucket_row = HBoxContainer.new()
 	_bucket_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_bucket_row.add_theme_constant_override("separation", 6)
+	_bucket_row.add_theme_constant_override("separation", 3)
 	bot_vbox.add_child(_bucket_row)
 
 
@@ -247,7 +257,7 @@ func set_progress(sorted: int, total: int, sets_done: int, golden: int, trinkets
 	_progress_bar.max_value = total
 	_progress_bar.value = sorted
 	_progress_label.text = "HALLOWEEN CANDY: %d / %d (%.1f%%)" % [sorted, total, pct]
-	_stats_label.text = "Jars Sealed: %d / %d   •   Binder Trinkets: %d / 18   •   Golden Bars: %d / 5" % [sets_done, CandyCatalog.get_variety_count(), trinkets, golden]
+	_stats_label.text = "Jars Sealed: %d / %d   •   Binder Trinkets: %d / 18   •   Golden Bars: %d / 8" % [sets_done, CandyCatalog.get_variety_count(), trinkets, golden]
 
 
 func set_coins(coins: int) -> void:
@@ -300,22 +310,35 @@ func update_bucket(bucket_by_type: Dictionary, total_held: int, capacity: int, a
 		var cnt: int = (bucket_by_type[k] as Array).size()
 		var is_act := (k == active_type)
 
+		# Ultra-compact micro-chip (40x44px) so ALL 18 varieties fit simultaneously inside the screen!
 		var slot := PanelContainer.new()
-		slot.custom_minimum_size = Vector2(60, 56)
-		var border := Color(1.0, 0.90, 0.25) if is_act else Color(0.55, 0.35, 0.72, 0.7)
-		var bg := Color(0.32, 0.16, 0.45, 0.95) if is_act else Color(0.14, 0.07, 0.22, 0.82)
-		slot.add_theme_stylebox_override("panel", _make_panel_style(bg, border, 8))
+		slot.custom_minimum_size = Vector2(40, 44)
+		var border := Color(1.0, 0.90, 0.25) if is_act else Color(0.55, 0.35, 0.72, 0.65)
+		var bg := Color(0.36, 0.18, 0.50, 0.96) if is_act else Color(0.14, 0.07, 0.22, 0.84)
+		var chip_sb := StyleBoxFlat.new()
+		chip_sb.bg_color = bg
+		chip_sb.border_color = border
+		chip_sb.set_border_width_all(2 if is_act else 1)
+		chip_sb.set_corner_radius_all(6)
+		chip_sb.content_margin_left = 2
+		chip_sb.content_margin_right = 2
+		chip_sb.content_margin_top = 2
+		chip_sb.content_margin_bottom = 2
+		slot.add_theme_stylebox_override("panel", chip_sb)
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 		var vbox := VBoxContainer.new()
 		vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 		vbox.add_theme_constant_override("separation", 0)
+		vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.add_child(vbox)
 
 		var icon_rect := TextureRect.new()
-		icon_rect.custom_minimum_size = Vector2(32, 32)
+		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_rect.custom_minimum_size = Vector2(24, 24)
 		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var ipath := CandyCatalog.get_icon_path(info["id"])
 		if not _icon_cache.has(ipath) and ResourceLoader.exists(ipath):
 			_icon_cache[ipath] = load(ipath)
@@ -324,9 +347,10 @@ func update_bucket(bucket_by_type: Dictionary, total_held: int, capacity: int, a
 		vbox.add_child(icon_rect)
 
 		var cnt_lbl := Label.new()
-		cnt_lbl.text = "x%d" % cnt
+		cnt_lbl.text = "%d" % cnt
 		cnt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		cnt_lbl.add_theme_font_size_override("font_size", 13)
+		cnt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cnt_lbl.add_theme_font_size_override("font_size", 11)
 		cnt_lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.45) if is_act else Color.WHITE)
 		vbox.add_child(cnt_lbl)
 

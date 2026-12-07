@@ -171,7 +171,7 @@ func get_slot_world_transform(slot_idx: int, type_idx: int) -> Transform3D:
 		ang + float(slot_idx) * 0.7,
 		cos(float(slot_idx) * 1.9) * 0.45
 	)
-	var b := Basis.from_euler(local_rot).scaled(Vector3.ONE * 0.82)
+	var b := Basis.from_euler(local_rot).scaled(Vector3.ONE * 0.66)
 	return global_transform * Transform3D(b, local_pos)
 
 

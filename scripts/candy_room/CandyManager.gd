@@ -1,14 +1,15 @@
 class_name CandyManager
 extends Node3D
 
-## High-performance MultiMesh candy engine handling all 2,500+ 3D pixelated candies at 60-120+ FPS!
+## High-performance MultiMesh candy engine handling all 10,000 3D pixelated candies at 60-120+ FPS!
 ## Supports:
-##  - 18 distinct Blender candy meshes (only 18 GPU draw calls!)
+##  - 18 distinct Blender candy meshes (only 18 GPU draw calls, shadows disabled on tiny pieces!)
+##  - XZ Spatial Hash Grid for instant O(1) aiming, scooping, magneting, bag pouring & pet scattering
 ##  - Overflowing bag mounds + floor spills + bag shake-and-pour waterfalls
 ##  - Smooth parabolic pickup arcs into held Pumpkin Bucket & deposit arcs INSIDE Glass Candy Jars
 ##  - Carrying & delivering sealed full jars (hiding/showing jar contents cleanly!)
 ##  - Scurrying Rats grabbing & relocating loose unsorted candies (never touching jars!)
-##  - Q Candy Radar Ping with glowing golden pillars on stray candies
+##  - Q Candy Radar Ping with up to 128 glowing golden pillars on stray candies
 ##  - Pet Chaos scattering (ONLY scatters unsorted candies!)
 
 signal candy_picked_up(type_idx: int)
@@ -29,6 +30,11 @@ enum State {
 const ROOM_HALF_X := 7.1
 const ROOM_HALF_Z := 6.6
 const FLOOR_Y := 0.015
+const GRID_CELL := 1.0
+const MAX_ACTIVE_FLIGHTS := 84
+const MAX_RADAR_BEAMS := 128
+const GOLDEN_BAR_COUNT := 8
+const GOLDEN_BAR_COINS := 350
 
 var _multimeshes: Array[MultiMeshInstance3D] = []
 var _type_instance_counts: PackedInt32Array = PackedInt32Array()
@@ -44,6 +50,13 @@ var c_scale: PackedFloat32Array = PackedFloat32Array()
 var c_bag: PackedInt32Array = PackedInt32Array()
 var c_jar: PackedInt32Array = PackedInt32Array()
 var c_slot: PackedInt32Array = PackedInt32Array()
+
+# Spatial hash grid (XZ cell -> Array of LOOSE candy IDs) + O(1) per-type loose counter
+var _grid: Dictionary = {}
+var _c_in_grid: PackedByteArray = PackedByteArray()
+var _c_cell_x: PackedInt32Array = PackedInt32Array()
+var _c_cell_z: PackedInt32Array = PackedInt32Array()
+var _loose_count_by_type: PackedInt32Array = PackedInt32Array()
 
 var _flying_ids: Array[int] = []
 var _airborne_ids: Array[int] = []
@@ -103,7 +116,8 @@ func _build_multimeshes() -> void:
 			CandyCatalog.get_texture_path(info["id"])
 		)
 		mmi.multimesh = mm
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		# Disable shadow casting on 10,000 tiny candy pieces for rock-solid GPU FPS!
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)
 		_multimeshes.append(mmi)
 
@@ -113,7 +127,7 @@ func _build_radar_beams() -> void:
 	_radar_beams.name = "RadarBeams"
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.instance_count = 64
+	mm.instance_count = MAX_RADAR_BEAMS
 	mm.visible_instance_count = 0
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 0.015
@@ -133,6 +147,35 @@ func _build_radar_beams() -> void:
 	add_child(_radar_beams)
 
 
+func _grid_add(cid: int) -> void:
+	if _c_in_grid[cid] == 1:
+		_grid_remove(cid)
+	var cx := int(floor(c_pos[cid].x / GRID_CELL))
+	var cz := int(floor(c_pos[cid].z / GRID_CELL))
+	var key := Vector2i(cx, cz)
+	if not _grid.has(key):
+		_grid[key] = []
+	(_grid[key] as Array).append(cid)
+	_c_in_grid[cid] = 1
+	_c_cell_x[cid] = cx
+	_c_cell_z[cid] = cz
+
+
+func _grid_remove(cid: int) -> void:
+	if _c_in_grid[cid] == 0:
+		return
+	var key := Vector2i(_c_cell_x[cid], _c_cell_z[cid])
+	if _grid.has(key):
+		var arr: Array = _grid[key]
+		var idx := arr.find(cid)
+		if idx >= 0:
+			var last_idx := arr.size() - 1
+			if idx != last_idx:
+				arr[idx] = arr[last_idx]
+			arr.pop_back()
+	_c_in_grid[cid] = 0
+
+
 func _spawn_all_candies() -> void:
 	var varieties := CandyCatalog.get_varieties()
 	total_candies = CandyCatalog.get_total_candy_count()
@@ -147,6 +190,14 @@ func _spawn_all_candies() -> void:
 	c_bag.resize(total_candies)
 	c_jar.resize(total_candies)
 	c_slot.resize(total_candies)
+
+	_grid.clear()
+	_c_in_grid.resize(total_candies)
+	_c_in_grid.fill(0)
+	_c_cell_x.resize(total_candies)
+	_c_cell_z.resize(total_candies)
+	_loose_count_by_type.resize(varieties.size())
+	_loose_count_by_type.fill(0)
 
 	# Restore saved jar assignments & counts if present
 	var saved_jars: Dictionary = {}
@@ -199,6 +250,7 @@ func _spawn_all_candies() -> void:
 				restored_total += 1
 			else:
 				c_state[cid] = State.LOOSE
+				_loose_count_by_type[type_idx] += 1
 				_place_in_overflowing_bag_or_spill(cid, c_bag[cid])
 			cid += 1
 
@@ -214,29 +266,32 @@ func _place_in_overflowing_bag_or_spill(cid: int, bag_idx: int) -> void:
 	var roll := _rng.randf()
 	var pos := Vector3.ZERO
 
-	if roll < 0.42:
+	if roll < 0.44:
+		# Tall, gloriously overflowing mound heaped out of the open bag mouth!
 		var angle := _rng.randf() * TAU
-		var r := sqrt(_rng.randf()) * 0.44
-		var dome_h := (1.0 - (r / 0.48) * (r / 0.48)) * 0.42
+		var r := sqrt(_rng.randf()) * 0.46
+		var dome_h := (1.0 - (r / 0.50) * (r / 0.50)) * 0.50
 		pos = Vector3(
 			bag_pos.x + cos(angle) * r,
-			0.66 + dome_h + _rng.randf_range(0.0, 0.14),
+			0.66 + dome_h + _rng.randf_range(0.0, 0.16),
 			bag_pos.z + sin(angle) * r
 		)
-	elif roll < 0.85:
+	elif roll < 0.86:
+		# Lush cascading floor spill mounds ringing each bag!
 		var angle := _rng.randf() * TAU
-		var r := _rng.randf_range(0.56, 1.65)
-		var pile_h := maxf(0.0, (1.65 - r) * 0.12) * _rng.randf()
+		var r := _rng.randf_range(0.54, 1.85)
+		var pile_h := maxf(0.0, (1.85 - r) * 0.15) * _rng.randf()
 		pos = Vector3(
-			clampf(bag_pos.x + cos(angle) * r, -ROOM_HALF_X + 1.4, ROOM_HALF_X - 1.4),
+			clampf(bag_pos.x + cos(angle) * r, -ROOM_HALF_X + 1.3, ROOM_HALF_X - 1.3),
 			FLOOR_Y + pile_h,
-			clampf(bag_pos.z + sin(angle) * r, -2.0, ROOM_HALF_Z - 1.5)
+			clampf(bag_pos.z + sin(angle) * r, -2.0, ROOM_HALF_Z - 1.4)
 		)
 	else:
+		# Wide colorful candy scatter across the mossy gothic brick floor!
 		pos = Vector3(
-			_rng.randf_range(-4.2, 4.2),
-			FLOOR_Y + _rng.randf_range(0.0, 0.04),
-			_rng.randf_range(-1.8, 3.8)
+			_rng.randf_range(-4.8, 4.8),
+			FLOOR_Y + _rng.randf_range(0.0, 0.06),
+			_rng.randf_range(-1.9, 4.3)
 		)
 
 	c_pos[cid] = pos
@@ -245,18 +300,19 @@ func _place_in_overflowing_bag_or_spill(cid: int, bag_idx: int) -> void:
 		_rng.randf() * TAU,
 		_rng.randf_range(-0.32, 0.32)
 	)
+	_grid_add(cid)
 	_update_candy_visual(cid)
 
 
 func _spawn_golden_candies() -> void:
 	var already_found := GameState.golden_candies_found
-	for i in range(5):
+	for i in range(GOLDEN_BAR_COUNT):
 		var collected := i < already_found
 		_golden_collected.append(collected)
 		var gnode := AssetHelper.instantiate_glb(CandyCatalog.get_model_path(CandyCatalog.GOLDEN_ID), Vector3(1.15, 1.15, 1.15))
 		var bag_pos := _bags[i % _bags.size()].global_position
-		var ang := float(i) * 1.25 + 0.4
-		gnode.position = Vector3(bag_pos.x + cos(ang) * 0.72, 0.18, bag_pos.z + sin(ang) * 0.72)
+		var ang := float(i) * 1.15 + 0.35
+		gnode.position = Vector3(bag_pos.x + cos(ang) * 0.78, 0.20, bag_pos.z + sin(ang) * 0.78)
 		gnode.rotation.y = ang
 		gnode.visible = not collected
 		var glow := OmniLight3D.new()
@@ -277,7 +333,7 @@ func try_collect_golden_near(world_pos: Vector3, radius: float = 0.85) -> bool:
 			_golden_collected[i] = true
 			_golden_nodes[i].visible = false
 			GameState.golden_candies_found += 1
-			GameState.add_coins(150)
+			GameState.add_coins(GOLDEN_BAR_COINS)
 			SoundManager.play_sfx("set_complete", 1.22, -1.0)
 			golden_candy_found.emit(GameState.golden_candies_found)
 			return true
@@ -298,52 +354,88 @@ func set_jar_candies_visible(jar_idx: int, vis: bool) -> void:
 
 func pour_from_bag(bag: CandyBag) -> int:
 	var bag_pos := bag.global_position
-	var poured := 0
-	for cid in range(total_candies):
-		if c_state[cid] != State.LOOSE:
-			continue
-		var p := c_pos[cid]
-		var flat_dist := Vector2(p.x - bag_pos.x, p.z - bag_pos.z).length()
-		if flat_dist < 0.65 and p.y > 0.35:
-			var ang := _rng.randf() * TAU
-			var spd := _rng.randf_range(1.6, 3.6)
-			c_state[cid] = State.AIRBORNE
-			c_vel[cid] = Vector3(cos(ang) * spd, _rng.randf_range(1.8, 3.4), sin(ang) * spd)
-			_airborne_ids.append(cid)
-			poured += 1
-			if poured >= 48:
+	var to_pour: Array[int] = []
+	var min_x := int(floor((bag_pos.x - 0.72) / GRID_CELL))
+	var max_x := int(floor((bag_pos.x + 0.72) / GRID_CELL))
+	var min_z := int(floor((bag_pos.z - 0.72) / GRID_CELL))
+	var max_z := int(floor((bag_pos.z + 0.72) / GRID_CELL))
+
+	for gx in range(min_x, max_x + 1):
+		for gz in range(min_z, max_z + 1):
+			var key := Vector2i(gx, gz)
+			if not _grid.has(key):
+				continue
+			for cid in _grid[key]:
+				if c_state[cid] != State.LOOSE:
+					continue
+				var p := c_pos[cid]
+				var dx := p.x - bag_pos.x
+				var dz := p.z - bag_pos.z
+				if dx * dx + dz * dz < 0.68 * 0.68 and p.y > 0.35:
+					to_pour.append(cid)
+					if to_pour.size() >= 120:
+						break
+			if to_pour.size() >= 120:
 				break
-	return poured
+		if to_pour.size() >= 120:
+			break
+
+	for cid in to_pour:
+		_grid_remove(cid)
+		var ang := _rng.randf() * TAU
+		var spd := _rng.randf_range(1.6, 3.8)
+		c_state[cid] = State.AIRBORNE
+		c_vel[cid] = Vector3(cos(ang) * spd, _rng.randf_range(1.9, 3.6), sin(ang) * spd)
+		_airborne_ids.append(cid)
+	return to_pour.size()
 
 
-func scatter_unsorted_near(origin: Vector3, radius: float = 2.4, strength: float = 4.6, max_launch: int = 65) -> int:
+func scatter_unsorted_near(origin: Vector3, radius: float = 2.5, strength: float = 4.8, max_launch: int = 140) -> int:
 	"""NEVER touches IN_JAR candies — only scatters LOOSE unsorted candies!"""
-	var launched := 0
 	var r2 := radius * radius
-	for cid in range(total_candies):
-		if c_state[cid] != State.LOOSE:
-			continue
-		var diff := c_pos[cid] - origin
-		var d2 := diff.x * diff.x + diff.z * diff.z
-		if d2 <= r2:
-			var dir := Vector3(diff.x, 0.0, diff.z)
-			if dir.length_squared() < 0.001:
-				var a := _rng.randf() * TAU
-				dir = Vector3(cos(a), 0.0, sin(a))
-			else:
-				dir = dir.normalized()
-			var kick := strength * _rng.randf_range(0.65, 1.35)
-			c_state[cid] = State.AIRBORNE
-			c_vel[cid] = Vector3(
-				dir.x * kick + _rng.randf_range(-1.2, 1.2),
-				_rng.randf_range(2.2, 4.8),
-				dir.z * kick + _rng.randf_range(-1.2, 1.2)
-			)
-			_airborne_ids.append(cid)
-			launched += 1
-			if launched >= max_launch:
+	var to_launch: Array[int] = []
+	var min_x := int(floor((origin.x - radius) / GRID_CELL))
+	var max_x := int(floor((origin.x + radius) / GRID_CELL))
+	var min_z := int(floor((origin.z - radius) / GRID_CELL))
+	var max_z := int(floor((origin.z + radius) / GRID_CELL))
+
+	for gx in range(min_x, max_x + 1):
+		for gz in range(min_z, max_z + 1):
+			var key := Vector2i(gx, gz)
+			if not _grid.has(key):
+				continue
+			for cid in _grid[key]:
+				if c_state[cid] != State.LOOSE:
+					continue
+				var diff := c_pos[cid] - origin
+				var d2 := diff.x * diff.x + diff.z * diff.z
+				if d2 <= r2:
+					to_launch.append(cid)
+					if to_launch.size() >= max_launch:
+						break
+			if to_launch.size() >= max_launch:
 				break
-	return launched
+		if to_launch.size() >= max_launch:
+			break
+
+	for cid in to_launch:
+		_grid_remove(cid)
+		var diff := c_pos[cid] - origin
+		var dir := Vector3(diff.x, 0.0, diff.z)
+		if dir.length_squared() < 0.001:
+			var a := _rng.randf() * TAU
+			dir = Vector3(cos(a), 0.0, sin(a))
+		else:
+			dir = dir.normalized()
+		var kick := strength * _rng.randf_range(0.65, 1.35)
+		c_state[cid] = State.AIRBORNE
+		c_vel[cid] = Vector3(
+			dir.x * kick + _rng.randf_range(-1.2, 1.2),
+			_rng.randf_range(2.2, 4.8),
+			dir.z * kick + _rng.randf_range(-1.2, 1.2)
+		)
+		_airborne_ids.append(cid)
+	return to_launch.size()
 
 
 # ---------------- Rat Candy-Relocation API ----------------
@@ -362,6 +454,7 @@ func find_random_loose_candy() -> int:
 func rat_grab_candy(cid: int) -> bool:
 	if cid < 0 or cid >= total_candies or c_state[cid] != State.LOOSE:
 		return false
+	_grid_remove(cid)
 	c_state[cid] = State.RAT_CARRIED
 	return true
 
@@ -384,6 +477,7 @@ func rat_release_candy(cid: int, drop_pos: Vector3) -> void:
 		clampf(drop_pos.z, -2.0, ROOM_HALF_Z - 1.2)
 	)
 	c_rot[cid] = Vector3(_rng.randf_range(-0.2, 0.2), _rng.randf() * TAU, _rng.randf_range(-0.2, 0.2))
+	_grid_add(cid)
 	_update_candy_visual(cid)
 
 
@@ -392,18 +486,39 @@ func rat_release_candy(cid: int, drop_pos: Vector3) -> void:
 func find_aimed_loose_candy(ray_origin: Vector3, ray_dir: Vector3, max_dist: float = 4.4) -> int:
 	var best_cid := -1
 	var best_score := 0.24
-	for cid in range(total_candies):
-		if c_state[cid] != State.LOOSE:
-			continue
-		var to_c := c_pos[cid] - ray_origin
-		var along := to_c.dot(ray_dir)
-		if along < 0.2 or along > max_dist:
-			continue
-		var perp := (to_c - ray_dir * along).length()
-		var score := perp + along * 0.018
-		if score < best_score:
-			best_score = score
-			best_cid = cid
+	var ray_end := ray_origin + ray_dir * max_dist
+	var min_x := int(floor((minf(ray_origin.x, ray_end.x) - 0.35) / GRID_CELL))
+	var max_x := int(floor((maxf(ray_origin.x, ray_end.x) + 0.35) / GRID_CELL))
+	var min_z := int(floor((minf(ray_origin.z, ray_end.z) - 0.35) / GRID_CELL))
+	var max_z := int(floor((maxf(ray_origin.z, ray_end.z) + 0.35) / GRID_CELL))
+
+	var r2d_orig := Vector2(ray_origin.x, ray_origin.z)
+	var r2d_vec := Vector2(ray_end.x - ray_origin.x, ray_end.z - ray_origin.z)
+	var r2d_len2 := maxf(0.0001, r2d_vec.length_squared())
+
+	for gx in range(min_x, max_x + 1):
+		for gz in range(min_z, max_z + 1):
+			var key := Vector2i(gx, gz)
+			if not _grid.has(key):
+				continue
+			# Quick 2D cell-to-ray cull so we only check cells actually along the crosshair!
+			var cell_center := Vector2((float(gx) + 0.5) * GRID_CELL, (float(gz) + 0.5) * GRID_CELL)
+			var proj := clampf((cell_center - r2d_orig).dot(r2d_vec) / r2d_len2, 0.0, 1.0)
+			if cell_center.distance_squared_to(r2d_orig + r2d_vec * proj) > 1.15 * 1.15:
+				continue
+
+			for cid in _grid[key]:
+				if c_state[cid] != State.LOOSE:
+					continue
+				var to_c := c_pos[cid] - ray_origin
+				var along := to_c.dot(ray_dir)
+				if along < 0.2 or along > max_dist:
+					continue
+				var perp := (to_c - ray_dir * along).length()
+				var score := perp + along * 0.018
+				if score < best_score:
+					best_score = score
+					best_cid = cid
 	return best_cid
 
 
@@ -414,14 +529,24 @@ func scoop_candies(center: Vector3, radius: float, filter_type: int = -1, max_pi
 
 	var r2 := radius * radius
 	var candidates: Array[Vector2] = []
-	for cid in range(total_candies):
-		if c_state[cid] != State.LOOSE:
-			continue
-		if filter_type >= 0 and c_type[cid] != filter_type:
-			continue
-		var d2 := c_pos[cid].distance_squared_to(center)
-		if d2 <= r2:
-			candidates.append(Vector2(d2, float(cid)))
+	var min_x := int(floor((center.x - radius) / GRID_CELL))
+	var max_x := int(floor((center.x + radius) / GRID_CELL))
+	var min_z := int(floor((center.z - radius) / GRID_CELL))
+	var max_z := int(floor((center.z + radius) / GRID_CELL))
+
+	for gx in range(min_x, max_x + 1):
+		for gz in range(min_z, max_z + 1):
+			var key := Vector2i(gx, gz)
+			if not _grid.has(key):
+				continue
+			for cid in _grid[key]:
+				if c_state[cid] != State.LOOSE:
+					continue
+				if filter_type >= 0 and c_type[cid] != filter_type:
+					continue
+				var d2 := c_pos[cid].distance_squared_to(center)
+				if d2 <= r2:
+					candidates.append(Vector2(d2, float(cid)))
 
 	if candidates.is_empty():
 		return 0
@@ -434,17 +559,27 @@ func scoop_candies(center: Vector3, radius: float, filter_type: int = -1, max_pi
 		var cid := int(candidates[i].y)
 		_start_fly_to_bucket(cid)
 		picked += 1
+	if picked > 0:
+		bucket_changed.emit()
 	return picked
 
 
 func _start_fly_to_bucket(cid: int) -> void:
 	var t_idx := c_type[cid]
-	c_state[cid] = State.FLY_TO_BUCKET
-	_fly_start[cid] = c_pos[cid]
-	_fly_t[cid] = 0.0
-	_fly_dur[cid] = 0.19
-	if not _flying_ids.has(cid):
+	_grid_remove(cid)
+	if t_idx >= 0 and t_idx < _loose_count_by_type.size():
+		_loose_count_by_type[t_idx] = maxi(0, _loose_count_by_type[t_idx] - 1)
+
+	if _flying_ids.size() < MAX_ACTIVE_FLIGHTS:
+		c_state[cid] = State.FLY_TO_BUCKET
+		_fly_start[cid] = c_pos[cid]
+		_fly_t[cid] = 0.0
+		_fly_dur[cid] = 0.19
 		_flying_ids.append(cid)
+	else:
+		# Instant-absorb extra candies during massive turbo bursts so FPS stays locked 60+!
+		c_state[cid] = State.IN_BUCKET
+		_hide_instance(cid)
 
 	if not bucket_by_type.has(t_idx):
 		bucket_by_type[t_idx] = []
@@ -454,7 +589,6 @@ func _start_fly_to_bucket(cid: int) -> void:
 		active_bucket_type = t_idx
 
 	candy_picked_up.emit(t_idx)
-	bucket_changed.emit()
 
 
 func deposit_into_jar(jar: CandyJar, max_count: int = 1) -> int:
@@ -486,16 +620,26 @@ func deposit_into_jar(jar: CandyJar, max_count: int = 1) -> int:
 
 		var slot := jar.filled_count
 		var target_xf := jar.get_slot_world_transform(slot, target_type)
-		c_state[cid] = State.FLY_TO_JAR
 		c_jar[cid] = jar.jar_index
 		c_slot[cid] = slot
-		c_pos[cid] = bucket_origin
-		_fly_start[cid] = bucket_origin
-		_fly_target_xform[cid] = target_xf
-		_fly_t[cid] = 0.0
-		_fly_dur[cid] = 0.21
-		if not _flying_ids.has(cid):
+
+		if _flying_ids.size() < MAX_ACTIVE_FLIGHTS:
+			c_state[cid] = State.FLY_TO_JAR
+			c_pos[cid] = bucket_origin
+			_fly_start[cid] = bucket_origin
+			_fly_target_xform[cid] = target_xf
+			_fly_t[cid] = 0.0
+			_fly_dur[cid] = 0.20
 			_flying_ids.append(cid)
+		else:
+			c_state[cid] = State.IN_JAR
+			c_pos[cid] = target_xf.origin
+			c_rot[cid] = target_xf.basis.get_euler()
+			c_scale[cid] = 0.66
+			if jar.is_carried or jar.is_delivered:
+				_hide_instance(cid)
+			else:
+				_set_instance_xform(cid, target_xf)
 
 		jar.register_candy_added(false)
 		GameState.halloween_sorted += 1
@@ -563,7 +707,7 @@ func trigger_radar_ping(filter_type: int = -1) -> int:
 		if filter_type >= 0 and c_type[cid] != filter_type:
 			continue
 		_radar_active_cids.append(cid)
-		if _radar_active_cids.size() >= 64:
+		if _radar_active_cids.size() >= MAX_RADAR_BEAMS:
 			break
 
 	SoundManager.play_sfx("radar_ping", 1.0, -2.0)
@@ -571,11 +715,9 @@ func trigger_radar_ping(filter_type: int = -1) -> int:
 
 
 func get_loose_count_for_type(type_idx: int) -> int:
-	var n := 0
-	for cid in range(total_candies):
-		if (c_state[cid] == State.LOOSE or c_state[cid] == State.AIRBORNE or c_state[cid] == State.RAT_CARRIED) and c_type[cid] == type_idx:
-			n += 1
-	return n
+	if type_idx >= 0 and type_idx < _loose_count_by_type.size():
+		return _loose_count_by_type[type_idx]
+	return 0
 
 
 func export_save_state() -> Dictionary:
@@ -639,7 +781,9 @@ func _step_airborne(delta: float) -> void:
 			else:
 				v = Vector3.ZERO
 				c_state[cid] = State.LOOSE
+				c_pos[cid] = p
 				c_rot[cid] = Vector3(_rng.randf_range(-0.18, 0.18), c_rot[cid].y, _rng.randf_range(-0.18, 0.18))
+				_grid_add(cid)
 				_airborne_ids.remove_at(i)
 
 		c_pos[cid] = p
@@ -685,7 +829,7 @@ func _step_flying(delta: float) -> void:
 				c_state[cid] = State.IN_JAR
 				c_pos[cid] = target_xf.origin
 				c_rot[cid] = target_xf.basis.get_euler()
-				c_scale[cid] = 0.82
+				c_scale[cid] = 0.66
 				var jar := _jars[c_jar[cid]]
 				if jar.is_carried or jar.is_delivered:
 					_hide_instance(cid)
@@ -699,7 +843,7 @@ func _step_flying(delta: float) -> void:
 				var pos := start_p.lerp(target_xf.origin, u)
 				pos.y += sin(t * PI) * 0.55
 				c_pos[cid] = pos
-				c_scale[cid] = lerpf(0.55, 0.88, u)
+				c_scale[cid] = lerpf(0.45, 0.66, u)
 				c_rot[cid] = c_rot[cid].lerp(target_xf.basis.get_euler(), u)
 				_update_candy_visual(cid)
 		i -= 1
@@ -740,7 +884,7 @@ func _step_radar(delta: float) -> void:
 	for cid in _radar_active_cids:
 		if c_state[cid] != State.LOOSE:
 			continue
-		if visible_i >= 64:
+		if visible_i >= MAX_RADAR_BEAMS:
 			break
 		var pos := c_pos[cid]
 		var hop_xf := Transform3D(Basis.from_euler(c_rot[cid]), pos + Vector3(0.0, hop, 0.0))

@@ -22,7 +22,7 @@ const DOOR_DEFS: Array[Dictionary] = [
 	{
 		"id": "halloween_candy",
 		"title": "DOOR 1: HALLOWEEN CANDY",
-		"subtitle": "2,500+ Spooky-Sweet Candies!",
+		"subtitle": "10,000 Spooky-Sweet Candies!",
 		"playable": true,
 		"side": -1,
 		"z": -1.5,
@@ -505,7 +505,7 @@ func _process(delta: float) -> void:
 	if not aimed_door.is_empty():
 		_hud_prompt.text = aimed_door["title"]
 		if aimed_door["playable"]:
-			_hud_sub.text = "[E] or [Left-Click] Step Inside to Sort 2,500 Halloween Candies!"
+			_hud_sub.text = "[E] or [Left-Click] Step Inside to Sort 10,000 Halloween Candies!"
 		else:
 			_hud_sub.text = "%s — [E / Click] Knock" % aimed_door["subtitle"]
 
