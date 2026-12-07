@@ -1,17 +1,25 @@
 class_name GothicDecorAndCritters
 extends Node3D
 
-## Spooky-Cozy Gothic Atmosphere & Living Room Details:
+## Spooky-Cozy Gothic Teen Bedroom Decor & Living Critters:
 ## 1. Old Retro CRT TV with animated pixel static shader — SILENT (0% volume) by default!
-##    Press [E] on the TV to cycle static volume: MUTED -> Quiet -> Medium -> Loud -> MUTED.
-## 2. Animatronic Frankenstein decoration with jerky robotic swaying, eerie green uplight & [E] trigger!
-## 3. Real crawling pixel Spiders (skittering on brick floor, walls, and rappelling from ceiling cobwebs!).
-## 4. Mischievous scurrying Rats that occasionally grab a loose candy & relocate it across the room!
+## 2. Animatronic Frankenstein with jerky swaying, eerie green uplight & [E] Try-Me trigger!
+## 3. 3 Cute Ceiling Jumping Spiders strictly bounded inside open ceiling plank bays (ZERO rafter clipping!)
+## 4. 3 Interactive Mouse-Hole Rats — pay Sugar Coins & pat them on the head [E] to hire them as
+##    Helper Rats that look around at the candies and sort matching pieces into neat pure floor piles!
 
 signal rat_moved_candy(candy_name: String)
+signal rat_hired(rat_idx: int, rat_name: String)
+signal rat_patted(rat_name: String)
 
 const CRT_VOL_LEVELS: Array[float] = [0.0, 0.14, 0.36, 0.72]
 const CRT_VOL_LABELS: Array[String] = ["MUTED (0%)", "Quiet (25%)", "Medium (60%)", "Loud (100%)"]
+const RAT_NAMES: Array[String] = ["Pip", "Cheddar", "Bramble"]
+const RAT_BANDANA_COLORS: Array[Color] = [
+	Color(0.95, 0.25, 0.38),
+	Color(0.22, 0.85, 0.96),
+	Color(1.0, 0.82, 0.22),
+]
 
 var crt_vol_idx: int = 0 # STRICTLY MUTED BY DEFAULT!
 var _crt_audio: AudioStreamPlayer3D
@@ -38,7 +46,9 @@ func setup(candy_mgr: CandyManager, world_labels: WorldLabelOverlay = null) -> v
 	_build_crt_tv()
 	_build_animatronic_frankenstein()
 	_build_cute_ceiling_jumping_spiders()
-	_build_scurrying_rats()
+	_build_bedroom_rats()
+	sync_hired_rats_from_state()
+	GameState.upgrades_changed.connect(sync_hired_rats_from_state)
 
 
 func _build_spiderwebs() -> void:
@@ -51,14 +61,12 @@ func _build_spiderwebs() -> void:
 	web_mat.roughness = 0.9
 
 	var webs := [
-		[Vector3(-6.45, 3.65, -5.95), Vector3(0.0, 45.0, 0.0), 1.9],
-		[Vector3(6.45, 3.65, -5.95), Vector3(0.0, -45.0, 0.0), 1.9],
-		[Vector3(-6.45, 3.65, 5.95), Vector3(0.0, 135.0, 0.0), 1.8],
-		[Vector3(6.45, 3.65, 5.95), Vector3(0.0, -135.0, 0.0), 1.8],
-		[Vector3(-6.95, 3.35, -1.8), Vector3(0.0, 90.0, 0.0), 1.4],
-		[Vector3(6.95, 3.45, 1.5), Vector3(0.0, -90.0, 0.0), 1.5],
-		[Vector3(-2.5, 4.15, -6.4), Vector3(0.0, 0.0, 0.0), 1.3],
-		[Vector3(2.8, 4.15, -6.4), Vector3(0.0, 0.0, 0.0), 1.3],
+		[Vector3(-6.45, 3.65, -5.95), Vector3(0.0, 45.0, 0.0), 1.85],
+		[Vector3(6.45, 3.65, -5.95), Vector3(0.0, -45.0, 0.0), 1.85],
+		[Vector3(-6.45, 3.65, 5.95), Vector3(0.0, 135.0, 0.0), 1.75],
+		[Vector3(6.45, 3.65, 5.95), Vector3(0.0, -135.0, 0.0), 1.75],
+		[Vector3(-6.95, 3.35, -1.8), Vector3(0.0, 90.0, 0.0), 1.35],
+		[Vector3(6.95, 3.45, 0.5), Vector3(0.0, -90.0, 0.0), 1.40],
 	]
 	for w in webs:
 		var mi := MeshInstance3D.new()
@@ -74,11 +82,12 @@ func _build_spiderwebs() -> void:
 func _build_crt_tv() -> void:
 	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.72)
 
-	var stand_pos := Vector3(5.6, 0.0, 4.7)
+	# Placed neatly on a teen bedroom TV stand on the South-East corner (clear of bed & candy piles!)
+	var stand_pos := Vector3(5.45, 0.0, 5.25)
 	var tv_root := StaticBody3D.new()
 	tv_root.collision_layer = 1 | 4
 	tv_root.position = stand_pos
-	tv_root.rotation_degrees.y = -142.0
+	tv_root.rotation_degrees.y = -145.0
 	tv_root.set_meta("crt_tv", self)
 
 	var col := CollisionShape3D.new()
@@ -133,7 +142,7 @@ func _build_crt_tv() -> void:
 	add_child(tv_root)
 
 	if _world_labels != null:
-		_crt_label_id = _world_labels.register_label(tv_root, Vector3(0.0, 1.72, 0.0), "Old CRT TV • MUTED (0%)\n[E] Volume Dial", 13, Color(0.76, 0.90, 1.0), 7.5, true)
+		_crt_label_id = _world_labels.register_label(tv_root, Vector3(0.0, 1.72, 0.0), "Old CRT TV • MUTED (0%)\n[E] Volume Dial", 13, Color(0.76, 0.90, 1.0), 7.0, true)
 
 
 func cycle_crt_volume() -> String:
@@ -179,7 +188,7 @@ func _build_animatronic_frankenstein() -> void:
 	add_child(fbody)
 
 	if _world_labels != null:
-		_world_labels.register_label(fbody, Vector3(0.0, 2.38, 0.0), "Animatronic Frank\n[E] Try-Me Button!", 13, Color(0.62, 1.0, 0.56), 8.0, true)
+		_world_labels.register_label(fbody, Vector3(0.0, 2.38, 0.0), "Animatronic Frank\n[E] Try-Me Button!", 13, Color(0.62, 1.0, 0.56), 7.5, true)
 
 
 func trigger_frankenstein() -> void:
@@ -188,62 +197,256 @@ func trigger_frankenstein() -> void:
 
 
 func _build_cute_ceiling_jumping_spiders() -> void:
-	"""Just 3 adorable, fuzzy, puppy-eyed Jumping Spiders hanging out up on the ceiling & rafters!"""
-	var ceiling_spots := [
-		Vector3(-2.4, 4.34, -1.5),
-		Vector3(2.8, 4.34, 1.5),
-		Vector3(-0.6, 4.34, 4.5),
+	"""3 adorable, fuzzy Jumping Spiders strictly confined inside open recessed ceiling plank bays
+	BETWEEN wooden beams (beams at z = -4.2, -1.4, 1.4, 4.2 and x = -3.8, 0.0, 3.8 -> ZERO clipping!)."""
+	var safe_bays := [
+		{"min_x": -3.15, "max_x": -0.65, "min_z": -3.55, "max_z": -2.05},
+		{"min_x": 0.65, "max_x": 3.15, "min_z": -0.75, "max_z": 0.75},
+		{"min_x": -3.15, "max_x": -0.65, "min_z": 2.05, "max_z": 3.55},
 	]
-	for spot in ceiling_spots:
-		var sp := AssetHelper.instantiate_glb("res://assets/models/props/jumping_spider.glb", Vector3(1.15, 1.15, 1.15))
-		sp.position = spot
-		# Flip upside down so they cling adorably to the ceiling rafters!
+	for bay in safe_bays:
+		var sp := AssetHelper.instantiate_glb("res://assets/models/props/jumping_spider.glb", Vector3(1.10, 1.10, 1.10))
+		var start_x := _rng.randf_range(bay["min_x"], bay["max_x"])
+		var start_z := _rng.randf_range(bay["min_z"], bay["max_z"])
+		# Ceiling underside is at Y=4.40; place spider cleanly flush on ceiling planks at Y=4.38!
+		sp.position = Vector3(start_x, 4.38, start_z)
 		sp.rotation_degrees.z = 180.0
 		add_child(sp)
 		_spiders.append({
 			"node": sp,
-			"base_z": spot.z,
-			"target_x": clampf(spot.x + _rng.randf_range(-1.6, 1.6), -5.6, 5.6),
-			"pause": _rng.randf_range(1.2, 3.2),
+			"bay": bay,
+			"target": Vector2(_rng.randf_range(bay["min_x"], bay["max_x"]), _rng.randf_range(bay["min_z"], bay["max_z"])),
+			"pause": _rng.randf_range(1.2, 3.0),
 			"hop_t": 0.0,
-			"speed": _rng.randf_range(0.9, 1.4),
+			"speed": _rng.randf_range(0.75, 1.15),
 			"look_phase": _rng.randf() * TAU,
 		})
 
 
-func _build_scurrying_rats() -> void:
-	# 3 cute-creepy rats that emerge from dark baseboard holes & occasionally relocate a loose candy!
-	var holes := [
-		Vector3(6.85, 0.0, -1.6),
-		Vector3(6.85, 0.0, 2.4),
-		Vector3(-6.85, 0.0, 4.2),
+func _build_bedroom_rats() -> void:
+	"""3 bedroom mouse-holes with cute interactive Rats!
+	Initially they peek out & scurry curiously; pay Sugar Coins & pat them on the head [E]
+	to turn them into Helper Rats that gather & sort matching candies into neat floor piles!"""
+	var hole_defs := [
+		{"home": Vector3(-6.75, 0.0, -2.5), "wall_off": Vector3(-0.36, 0.12, 0.0), "pile": Vector3(-3.3, 0.02, -4.2)},
+		{"home": Vector3(-6.75, 0.0, 3.6), "wall_off": Vector3(-0.36, 0.12, 0.0), "pile": Vector3(-0.2, 0.02, -4.2)},
+		{"home": Vector3(6.75, 0.0, -2.8), "wall_off": Vector3(0.36, 0.12, 0.0), "pile": Vector3(2.5, 0.02, -4.2)},
 	]
 	var hole_mat := StandardMaterial3D.new()
-	hole_mat.albedo_color = Color(0.03, 0.02, 0.04)
-	for hpos in holes:
-		var hole := MeshInstance3D.new()
-		var hm := BoxMesh.new()
-		hm.size = Vector3(0.14, 0.24, 0.24)
-		hm.material = hole_mat
-		hole.mesh = hm
-		hole.position = Vector3(hpos.x + (0.28 if hpos.x > 0 else -0.28), 0.12, hpos.z)
-		add_child(hole)
+	hole_mat.albedo_color = Color(0.02, 0.015, 0.03)
 
-		var rnode := AssetHelper.instantiate_glb("res://assets/models/props/rat.glb", Vector3(1.05, 1.05, 1.05))
-		rnode.position = hpos
-		rnode.visible = false
-		add_child(rnode)
+	_rats.clear()
+	for i in range(hole_defs.size()):
+		var hd: Dictionary = hole_defs[i]
+		var hpos: Vector3 = hd["home"]
+
+		# Interactive Mouse-Hole so player can always hire/pat the rat even while it's peeking at home!
+		var hole_body := StaticBody3D.new()
+		hole_body.collision_layer = 4
+		hole_body.position = hpos + hd["wall_off"]
+		hole_body.set_meta("bedroom_rat", {"decor": self, "rat_idx": i})
+		var hcol := CollisionShape3D.new()
+		var hbox := BoxShape3D.new()
+		hbox.size = Vector3(0.65, 0.55, 0.65)
+		hcol.shape = hbox
+		hole_body.add_child(hcol)
+
+		var hole_mi := MeshInstance3D.new()
+		var hm := BoxMesh.new()
+		hm.size = Vector3(0.14, 0.24, 0.26)
+		hm.material = hole_mat
+		hole_mi.mesh = hm
+		hole_body.add_child(hole_mi)
+		add_child(hole_body)
+
+		# Rat entity with clickable hitbox + cute bandana (shown when hired!) + happy hearts!
+		var rat_body := StaticBody3D.new()
+		rat_body.collision_layer = 4
+		rat_body.position = hpos
+		rat_body.set_meta("bedroom_rat", {"decor": self, "rat_idx": i})
+		var rcol := CollisionShape3D.new()
+		var rbox := BoxShape3D.new()
+		rbox.size = Vector3(0.48, 0.36, 0.56)
+		rcol.shape = rbox
+		rcol.position = Vector3(0.0, 0.16, 0.0)
+		rat_body.add_child(rcol)
+
+		var rmesh := AssetHelper.instantiate_glb("res://assets/models/props/rat.glb", Vector3(1.12, 1.12, 1.12))
+		rat_body.add_child(rmesh)
+
+		# Cute Helper Rat Bandana Collar (revealed when hired!)
+		var bandana := MeshInstance3D.new()
+		var bmesh := TorusMesh.new()
+		bmesh.inner_radius = 0.045
+		bmesh.outer_radius = 0.078
+		var bmat := StandardMaterial3D.new()
+		bmat.albedo_color = RAT_BANDANA_COLORS[i % RAT_BANDANA_COLORS.size()]
+		bmat.emission_enabled = true
+		bmat.emission = RAT_BANDANA_COLORS[i % RAT_BANDANA_COLORS.size()]
+		bmat.emission_energy_multiplier = 0.45
+		bmesh.material = bmat
+		bandana.mesh = bmesh
+		bandana.position = Vector3(0.0, 0.09, 0.08)
+		bandana.rotation_degrees.x = 75.0
+		bandana.visible = false
+		rat_body.add_child(bandana)
+
+		# Happy head-pat heart particles!
+		var hearts := CPUParticles3D.new()
+		hearts.emitting = false
+		hearts.one_shot = true
+		hearts.amount = 10
+		hearts.lifetime = 0.85
+		hearts.explosiveness = 0.85
+		hearts.direction = Vector3(0.0, 1.0, 0.0)
+		hearts.spread = 35.0
+		hearts.initial_velocity_min = 0.8
+		hearts.initial_velocity_max = 1.5
+		hearts.gravity = Vector3(0.0, -0.8, 0.0)
+		hearts.position = Vector3(0.0, 0.24, 0.0)
+		var hpm := BoxMesh.new()
+		hpm.size = Vector3(0.045, 0.045, 0.045)
+		var hpmat := StandardMaterial3D.new()
+		hpmat.albedo_color = Color(1.0, 0.35, 0.68)
+		hpmat.emission_enabled = true
+		hpmat.emission = Color(1.0, 0.30, 0.65)
+		hpmat.emission_energy_multiplier = 1.6
+		hpm.material = hpmat
+		hearts.mesh = hpm
+		rat_body.add_child(hearts)
+
+		add_child(rat_body)
+
+		var lbl_id := -1
+		if _world_labels != null:
+			lbl_id = _world_labels.register_label(rat_body, Vector3(0.0, 0.34, 0.0), "%s (Mouse-Hole Rat)" % RAT_NAMES[i], 12, Color(0.88, 0.84, 0.98), 6.2, true)
 
 		_rats.append({
-			"node": rnode,
+			"idx": i,
+			"name": RAT_NAMES[i],
+			"node": rat_body,
+			"bandana": bandana,
+			"hearts": hearts,
+			"label_id": lbl_id,
 			"home": hpos,
-			"state": "hiding",
-			"timer": _rng.randf_range(8.0, 24.0),
+			"pile_pos": hd["pile"],
+			"hired": false,
+			"target_type": -1,
+			"state": "peeking",
+			"timer": _rng.randf_range(6.0, 18.0),
 			"target": Vector3.ZERO,
-			"candy_cid": -1,
+			"carried_cids": [],
 			"drop_pos": Vector3.ZERO,
 			"hop": 0.0,
 		})
+
+
+func sync_hired_rats_from_state() -> void:
+	var hired_count := GameState.get_helper_rat_count()
+	for i in range(_rats.size()):
+		var r: Dictionary = _rats[i]
+		var should_hire := i < hired_count
+		if should_hire and not r["hired"]:
+			_activate_helper_rat(r, false)
+
+
+func is_rat_hired(rat_idx: int) -> bool:
+	if rat_idx < 0 or rat_idx >= _rats.size():
+		return false
+	return bool(_rats[rat_idx]["hired"])
+
+
+func get_rat_name(rat_idx: int) -> String:
+	if rat_idx < 0 or rat_idx >= _rats.size():
+		return "Rat"
+	return str(_rats[rat_idx]["name"])
+
+
+func get_rat_status_text(rat_idx: int) -> String:
+	if rat_idx < 0 or rat_idx >= _rats.size():
+		return ""
+	var r: Dictionary = _rats[rat_idx]
+	if r["hired"]:
+		var t_idx: int = int(r["target_type"])
+		if t_idx >= 0:
+			var cname: String = CandyCatalog.get_by_index(t_idx).get("name", "Candy")
+			return "Helper Rat %s (Sorting %s into a floor pile!)" % [r["name"], cname]
+		return "Helper Rat %s (Looking for candies to sort!)" % r["name"]
+	var cost := GameState.get_upgrade_cost("helper_rats")
+	if cost < 0:
+		return "%s (Bedroom Rat)" % r["name"]
+	return "%s the Bedroom Rat — Pay %d Coins & Pat on Head to Hire!" % [r["name"], cost]
+
+
+func interact_with_rat(rat_idx: int) -> Dictionary:
+	"""Called when player presses [E] on a rat or its mouse-hole!
+	If unhired & player has enough coins -> pays, pats head, hires as Helper Rat!
+	If already hired -> gives an affectionate head pat & heart burst!"""
+	if rat_idx < 0 or rat_idx >= _rats.size():
+		return {"action": "none"}
+	var r: Dictionary = _rats[rat_idx]
+	if r["hired"]:
+		_play_rat_pat_effect(r)
+		rat_patted.emit(r["name"])
+		return {"action": "patted", "name": r["name"]}
+
+	var cost := GameState.get_upgrade_cost("helper_rats")
+	if cost < 0:
+		return {"action": "maxed", "name": r["name"]}
+	if not GameState.can_buy_upgrade("helper_rats"):
+		return {"action": "need_coins", "name": r["name"], "cost": cost}
+
+	if GameState.buy_upgrade("helper_rats"):
+		_activate_helper_rat(r, true)
+		rat_hired.emit(rat_idx, r["name"])
+		return {"action": "hired", "name": r["name"], "cost": cost}
+	return {"action": "none"}
+
+
+func _activate_helper_rat(r: Dictionary, with_pat: bool) -> void:
+	# Release any mischievously carried candy first
+	for cid in r["carried_cids"]:
+		_candy_mgr.rat_release_candy(cid, (r["node"] as Node3D).position)
+	(r["carried_cids"] as Array).clear()
+
+	r["hired"] = true
+	(r["bandana"] as MeshInstance3D).visible = true
+	(r["node"] as Node3D).visible = true
+	r["state"] = "inspecting"
+	r["timer"] = 1.65
+	_pick_new_type_for_rat(r)
+	if with_pat:
+		_play_rat_pat_effect(r)
+	_update_rat_label(r)
+
+
+func _play_rat_pat_effect(r: Dictionary) -> void:
+	var hearts: CPUParticles3D = r["hearts"]
+	hearts.restart()
+	hearts.emitting = true
+	SoundManager.play_sfx("rat_pat", randf_range(0.95, 1.08), -1.0)
+
+
+func _pick_new_type_for_rat(r: Dictionary) -> void:
+	var taken: Array[int] = []
+	for other in _rats:
+		if other["idx"] != r["idx"] and other["hired"] and int(other["target_type"]) >= 0:
+			taken.append(int(other["target_type"]))
+	r["target_type"] = _candy_mgr.get_best_rat_target_type(taken)
+	_update_rat_label(r)
+
+
+func _update_rat_label(r: Dictionary) -> void:
+	if _world_labels == null or int(r["label_id"]) < 0:
+		return
+	if r["hired"]:
+		var t_idx: int = int(r["target_type"])
+		var cname: String = CandyCatalog.get_by_index(t_idx).get("name", "Candy") if t_idx >= 0 else "Candies"
+		_world_labels.update_label(r["label_id"], "★ Helper %s ★\nSorting %s" % [r["name"], cname], Color(0.62, 1.0, 0.72), true)
+	else:
+		var cost := GameState.get_upgrade_cost("helper_rats")
+		var sub := "[E] Pay %d★ & Pat to Hire!" % cost if cost >= 0 else "Bedroom Rat"
+		_world_labels.update_label(r["label_id"], "%s\n%s" % [r["name"], sub], Color(0.90, 0.84, 1.0), true)
 
 
 func _process(delta: float) -> void:
@@ -265,13 +468,11 @@ func _update_frankenstein(delta: float) -> void:
 	_frank_idle_t += delta
 	if _frank_active_t > 0.0:
 		_frank_active_t -= delta
-		# Jerky animatronic Halloween prop swaying & buzzing!
 		_frank_root.rotation.y = sin(_frank_active_t * 11.0) * 0.34
 		_frank_root.rotation.z = sin(_frank_active_t * 16.0) * 0.08
 		_frank_root.position.y = absf(sin(_frank_active_t * 14.0)) * 0.04
 		_frank_light.light_energy = 2.6 + sin(_frank_active_t * 28.0) * 1.0
 	else:
-		# Subtle eerie idle twitch every few seconds
 		var twitch := sin(_frank_idle_t * 1.3) * 0.05
 		_frank_root.rotation.y = lerpf(_frank_root.rotation.y, twitch, clampf(delta * 6.0, 0.0, 1.0))
 		_frank_root.rotation.z = lerpf(_frank_root.rotation.z, 0.0, clampf(delta * 6.0, 0.0, 1.0))
@@ -282,27 +483,32 @@ func _update_frankenstein(delta: float) -> void:
 func _update_spiders(delta: float) -> void:
 	for s in _spiders:
 		var node: Node3D = s["node"]
+		var bay: Dictionary = s["bay"]
 		s["look_phase"] += delta * 2.4
 		if s["pause"] > 0.0:
 			s["pause"] -= delta
-			# Adorable curious head-tilt peeking down from the ceiling rafter!
 			node.rotation_degrees.x = sin(s["look_phase"]) * 12.0
-			node.position.y = 4.34
+			node.position.y = 4.38
 			continue
-		var tx: float = s["target_x"]
-		var dx := tx - node.position.x
-		if absf(dx) < 0.14:
-			s["pause"] = _rng.randf_range(2.0, 4.8)
-			s["target_x"] = clampf(node.position.x + _rng.randf_range(-2.2, 2.2), -5.6, 5.6)
+		var tgt: Vector2 = s["target"]
+		var cur := Vector2(node.position.x, node.position.z)
+		var diff := tgt - cur
+		if diff.length() < 0.12:
+			s["pause"] = _rng.randf_range(2.2, 4.8)
+			s["target"] = Vector2(
+				_rng.randf_range(bay["min_x"], bay["max_x"]),
+				_rng.randf_range(bay["min_z"], bay["max_z"])
+			)
 			s["hop_t"] = 0.0
-			node.position.y = 4.34
+			node.position.y = 4.38
 		else:
-			var step := signf(dx) * float(s["speed"]) * delta
-			node.position.x += step
-			# Playful tiny jumping-spider hop along the ceiling beam!
+			var dir := diff.normalized()
+			var step := dir * float(s["speed"]) * delta
+			node.position.x = clampf(node.position.x + step.x, bay["min_x"], bay["max_x"])
+			node.position.z = clampf(node.position.z + step.y, bay["min_z"], bay["max_z"])
 			s["hop_t"] += delta * 11.0
-			node.position.y = 4.34 - absf(sin(s["hop_t"])) * 0.07
-			var target_yaw := PI * 0.5 if dx > 0.0 else -PI * 0.5
+			node.position.y = 4.38 - absf(sin(s["hop_t"])) * 0.05
+			var target_yaw := atan2(dir.x, dir.y)
 			node.rotation.y = lerp_angle(node.rotation.y, target_yaw, clampf(delta * 8.0, 0.0, 1.0))
 
 
@@ -310,63 +516,148 @@ func _update_rats(delta: float) -> void:
 	if not _candy_mgr:
 		return
 	for r in _rats:
-		var node: Node3D = r["node"]
-		match r["state"]:
-			"hiding":
-				r["timer"] -= delta
-				if r["timer"] <= 0.0:
-					# Pick a loose unsorted candy to steal & relocate!
-					var cid := _candy_mgr.find_random_loose_candy()
-					if cid < 0:
-						r["timer"] = 14.0
-						continue
-					r["candy_cid"] = cid
-					r["target"] = _candy_mgr.c_pos[cid]
-					r["drop_pos"] = Vector3(_rng.randf_range(-4.8, 5.2), 0.02, _rng.randf_range(-1.4, 5.2))
-					node.position = r["home"]
-					node.visible = true
-					r["state"] = "fetching"
+		if r["hired"]:
+			_step_helper_rat(r, delta)
+		else:
+			_step_wild_rat(r, delta)
 
-			"fetching":
-				var cid: int = r["candy_cid"]
-				if cid < 0 or _candy_mgr.c_state[cid] != CandyManager.State.LOOSE:
-					r["state"] = "returning"
-					continue
-				var tgt := _candy_mgr.c_pos[cid]
-				if _move_rat_toward(r, tgt, 3.2, delta):
-					if _candy_mgr.rat_grab_candy(cid):
-						SoundManager.play_sfx("rat_squeak", randf_range(0.9, 1.15), -7.0)
-						r["state"] = "carrying"
-					else:
-						r["state"] = "returning"
 
-			"carrying":
-				var cid: int = r["candy_cid"]
-				var drop_p: Vector3 = r["drop_pos"]
-				var reached := _move_rat_toward(r, drop_p, 2.75, delta)
-				# Keep stolen candy right in front of rat's pink nose!
-				var nose_pos := node.global_position + node.global_transform.basis.z * 0.22 + Vector3(0.0, 0.07, 0.0)
-				_candy_mgr.rat_carry_update(cid, nose_pos, node.rotation.y)
-				if reached:
-					var ctype := _candy_mgr.c_type[cid]
-					_candy_mgr.rat_release_candy(cid, drop_p)
-					r["candy_cid"] = -1
-					r["state"] = "returning"
-					var cname: String = CandyCatalog.get_by_index(ctype).get("name", "candy")
-					rat_moved_candy.emit(cname)
+func _step_helper_rat(r: Dictionary, delta: float) -> void:
+	"""Hired Helper Rat! Looks around at the candies, fetches matching candies, and stacks them
+	into a neat PURE same-type floor pile ready for the player to scoop into a jar!"""
+	var node: Node3D = r["node"]
+	var spd := 2.4 * GameState.get_rat_speed_mult()
+	var carry_cap := GameState.get_rat_carry_capacity()
 
-			"returning":
-				if _move_rat_toward(r, r["home"], 3.6, delta):
-					node.visible = false
-					r["state"] = "hiding"
-					r["timer"] = _rng.randf_range(16.0, 34.0)
+	match r["state"]:
+		"inspecting":
+			# Adorable head-looking around at the candy piles before running off to sort!
+			r["timer"] -= delta
+			node.rotation.y += sin(r["timer"] * 5.2) * delta * 2.2
+			node.position.y = absf(sin(r["timer"] * 7.0)) * 0.02
+			if r["timer"] <= 0.0:
+				var t_idx: int = int(r["target_type"])
+				if t_idx < 0 or _candy_mgr.get_loose_count_for_type(t_idx) <= 0:
+					_pick_new_type_for_rat(r)
+					t_idx = int(r["target_type"])
+				if t_idx < 0:
+					r["timer"] = 3.0
+					return
+				# Check if our neat floor pile is already big enough (>= scoop cap); if so, pick another type or chill!
+				var pile_info := _candy_mgr.inspect_floor_pile(r["pile_pos"])
+				if pile_info["valid"] and int(pile_info["type_idx"]) == t_idx and int(pile_info["count"]) >= GameState.get_hand_scoop_capacity():
+					r["timer"] = 2.0
+					return
+				var cid := _candy_mgr.find_loose_candy_of_type(t_idx, r["pile_pos"], 0.72)
+				if cid < 0:
+					_pick_new_type_for_rat(r)
+					r["timer"] = 1.5
+					return
+				r["target_cid"] = cid
+				r["state"] = "helper_fetch"
+
+		"helper_fetch":
+			var cid: int = int(r.get("target_cid", -1))
+			if cid < 0 or _candy_mgr.c_state[cid] != CandyManager.State.LOOSE:
+				r["state"] = "inspecting"
+				r["timer"] = 0.5
+				return
+			var tgt := _candy_mgr.c_pos[cid]
+			if _move_rat_toward(r, tgt, spd, delta):
+				if _candy_mgr.rat_grab_candy(cid):
+					(r["carried_cids"] as Array).append(cid)
+					SoundManager.play_sfx("rat_squeak", randf_range(1.05, 1.25), -11.0)
+				# If upgraded with Cheese-Powered Rats, grab another nearby matching candy before heading back!
+				if (r["carried_cids"] as Array).size() < carry_cap:
+					var next_cid := _candy_mgr.find_loose_candy_of_type(int(r["target_type"]), r["pile_pos"], 0.72)
+					if next_cid >= 0:
+						r["target_cid"] = next_cid
+						return
+				r["state"] = "helper_deliver"
+
+		"helper_deliver":
+			var pile_p: Vector3 = r["pile_pos"]
+			var reached := _move_rat_toward(r, pile_p, spd * 0.92, delta)
+			var carried: Array = r["carried_cids"]
+			for ci in range(carried.size()):
+				var cid: int = carried[ci]
+				var nose := node.global_position + node.global_transform.basis.z * 0.22 + Vector3(0.0, 0.07 + float(ci) * 0.045, 0.0)
+				_candy_mgr.rat_carry_update(cid, nose, node.rotation.y)
+			if reached:
+				for ci in range(carried.size()):
+					var ang := _rng.randf() * TAU
+					var rad := _rng.randf_range(0.02, 0.14)
+					var dp := pile_p + Vector3(cos(ang) * rad, 0.0, sin(ang) * rad)
+					_candy_mgr.rat_release_candy(carried[ci], dp)
+				carried.clear()
+				SoundManager.play_sfx("candy_drop", randf_range(1.05, 1.25), -9.0)
+				r["state"] = "inspecting"
+				r["timer"] = _rng.randf_range(0.45, 0.95)
+
+
+func _step_wild_rat(r: Dictionary, delta: float) -> void:
+	"""Unhired bedroom rat: peeks out of its mouse-hole (so you can walk up & hire it!)
+	and occasionally darts out to relocate a loose candy!"""
+	var node: Node3D = r["node"]
+	match r["state"]:
+		"peeking":
+			# Sit visibly right outside mouse-hole peeking into the bedroom!
+			node.visible = true
+			node.position = r["home"]
+			node.rotation.y = (PI * 0.5 if (r["home"] as Vector3).x < 0.0 else -PI * 0.5) + sin(Time.get_ticks_msec() * 0.003 + float(r["idx"])) * 0.25
+			r["timer"] -= delta
+			if r["timer"] <= 0.0:
+				var cid := _candy_mgr.find_random_loose_candy()
+				if cid < 0:
+					r["timer"] = 14.0
+					return
+				r["target_cid"] = cid
+				r["drop_pos"] = Vector3(_rng.randf_range(-4.5, 3.2), 0.02, _rng.randf_range(-1.4, 4.2))
+				r["state"] = "wild_fetch"
+
+		"wild_fetch":
+			var cid: int = int(r.get("target_cid", -1))
+			if cid < 0 or _candy_mgr.c_state[cid] != CandyManager.State.LOOSE:
+				r["state"] = "wild_return"
+				return
+			var tgt := _candy_mgr.c_pos[cid]
+			if _move_rat_toward(r, tgt, 2.9, delta):
+				if _candy_mgr.rat_grab_candy(cid):
+					(r["carried_cids"] as Array).append(cid)
+					SoundManager.play_sfx("rat_squeak", randf_range(0.9, 1.15), -8.0)
+					r["state"] = "wild_carry"
+				else:
+					r["state"] = "wild_return"
+
+		"wild_carry":
+			var carried: Array = r["carried_cids"]
+			if carried.is_empty():
+				r["state"] = "wild_return"
+				return
+			var cid: int = carried[0]
+			var drop_p: Vector3 = r["drop_pos"]
+			var reached := _move_rat_toward(r, drop_p, 2.5, delta)
+			var nose := node.global_position + node.global_transform.basis.z * 0.22 + Vector3(0.0, 0.07, 0.0)
+			_candy_mgr.rat_carry_update(cid, nose, node.rotation.y)
+			if reached:
+				var ctype := _candy_mgr.c_type[cid]
+				_candy_mgr.rat_release_candy(cid, drop_p)
+				carried.clear()
+				r["state"] = "wild_return"
+				var cname: String = CandyCatalog.get_by_index(ctype).get("name", "candy")
+				rat_moved_candy.emit(cname)
+
+		"wild_return":
+			if _move_rat_toward(r, r["home"], 3.4, delta):
+				r["state"] = "peeking"
+				r["timer"] = _rng.randf_range(16.0, 32.0)
 
 
 func _move_rat_toward(r: Dictionary, target: Vector3, spd: float, delta: float) -> bool:
 	var node: Node3D = r["node"]
 	var to_t := target - node.position
 	to_t.y = 0.0
-	if to_t.length() < 0.25:
+	if to_t.length() < 0.26:
 		return true
 	var dir := to_t.normalized()
 	node.position += dir * spd * delta

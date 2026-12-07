@@ -1,12 +1,12 @@
 class_name RoomHUD
 extends CanvasLayer
 
-## Cozy, colorful Candy-Shop HUD:
+## Clean, cozy Gothic Bedroom Sorting HUD:
 ##  - Top Progress Bar (X / 10,000 Sorted + Jars Sealed + Trinkets + Golden Bars + Sugar Coins)
-##  - Dynamic Sorting Combo badge (x2 up to x8!)
-##  - Center Crosshair + Context Prompt (candy name, jar count, bag shake, pet interaction)
-##  - Bottom Trick-or-Treat Bucket Hotbar showing compact pixel-art icons & counts of held candies
-##  - Celebration Toast Banner (Jar Sealed!, Golden King-Size Found!, Pet Chaos Alert!)
+##  - Dynamic Sorting Combo badge (up to x8!)
+##  - Center Crosshair + Context Prompt (candy name, pure pile status, jar count, helper rat, window)
+##  - Bottom Hands Inventory Bar showing compact icon + count micro-chips (zero top-left controls clutter!)
+##  - Celebration Toast Banner
 
 var _progress_bar: ProgressBar
 var _progress_label: Label
@@ -20,7 +20,6 @@ var _bucket_title: Label
 var _bucket_row: HBoxContainer
 var _toast_panel: PanelContainer
 var _toast_label: Label
-var _controls_hint: Label
 
 var _toast_timer: float = 0.0
 var _combo_scale: float = 1.0
@@ -130,21 +129,6 @@ func _build_ui() -> void:
 	_combo_label.visible = false
 	root.add_child(_combo_label)
 
-	# --- TOP-LEFT CONTROLS QUICK CHEAT-SHEET ---
-	var hint_panel := PanelContainer.new()
-	hint_panel.offset_left = 16
-	hint_panel.offset_top = 16
-	hint_panel.offset_right = 266
-	hint_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.12, 0.06, 0.20, 0.72), Color(0.62, 0.38, 0.88, 0.7), 10))
-	hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(hint_panel)
-
-	_controls_hint = Label.new()
-	_controls_hint.text = "[LMB] Scoop / Fill Candy Jar\n[RMB] Same-Type Magnet\n[Scroll] Pick Active Candy\n[E] Carry Full Jar / Window / TV / Bag\n[Tab] Trinket Binder   [U] Shop\n[Q] Radar   [C] Crouch   [Esc] Menu"
-	_controls_hint.add_theme_font_size_override("font_size", 13)
-	_controls_hint.add_theme_color_override("font_color", Color(0.95, 0.90, 1.0))
-	hint_panel.add_child(_controls_hint)
-
 	# --- CENTER CROSSHAIR & PROMPT ---
 	_crosshair = ColorRect.new()
 	_crosshair.anchor_left = 0.5
@@ -164,8 +148,8 @@ func _build_ui() -> void:
 	_prompt_label.anchor_right = 0.5
 	_prompt_label.anchor_top = 0.5
 	_prompt_label.anchor_bottom = 0.5
-	_prompt_label.offset_left = -280
-	_prompt_label.offset_right = 280
+	_prompt_label.offset_left = -310
+	_prompt_label.offset_right = 310
 	_prompt_label.offset_top = 20
 	_prompt_label.offset_bottom = 52
 	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -180,8 +164,8 @@ func _build_ui() -> void:
 	_subprompt_label.anchor_right = 0.5
 	_subprompt_label.anchor_top = 0.5
 	_subprompt_label.anchor_bottom = 0.5
-	_subprompt_label.offset_left = -280
-	_subprompt_label.offset_right = 280
+	_subprompt_label.offset_left = -340
+	_subprompt_label.offset_right = 340
 	_subprompt_label.offset_top = 48
 	_subprompt_label.offset_bottom = 74
 	_subprompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -191,12 +175,12 @@ func _build_ui() -> void:
 	_subprompt_label.add_theme_constant_override("outline_size", 4)
 	root.add_child(_subprompt_label)
 
-	# --- TOAST CELEBRATION / PET ALERT BANNER ---
+	# --- TOAST CELEBRATION BANNER ---
 	_toast_panel = PanelContainer.new()
 	_toast_panel.anchor_left = 0.5
 	_toast_panel.anchor_right = 0.5
-	_toast_panel.offset_left = -310
-	_toast_panel.offset_right = 310
+	_toast_panel.offset_left = -340
+	_toast_panel.offset_right = 340
 	_toast_panel.offset_top = 104
 	_toast_panel.offset_bottom = 158
 	_toast_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.24, 0.08, 0.34, 0.92), Color(1.0, 0.84, 0.22, 1.0), 12))
@@ -207,11 +191,11 @@ func _build_ui() -> void:
 	_toast_label = Label.new()
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_toast_label.add_theme_font_size_override("font_size", 20)
+	_toast_label.add_theme_font_size_override("font_size", 19)
 	_toast_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.72))
 	_toast_panel.add_child(_toast_label)
 
-	# --- BOTTOM BUCKET INVENTORY BAR (always centered & compact — all 18 types fit cleanly inside frame!) ---
+	# --- BOTTOM HANDS BAR (always centered & ultra-compact — fits cleanly inside frame!) ---
 	var bot_center := CenterContainer.new()
 	bot_center.anchor_left = 0.0
 	bot_center.anchor_right = 1.0
@@ -227,8 +211,8 @@ func _build_ui() -> void:
 	var bot_panel := PanelContainer.new()
 	bot_panel.name = "BucketPanel"
 	var bot_sb := _make_panel_style(Color(0.14, 0.07, 0.22, 0.90), Color(1.0, 0.55, 0.16, 0.92), 10)
-	bot_sb.content_margin_left = 10
-	bot_sb.content_margin_right = 10
+	bot_sb.content_margin_left = 12
+	bot_sb.content_margin_right = 12
 	bot_sb.content_margin_top = 5
 	bot_sb.content_margin_bottom = 5
 	bot_panel.add_theme_stylebox_override("panel", bot_sb)
@@ -240,7 +224,7 @@ func _build_ui() -> void:
 	bot_panel.add_child(bot_vbox)
 
 	_bucket_title = Label.new()
-	_bucket_title.text = "PUMPKIN BUCKET: 0 / 40  (Empty — Scoop candy from the overflowing bags!)"
+	_bucket_title.text = "HANDS: Empty  •  Finger Pull: 1 pc  •  Pile Scoop: 12 pcs  •  [Esc] Controls"
 	_bucket_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_bucket_title.add_theme_font_size_override("font_size", 13)
 	_bucket_title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.65))
@@ -257,7 +241,7 @@ func set_progress(sorted: int, total: int, sets_done: int, golden: int, trinkets
 	_progress_bar.max_value = total
 	_progress_bar.value = sorted
 	_progress_label.text = "HALLOWEEN CANDY: %d / %d (%.1f%%)" % [sorted, total, pct]
-	_stats_label.text = "Jars Sealed: %d / %d   •   Binder Trinkets: %d / 18   •   Golden Bars: %d / 8" % [sets_done, CandyCatalog.get_variety_count(), trinkets, golden]
+	_stats_label.text = "Jars Sealed: %d / %d   •   Binder Trinkets: %d / 18   •   Golden Bars: %d / 8   •   Helper Rats: %d / 3" % [sets_done, CandyCatalog.get_variety_count(), trinkets, golden, GameState.get_helper_rat_count()]
 
 
 func set_coins(coins: int) -> void:
@@ -288,13 +272,15 @@ func show_toast(msg: String, duration: float = 3.6, border_col: Color = Color(1.
 
 
 func update_bucket(bucket_by_type: Dictionary, total_held: int, capacity: int, active_type: int) -> void:
+	var f_lim := GameState.get_finger_pull_limit()
+	var s_lim := GameState.get_hand_scoop_capacity()
 	if total_held <= 0:
-		_bucket_title.text = "PUMPKIN BUCKET: 0 / %d  (Hold Left-Click on loose candy to scoop!)" % capacity
+		_bucket_title.text = "HANDS: Empty  •  Finger Pull: %d  •  Pile Scoop: %d  •  [Esc] Controls" % [f_lim, s_lim]
 	else:
 		var active_name := ""
 		if active_type >= 0:
-			active_name = "  •  Active: %s" % CandyCatalog.get_by_index(active_type).get("name", "")
-		_bucket_title.text = "PUMPKIN BUCKET: %d / %d%s" % [total_held, capacity, active_name]
+			active_name = "  •  %s" % CandyCatalog.get_by_index(active_type).get("name", "")
+		_bucket_title.text = "HOLDING: %d / %d%s  •  [LMB on Jar] Pour  •  [RMB / F] Place in Pile" % [total_held, capacity, active_name]
 
 	for c in _bucket_row.get_children():
 		c.queue_free()
@@ -310,7 +296,7 @@ func update_bucket(bucket_by_type: Dictionary, total_held: int, capacity: int, a
 		var cnt: int = (bucket_by_type[k] as Array).size()
 		var is_act := (k == active_type)
 
-		# Ultra-compact micro-chip (40x44px) so ALL 18 varieties fit simultaneously inside the screen!
+		# Ultra-compact micro-chip (40x44px) so even all 18 varieties fit cleanly inside frame!
 		var slot := PanelContainer.new()
 		slot.custom_minimum_size = Vector2(40, 44)
 		var border := Color(1.0, 0.90, 0.25) if is_act else Color(0.55, 0.35, 0.72, 0.65)

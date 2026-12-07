@@ -82,18 +82,18 @@ func setup(idx: int, world_labels: WorldLabelOverlay = null) -> void:
 	_lid_visual.visible = false
 	add_child(_lid_visual)
 
-	# Crisp pixel candy icon badge hovering neatly above jar!
+	# Crisp pixel candy label sticker on front of glass jar!
 	_icon_sprite = Sprite3D.new()
-	_icon_sprite.pixel_size = 0.0038
+	_icon_sprite.pixel_size = 0.0036
 	_icon_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_icon_sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	_icon_sprite.position = Vector3(0.0, 0.84, 0.0)
+	_icon_sprite.position = Vector3(0.0, 0.30, 0.24)
 	_icon_sprite.visible = false
 	add_child(_icon_sprite)
 
-	# Crisp un-pixelated 2D screen-space counter badge above the jar!
+	# Crisp un-pixelated 2D screen-space counter badge neatly above jar neck (clear of shelf above!)
 	if _world_labels != null:
-		_label_id = _world_labels.register_label(self, Vector3(0.0, 0.66, 0.0), "Empty", 12, Color(0.92, 0.88, 0.82), 7.8, true)
+		_label_id = _world_labels.register_label(self, Vector3(0.0, 0.61, 0.22), "Empty", 12, Color(0.92, 0.88, 0.82), 7.2, true)
 
 	# Celebration sparkles when lid snaps shut!
 	_confetti = CPUParticles3D.new()
@@ -248,15 +248,15 @@ func _refresh_visuals() -> void:
 
 	if _world_labels != null and _label_id >= 0:
 		if is_delivered:
-			_icon_sprite.position.y = 0.46
+			_icon_sprite.position = Vector3(0.0, 0.30, 0.0)
 			_world_labels.update_label(_label_id, "★ DELIVERED ★", Color(0.55, 1.0, 0.65), true)
 		elif is_carried:
 			_world_labels.update_label(_label_id, "", Color(-1, -1, -1), false)
 		elif is_sealed:
-			_icon_sprite.position.y = 0.94
+			_icon_sprite.position = Vector3(0.0, 0.30, 0.24)
 			_world_labels.update_label(_label_id, "★ FULL! [E] ★", Color(1.0, 0.90, 0.28), true)
 		else:
-			_icon_sprite.position.y = 0.84
+			_icon_sprite.position = Vector3(0.0, 0.30, 0.24)
 			_world_labels.update_label(_label_id, "%d / %d" % [filled_count, target], Color(0.98, 0.95, 0.88), true)
 
 

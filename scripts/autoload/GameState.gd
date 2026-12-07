@@ -1,6 +1,6 @@
 extends Node
 
-## Global GameState autoload: progression, upgrades, trinket binder collection, settings, and persistence.
+## Global GameState autoload: tactile bedroom-sorting progression, upgrades, trinket binder, settings, and persistence.
 
 signal coins_changed(new_coins: int)
 signal upgrades_changed()
@@ -17,62 +17,61 @@ var halloween_sets_completed: int = 0
 var golden_candies_found: int = 0
 var best_combo: int = 0
 
-# Collected Halloween trinket IDs & delivered candy type indices!
 var trinkets_collected: Array[String] = []
 var delivered_types: Array[int] = []
 
-# Upgrade levels (0 to max_level) — rebalanced for 10,000 pieces!
+# Streamlined tactile bedroom-sorting upgrades!
 var upgrades: Dictionary = {
-	"bucket": 0,   # Capacity: 40 -> 90 -> 180 -> 320 -> 550 -> 900
-	"scoop": 0,    # Speed, batch size & radius
-	"magnet": 0,   # Right-click Same-Type Magnet radius & pull power
-	"radar": 0,    # Q Candy Radar duration
-	"sneakers": 0, # Movement speed
-	"treats": 0,   # Pet Treat bonus coins
+	"finger_pull": 0,  # Hold LMB to pull matching candies into fingers: 1 -> 2 -> 3 -> 4 -> 5
+	"hand_scoop": 0,   # Scoop pure same-type floor piles: 12 -> 16 -> 20 -> 24
+	"helper_rats": 0,  # Pay & pat bedroom mouse-hole rats to sort into piles: 0 -> 1 -> 2 -> 3
+	"rat_speed": 0,    # Gourmet cheddar boosts Helper Rat speed & multi-carry!
+	"tidy_aura": 0,    # Pure floor piles snap neater & easier to scoop!
+	"comfy_socks": 0,  # Cozy PJ walking speed around the bedroom!
 }
 
 const UPGRADE_DEFS: Dictionary = {
-	"bucket": {
-		"name": "Jumbo Pumpkin Bucket",
-		"desc": "Hold massive hauls of candy in your pail at once!",
-		"max": 5,
-		"costs": [120, 320, 750, 1500, 2800],
-		"values_label": ["40", "90", "180", "320", "550", "900"],
+	"finger_pull": {
+		"name": "Nimble Finger Pull",
+		"desc": "Hold Left-Click on a candy to smoothly pull matching pieces right into your fingers!",
+		"max": 4,
+		"costs": [50, 140, 320, 680],
+		"values_label": ["1 pc", "2 pcs", "3 pcs", "4 pcs", "5 pcs"],
 	},
-	"scoop": {
-		"name": "Turbo Candy Scoop",
-		"desc": "Vacuum & pour huge bursts of candy into jars super fast!",
-		"max": 5,
-		"costs": [150, 380, 820, 1650, 3100],
-		"values_label": ["Lv.1", "Lv.2", "Lv.3", "Lv.4", "Lv.5", "MAX"],
-	},
-	"magnet": {
-		"name": "Sugar-Sort Magnet",
-		"desc": "Right-Click pulls ONLY matching candies from across the room!",
-		"max": 5,
-		"costs": [160, 400, 880, 1800, 3400],
-		"values_label": ["1.5m", "2.4m", "3.5m", "4.8m", "6.5m", "8.5m"],
-	},
-	"radar": {
-		"name": "Sweet-Tooth Radar+",
-		"desc": "Press Q to make stray candies hop & glow much longer!",
+	"hand_scoop": {
+		"name": "Cupped-Hand Pile Scoop",
+		"desc": "Scoop bigger pure same-type floor piles into your cupped hands in one sweep!",
 		"max": 3,
-		"costs": [140, 360, 850],
-		"values_label": ["6s", "10s", "16s", "24s"],
+		"costs": [110, 280, 580],
+		"values_label": ["12 pcs", "16 pcs", "20 pcs", "24 pcs"],
 	},
-	"sneakers": {
-		"name": "Sugar-Rush Sneakers",
-		"desc": "Zip smoothly between bags, candy jars, and the delivery window!",
+	"helper_rats": {
+		"name": "Helper Rat Crew",
+		"desc": "Hire & pat a bedroom rat (or press [E] at a rat!) to sort matching candies into floor piles!",
 		"max": 3,
-		"costs": [120, 340, 780],
-		"values_label": ["105%", "122%", "142%", "165%"],
+		"costs": [80, 220, 450],
+		"values_label": ["0 Rats", "1 Rat", "2 Rats", "3 Rats"],
 	},
-	"treats": {
-		"name": "Golden Pet Treat Jar",
-		"desc": "Petting Barnaby or Mochi showers you in huge Sugar Coin bonuses!",
+	"rat_speed": {
+		"name": "Cheese-Powered Rats",
+		"desc": "Feed your Helper Rats gourmet cheddar so they scurry faster & carry up to 3 candies at once!",
 		"max": 3,
-		"costs": [140, 380, 820],
-		"values_label": ["+120", "+300", "+650", "+1200"],
+		"costs": [120, 300, 620],
+		"values_label": ["1x (1pc)", "1.4x", "1.8x (2pc)", "2.2x (3pc)"],
+	},
+	"tidy_aura": {
+		"name": "Cozy Pile Snap",
+		"desc": "Dropped candies tuck tightly into nearby matching piles with a wider scoop detection zone!",
+		"max": 3,
+		"costs": [90, 230, 500],
+		"values_label": ["0.42m", "0.52m", "0.62m", "0.74m"],
+	},
+	"comfy_socks": {
+		"name": "Comfy PJ Agility",
+		"desc": "Zip effortlessly barefoot across your bedroom floor between piles, shelves, and the window!",
+		"max": 3,
+		"costs": [85, 210, 460],
+		"values_label": ["100%", "118%", "136%", "155%"],
 	},
 }
 
@@ -104,10 +103,11 @@ func _register_input_actions() -> void:
 		"jump": [KEY_SPACE],
 		"crouch": [KEY_C, KEY_CTRL],
 		"interact": [KEY_E],
+		"scoop_pile": [KEY_R],
+		"drop_candy": [KEY_F],
 		"radar_ping": [KEY_Q],
 		"toggle_binder": [KEY_TAB],
 		"toggle_shop": [KEY_U],
-		"trigger_pet": [KEY_P],
 	}
 	for action_name in key_bindings.keys():
 		if not InputMap.has_action(action_name):
@@ -168,6 +168,8 @@ func can_buy_upgrade(key: String) -> bool:
 
 
 func get_upgrade_cost(key: String) -> int:
+	if not UPGRADE_DEFS.has(key):
+		return -1
 	var lvl: int = upgrades.get(key, 0)
 	var def: Dictionary = UPGRADE_DEFS[key]
 	if lvl >= int(def["max"]):
@@ -187,59 +189,53 @@ func buy_upgrade(key: String) -> bool:
 	return true
 
 
-func get_bucket_capacity() -> int:
-	var caps := [40, 90, 180, 320, 550, 900]
-	return caps[clampi(int(upgrades.get("bucket", 0)), 0, caps.size() - 1)]
+# ---------------- Tactile Progression Getters ----------------
+
+func get_finger_pull_limit() -> int:
+	var limits := [1, 2, 3, 4, 5]
+	return limits[clampi(int(upgrades.get("finger_pull", 0)), 0, limits.size() - 1)]
 
 
-func get_scoop_interval() -> float:
-	var intervals := [0.085, 0.068, 0.052, 0.040, 0.032, 0.025]
-	return intervals[clampi(int(upgrades.get("scoop", 0)), 0, intervals.size() - 1)]
+func get_hand_scoop_capacity() -> int:
+	var caps := [12, 16, 20, 24]
+	return caps[clampi(int(upgrades.get("hand_scoop", 0)), 0, caps.size() - 1)]
 
 
-func get_stack_interval() -> float:
-	var intervals := [0.075, 0.060, 0.048, 0.038, 0.030, 0.024]
-	return intervals[clampi(int(upgrades.get("scoop", 0)), 0, intervals.size() - 1)]
+func get_helper_rat_count() -> int:
+	return clampi(int(upgrades.get("helper_rats", 0)), 0, 3)
 
 
-func get_scoop_batch() -> int:
-	var batches := [2, 4, 7, 12, 18, 28]
-	return batches[clampi(int(upgrades.get("scoop", 0)), 0, batches.size() - 1)]
+func get_rat_speed_mult() -> float:
+	var mults := [1.0, 1.38, 1.78, 2.22]
+	return mults[clampi(int(upgrades.get("rat_speed", 0)), 0, mults.size() - 1)]
 
 
-func get_deposit_batch() -> int:
-	var batches := [2, 4, 7, 12, 18, 28]
-	return batches[clampi(int(upgrades.get("scoop", 0)), 0, batches.size() - 1)]
+func get_rat_carry_capacity() -> int:
+	var caps := [1, 1, 2, 3]
+	return caps[clampi(int(upgrades.get("rat_speed", 0)), 0, caps.size() - 1)]
 
 
-func get_magnet_batch() -> int:
-	var batches := [3, 6, 10, 16, 24, 36]
-	return batches[clampi(int(upgrades.get("magnet", 0)), 0, batches.size() - 1)]
-
-
-func get_scoop_radius() -> float:
-	var radii := [0.60, 0.85, 1.15, 1.50, 1.95, 2.50]
-	return radii[clampi(int(upgrades.get("scoop", 0)), 0, radii.size() - 1)]
-
-
-func get_magnet_radius() -> float:
-	var radii := [1.5, 2.4, 3.5, 4.8, 6.5, 8.5]
-	return radii[clampi(int(upgrades.get("magnet", 0)), 0, radii.size() - 1)]
-
-
-func get_radar_duration() -> float:
-	var durs := [6.0, 10.0, 16.0, 24.0]
-	return durs[clampi(int(upgrades.get("radar", 0)), 0, durs.size() - 1)]
+func get_pile_radius() -> float:
+	var radii := [0.42, 0.52, 0.62, 0.74]
+	return radii[clampi(int(upgrades.get("tidy_aura", 0)), 0, radii.size() - 1)]
 
 
 func get_walk_speed_mult() -> float:
-	var mults := [1.05, 1.22, 1.42, 1.65]
-	return mults[clampi(int(upgrades.get("sneakers", 0)), 0, mults.size() - 1)]
+	var mults := [1.0, 1.18, 1.36, 1.55]
+	return mults[clampi(int(upgrades.get("comfy_socks", 0)), 0, mults.size() - 1)]
+
+
+# Compatibility helpers used by auxiliary systems
+func get_bucket_capacity() -> int:
+	return get_hand_scoop_capacity()
+
+
+func get_radar_duration() -> float:
+	return 10.0
 
 
 func get_pet_treat_bonus() -> int:
-	var bonuses := [120, 300, 650, 1200]
-	return bonuses[clampi(int(upgrades.get("treats", 0)), 0, bonuses.size() - 1)]
+	return 150
 
 
 func update_settings(
@@ -315,7 +311,7 @@ func load_game() -> void:
 	var u = parsed.get("upgrades", {})
 	if typeof(u) == TYPE_DICTIONARY:
 		for k in upgrades.keys():
-			upgrades[k] = int(u.get(k, 0))
+			upgrades[k] = clampi(int(u.get(k, 0)), 0, int(UPGRADE_DEFS[k]["max"]))
 	var s = parsed.get("settings", {})
 	if typeof(s) == TYPE_DICTIONARY:
 		pet_chaos_enabled = bool(s.get("pet_chaos_enabled", true))

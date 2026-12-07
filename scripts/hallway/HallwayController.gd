@@ -9,7 +9,6 @@ signal enter_room_requested(room_id: String)
 
 var _player: FirstPersonController
 var _pause_ui: PauseSettingsUI
-var _world_labels: WorldLabelOverlay
 var _pixel_overlay: ColorRect
 var _hud_prompt: Label
 var _hud_sub: Label
@@ -78,10 +77,6 @@ const DOOR_DEFS: Array[Dictionary] = [
 
 func _ready() -> void:
 	SoundManager.play_music("hallway")
-	_world_labels = WorldLabelOverlay.new()
-	_world_labels.name = "WorldLabelOverlay"
-	add_child(_world_labels)
-
 	_setup_environment()
 	_build_hallway_architecture()
 	_build_doors()
@@ -121,6 +116,35 @@ func _make_static_box(size: Vector3, pos: Vector3, mat: Material) -> StaticBody3
 	sb.add_child(mi)
 	add_child(sb)
 	return sb
+
+
+func _make_3d_plaque(parent: Node3D, pos: Vector3, plaque_size: Vector2, text: String, text_col: Color, font_px: int = 24) -> void:
+	"""Physical 3D framed wooden sign mounted in world space (naturally readable up close, never a floating popup!)."""
+	var sign_root := Node3D.new()
+	sign_root.position = pos
+	parent.add_child(sign_root)
+
+	var board := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(plaque_size.x, plaque_size.y, 0.06)
+	bm.material = AssetHelper.make_pixel_material("res://assets/textures/props/wood_sign.png", 0.65)
+	board.mesh = bm
+	sign_root.add_child(board)
+
+	var lbl := Label3D.new()
+	lbl.text = text
+	lbl.position = Vector3(0.0, 0.0, 0.036)
+	lbl.font_size = font_px
+	lbl.pixel_size = 0.0042
+	lbl.modulate = text_col
+	lbl.outline_modulate = Color(0.08, 0.04, 0.12)
+	lbl.outline_size = 6
+	lbl.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	lbl.no_depth_test = false
+	lbl.shaded = false
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sign_root.add_child(lbl)
 
 
 func _build_hallway_architecture() -> void:
@@ -168,17 +192,14 @@ func _build_hallway_architecture() -> void:
 		fixture.position = Vector3(0.0, 3.45, lz)
 		add_child(fixture)
 
-	var banner_anchor := Node3D.new()
-	banner_anchor.position = Vector3(0.0, 2.35, -14.3)
-	add_child(banner_anchor)
-	_world_labels.register_label(
-		banner_anchor,
-		Vector3.ZERO,
-		"★ SORT ANYTHING! ★\nWalk to Door 1 (Halloween Candy) on your left!",
-		16,
-		Color(1.0, 0.92, 0.48),
-		20.0,
-		true
+	# Physical 3D wooden welcome plaque mounted on the far hallway end wall!
+	_make_3d_plaque(
+		self,
+		Vector3(0.0, 2.38, -14.54),
+		Vector2(2.4, 0.68),
+		"SORT ANYTHING!\nPICK A DOOR",
+		Color(1.0, 0.92, 0.52),
+		32
 	)
 
 
@@ -225,67 +246,33 @@ func _build_doors() -> void:
 
 		add_child(door_root)
 
-		# Crisp un-pixelated 2D Door Plaque rendered above the retro pixel shader!
-		var subtitle_txt: String = d["subtitle"]
+		# Clean physical 3D wooden sign mounted right above each door (NO floating pop-up UI!)
+		var sign_txt: String = str(d["title"]).replace("DOOR ", "#")
 		if is_halloween:
-			subtitle_txt = "Sorted: %d / %d  •  [E / Click] ENTER!" % [GameState.halloween_sorted, GameState.halloween_total]
-		_world_labels.register_label(
+			sign_txt += "\n%d / %d" % [GameState.halloween_sorted, GameState.halloween_total]
+		else:
+			sign_txt += "\nCOMING SOON"
+		_make_3d_plaque(
 			door_root,
-			Vector3(0.0, 3.05 if is_halloween else 2.86, 0.18),
-			"%s\n%s" % [d["title"], subtitle_txt],
-			14,
-			Color(1.0, 0.94, 0.48) if d["playable"] else Color(0.90, 0.88, 0.96),
-			10.0,
-			true
+			Vector3(0.0, 2.92 if is_halloween else 2.80, 0.14),
+			Vector2(1.48, 0.40),
+			sign_txt,
+			Color(1.0, 0.90, 0.45) if d["playable"] else Color(0.88, 0.84, 0.92),
+			20
 		)
 
 
 func _decorate_halloween_candy_door(door_root: Node3D) -> void:
-	# Sleek, gothic, uncluttered candy indication!
-	# The gothic dark-oak & wrought-iron door already features a built-in stained-glass candy-jar emblem;
-	# accent it cleanly with ONE glowing glass apothecary candy jar on a small dark-wood pedestal beside
-	# the door, a single carved pumpkin lantern on the other side, and warm gothic porch light!
-	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.72)
+	# Sleek, gothic, uncluttered door featuring the iconic wrapped pastel-rainbow candy (taffy_squish)!
+	# A crisp 3D wrapped rainbow candy sits centered in the gothic upper arch, flanked by warm sconce glow.
+	var candy_icon := AssetHelper.instantiate_glb(CandyCatalog.get_model_path("taffy_squish"), Vector3(2.8, 2.8, 2.8))
+	candy_icon.position = Vector3(0.0, 1.62, 0.16)
+	candy_icon.rotation_degrees = Vector3(12.0, 0.0, -8.0)
+	door_root.add_child(candy_icon)
 
-	# Small gothic pedestal + glowing display glass jar filled with colorful candies on the right!
-	var ped := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(0.42, 0.62, 0.42)
-	pm.material = dark_wood
-	ped.mesh = pm
-	ped.position = Vector3(0.98, 0.31, 0.30)
-	door_root.add_child(ped)
-
-	var disp_jar := AssetHelper.instantiate_glb("res://assets/models/props/candy_jar.glb", Vector3(0.75, 0.75, 0.75))
-	disp_jar.position = Vector3(0.98, 0.62, 0.30)
-	var gmat := StandardMaterial3D.new()
-	gmat.albedo_color = Color(0.84, 0.94, 1.0, 0.28)
-	gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	gmat.roughness = 0.08
-	_apply_mat_rec(disp_jar, gmat)
-	door_root.add_child(disp_jar)
-
-	var disp_lid := AssetHelper.instantiate_glb("res://assets/models/props/jar_lid.glb", Vector3(0.75, 0.75, 0.75))
-	disp_lid.position = Vector3(0.98, 1.02, 0.30)
-	door_root.add_child(disp_lid)
-
-	# A few vivid 3D candies visible right inside the pedestal display jar!
-	var showcase := ["candy_corn", "lollipop", "pb_cup", "gummy_worm", "snockers", "eyeball_gum"]
-	for i in range(showcase.size()):
-		var ang := (float(i) / float(showcase.size())) * TAU
-		var cnode := AssetHelper.instantiate_glb(CandyCatalog.get_model_path(showcase[i]), Vector3(0.78, 0.78, 0.78))
-		cnode.position = Vector3(0.98 + cos(ang) * 0.08, 0.70 + float(i) * 0.045, 0.30 + sin(ang) * 0.08)
-		cnode.rotation = Vector3(0.3, ang, 0.2)
-		door_root.add_child(cnode)
-
-	# One tasteful subtle gothic candy icon crest centered cleanly on the door front
-	var crest := AssetHelper.instantiate_glb(CandyCatalog.get_model_path("candy_corn"), Vector3(1.65, 1.65, 1.65))
-	crest.position = Vector3(0.0, 2.66, 0.14)
-	door_root.add_child(crest)
-
-	# Single glowing Jack-o'-Lantern on the left side for moody gothic symmetry
-	var jack := AssetHelper.instantiate_glb("res://assets/models/props/jack_o_lantern.glb", Vector3(0.78, 0.78, 0.78))
-	jack.position = Vector3(-0.98, 0.0, 0.30)
+	# Single glowing Jack-o'-Lantern beside the doorframe for moody gothic ambiance
+	var jack := AssetHelper.instantiate_glb("res://assets/models/props/jack_o_lantern.glb", Vector3(0.75, 0.75, 0.75))
+	jack.position = Vector3(-0.98, 0.0, 0.28)
 	door_root.add_child(jack)
 
 	# Moody amber-violet gothic sconce glow

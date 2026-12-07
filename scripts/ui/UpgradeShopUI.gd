@@ -79,7 +79,7 @@ func _build_ui() -> void:
 	_list_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(_list_box)
 
-	for key in ["bucket", "scoop", "magnet", "radar", "sneakers", "treats"]:
+	for key in ["finger_pull", "hand_scoop", "helper_rats", "rat_speed", "tidy_aura", "comfy_socks"]:
 		var def: Dictionary = GameState.UPGRADE_DEFS[key]
 		var row_panel := PanelContainer.new()
 		var rsb := StyleBoxFlat.new()

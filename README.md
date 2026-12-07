@@ -2,51 +2,47 @@
 
 A spooky-cozy, first-person **3D pixelated-style sorting game** built with **Godot 4**, **Blender 4**, and **FluidSynth**!
 
-Start in **The Sorting Hallway** — a whimsical room-select corridor with its own lighthearted soundtrack — and step through the sleek gothic **Door 1: Halloween Candy** to sort **10,000 pieces** of overflowing Halloween candy across **18 colorful varieties** into glass apothecary candy jars, seal them, deliver them to smiling trick-or-treaters at the moonlit window, and build your interactive **Trinket Binder**!
+Start in **The Sorting Hallway** — a whimsical room-select corridor with physical 3D wooden signs and lighthearted music — and step through the gothic **Door 1: Halloween Candy** into a **lived-in Halloween teenager's bedroom** overflowing with **10,000 pieces** of candy across **18 colorful varieties**!
 
 ---
 
 ## Features
 
-- **Gothic Mode-Selection Hallway (`Hallway.tscn`)**:
-  - **Door 1: Halloween Candy** — Sleek dark-oak & wrought-iron gothic door with a built-in stained-glass candy-jar emblem, flanked by a glowing pedestal display jar and Jack-o'-Lantern.
-  - 5 future themed teaser doors you can walk up and knock on (*Retro Toy Box, Potion Pantry, Grandma's Button Tin, Arcade Prize Vault, Cozy Bookshop*).
+- **Clean Hallway Hub (`Hallway.tscn`)**:
+  - **Door 1: Halloween Candy** — Gothic dark-oak & wrought-iron door featuring a pastel-rainbow wrapped candy emblem.
+  - Physical 3D wooden door plaques (no floating popup clutter!) and 5 future themed teaser doors you can knock on.
   - Cheerful non-Halloween hallway music (`bgm_hallway_cozy.ogg`).
-- **Organic 3-Tier Glass Apothecary Candy Jars (`CandyRoom.tscn`)**:
-  - All **18 Glass Candy Jars** are arranged in **3 gently curved, staggered tiers of 6 jars** on a crescent apothecary counter—so the only running around is collecting scattered candy from **7 overflowing Halloween bags**!
-  - Pouring candy into a jar fills it visibly inside the clear glass; when a jar reaches **100% full**, a vintage **brass & cork lid drops and seals shut**!
-  - Ultra-compact icon+count Pumpkin Bucket HUD holds up to **900 candies** (upgradable from 40) and cleanly fits all 18 varieties inside the screen without overflowing.
-- **Moonlit Left-Wall Trick-or-Treat Delivery Window & Interactive Trinket Binder (`Tab`)**:
-  - Pick up any sealed 100% full Candy Jar (`E` / Click) and carry it to the **Left-Wall Window Sill**.
-  - A smiling pixelated-3D **Trick-or-Treater Kid** whose favorite candy matches that jar arrives outside in the moonlight, cheers *"Thank you!"*, takes the jar, and leaves one of **18 unique Halloween Trinkets** on the window sill!
-  - Pick up the trinket to add it to your **Leather-Bound Two-Page Trinket Binder (`Tab`)**, where every trinket hangs from a **segmented metal chain with physics-driven pendulum swinging**, metallic jingles, and custom click interactions!
-- **Creepy-Cozy Gothic Room Atmosphere**:
-  - Creepy mossy cobblestone brick floor, dark Victorian damask walls, draped pixel spiderwebs, crisp un-pixelated 2D world labels, and moody candlelight + moonlight.
-  - **Animatronic Frankenstein** in the corner (`[E]` to press the Try-Me button!).
-  - **Old Retro CRT Static TV** (`[E]` to turn the volume dial — **strictly MUTED at 0% by default** so it never makes noise unless you turn it up!).
-  - **3 Cute Ceiling Jumping Spiders** hopping gently across the ceiling rafters.
-  - **Mischievous Scurrying Rats** that dart out of mouse-holes and carry loose candies to new spots (never touching your Candy Jars!).
-  - **Random Chaos Pet Events** (Barnaby the Zoomies Pup & Mochi the Chaos Cat — toggleable in `Esc` Settings).
-- **Upbeat Studio-Synthesized Soundtracks**:
-  - Composed in Python MIDI and rendered through **FluidSynth + FluidR3_GM SoundFont** (`bgm_halloween_upbeat.ogg` & `bgm_hallway_cozy.ogg`).
+- **Lived-In Gothic Teenager's Bedroom (`CandyRoom.tscn`)**:
+  - Cozy bed with patchwork quilt, pillows, stuffed bat plushie & retro controller; glowing lava lamp nightstand; skateboard, vinyl crate, comic stack, toy blocks, shaggy bedroom rug, **6 edgy band & horror posters**, and warm fairy string lights!
+  - Detailed coffered dark-wood plank ceiling with vintage chandelier, glow-in-the-dark ceiling stars, and **3 cute Jumping Spiders** safely exploring the recessed ceiling bays.
+  - **Visible First-Person Character Body** in comfy plaid PJs, **barefoot with glossy black toenails**, and articulated first-person hands!
+  - **Old Retro CRT Static TV** (**strictly MUTED at 0% by default**; `[E]` turns volume dial) and **Animatronic Frankenstein** (`[E]` Try-Me button).
+- **Tactile Finger-Sorting, Pure Piles & Hireable Helper Rats**:
+  - **7 overflowing bags** stuffed solidly from base to brim + **14 messy candy mounds** strewn across the bedroom floor!
+  - **Pick up & put down** individual physics-driven candies with your fingers (`LMB` / `RMB`), sort matching varieties into **pure same-type floor piles**, and **scoop whole pure piles** (`R` / `RMB`) straight into your cupped hands (`12 → 24` pieces with upgrades) to pour into the **18 Glass Candy Jars** organized on a tall **3-level vertical shelving unit**!
+  - **Nimble Finger Pull Upgrade**: Hold `LMB` to pull `2 → 5` matching candies right into your fingers without needing a pile scoop!
+  - **Hireable Helper Rats**: Walk up to a bedroom mouse-hole rat and press `[E]` to **pay Sugar Coins & pat them on the head** — they'll put on a cute bandana, look around at the candies, and slowly sort matching pieces into neat pure floor piles for you!
+  - **Edible Golden King-Size Bars**: Find & eat all 8 hidden Golden Bars with a 3-bite crunching animation & cozy androgynous happy sigh (`+350 Coins` each!).
+- **Rainy Moonlit 3D Delivery Window & Interactive Trinket Binder (`Tab`)**:
+  - Look outside onto a full 3D rainy Halloween night: wooden front porch extending from the window, moonlit grassy yard, crooked fence, gnarled trees, glowing full moon, falling 3D rain, occasional lightning flashes & thunder, and an eagerly **peeking Trick-or-Treater kid**!
+  - Carry any 100% sealed Glass Candy Jar to the window sill → a Trick-or-Treater takes their favorite candy with a *"Thank you!"* and leaves one of **18 unique Halloween Trinkets** to hang on physics-driven metal chains in your **Two-Page Trinket Binder (`Tab`)**!
 
 ---
 
-## Controls
+## Controls (Also Available Anytime in `Esc` Pause Menu)
 
 | Input | Action |
 | :--- | :--- |
 | `W A S D` / Arrows | Walk around |
-| `Shift` / `Space` / `C` | Sprint / Hop / Crouch close to floor candy |
-| `Left-Click` (Hold) | Scoop loose candy into Pumpkin Bucket / Pour into Glass Candy Jar |
-| `Right-Click` (Hold) | **Smart Magnet**: vacuum ONLY matching candy variety (or set down carried jar) |
-| `Mouse Wheel` / `1–9` | Switch active candy in your Pumpkin Bucket |
-| `E` | Carry full sealed jar / Place jar at Window / Pick up Trinket / Shake Bag / CRT TV Dial / Frankenstein / Pet / Doors |
+| `Shift` / `Space` / `C` | Sprint / Hop / Crouch close to floor piles |
+| `Left-Click` | Pick up candy with fingers (hold to Finger-Pull `2–5` matching once upgraded!) / Deposit into Shelf Jar |
+| `Right-Click` / `F` | Put down held candy onto the floor to build a pure sorting pile |
+| `R` / `Right-Click` (empty hands) | **Scoop Pure Pile** (2+ candies of the exact same type, up to `12–24` pcs!) |
+| `E` | Pay & Pat Bedroom Rat / Carry Sealed Jar / Window Delivery / Pick up Trinket / Shake Bag / CRT TV / Frankenstein / Doors |
 | `Tab` | Open **Interactive Two-Page Trinket Binder** |
-| `U` | Open **Candy Shop Upgrade Cart** |
-| `Q` | **Candy Radar Ping** (highlights stray loose candies!) |
-| `P` | Summon Barnaby or Mochi immediately |
-| `Esc` | Pause & Cozy Settings |
+| `U` | Open **Upgrade Shop** |
+| `Q` | **Candy Radar Ping** |
+| `Esc` | Pause, Settings & Controls Guide |
 
 ---
 
@@ -54,14 +50,3 @@ Start in **The Sorting Hallway** — a whimsical room-select corridor with its o
 
 1. Pull/clone this repo and open `project.godot` in **Godot 4.7.2** (or newer).
 2. Press **F5 (Play)**!
-
-## Regenerating Art & Music
-
-```bash
-python3 art_pipeline/generate_textures.py
-python3 art_pipeline/generate_gothic_assets.py
-python3 art_pipeline/generate_audio.py
-python3 art_pipeline/generate_halloween_music.py
-blender --background --python art_pipeline/generate_blender_assets.py
-blender --background --python art_pipeline/generate_gothic_blender.py
-```

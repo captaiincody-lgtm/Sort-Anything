@@ -71,6 +71,12 @@ func _load_streams() -> void:
 	var names := [
 		"candy_pickup",
 		"candy_stack",
+		"candy_drop",
+		"hand_scoop",
+		"candy_eat_crunch",
+		"happy_sigh",
+		"thunder_rumble",
+		"rat_pat",
 		"jar_clink",
 		"lid_pop",
 		"chain_jingle",
