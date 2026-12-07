@@ -84,8 +84,45 @@ var saved_room_state: Dictionary = {}
 
 
 func _ready() -> void:
+	_register_input_actions()
 	halloween_total = CandyCatalog.get_total_candy_count()
 	load_game()
+
+
+func _register_input_actions() -> void:
+	var key_bindings := {
+		"move_forward": [KEY_W, KEY_UP],
+		"move_back": [KEY_S, KEY_DOWN],
+		"move_left": [KEY_A, KEY_LEFT],
+		"move_right": [KEY_D, KEY_RIGHT],
+		"sprint": [KEY_SHIFT],
+		"jump": [KEY_SPACE],
+		"crouch": [KEY_C, KEY_CTRL],
+		"interact": [KEY_E],
+		"radar_ping": [KEY_Q],
+		"toggle_shop": [KEY_TAB, KEY_U],
+		"trigger_pet": [KEY_P],
+	}
+	for action_name in key_bindings.keys():
+		if not InputMap.has_action(action_name):
+			InputMap.add_action(action_name)
+		for keycode in key_bindings[action_name]:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = keycode
+			if not InputMap.action_has_event(action_name, ev):
+				InputMap.action_add_event(action_name, ev)
+
+	var mouse_bindings := {
+		"primary_action": MOUSE_BUTTON_LEFT,
+		"secondary_action": MOUSE_BUTTON_RIGHT,
+	}
+	for action_name in mouse_bindings.keys():
+		if not InputMap.has_action(action_name):
+			InputMap.add_action(action_name)
+		var mev := InputEventMouseButton.new()
+		mev.button_index = mouse_bindings[action_name]
+		if not InputMap.action_has_event(action_name, mev):
+			InputMap.action_add_event(action_name, mev)
 
 
 func add_coins(amount: int) -> void:
