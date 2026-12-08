@@ -75,7 +75,10 @@ func _build_ui() -> void:
 	resume_btn.text = "♥  Resume Game  [Esc]"
 	resume_btn.custom_minimum_size = Vector2(0, 44)
 	CuteUI.style_jelly_button(resume_btn, Color(0.64, 0.96, 0.80), CuteUI.MINT_BORDER, 18, true, 20)
-	resume_btn.pressed.connect(func(): resume_requested.emit())
+	resume_btn.pressed.connect(func():
+		get_tree().paused = false
+		resume_requested.emit()
+	)
 	left_v.add_child(resume_btn)
 
 	_pet_check = CheckButton.new()
@@ -138,14 +141,20 @@ func _build_ui() -> void:
 	_hallway_btn.text = "← Save & Return to The Hallway"
 	_hallway_btn.custom_minimum_size = Vector2(0, 40)
 	CuteUI.style_jelly_button(_hallway_btn, Color(0.80, 0.90, 1.00), CuteUI.SKY_BORDER, 15, true, 18)
-	_hallway_btn.pressed.connect(func(): return_hallway_requested.emit())
+	_hallway_btn.pressed.connect(func():
+		get_tree().paused = false
+		return_hallway_requested.emit()
+	)
 	left_v.add_child(_hallway_btn)
 
 	_reset_btn = Button.new()
 	_reset_btn.text = "↻ Fresh Start (Re-fill All 10,000 Candies)"
 	_reset_btn.custom_minimum_size = Vector2(0, 38)
 	CuteUI.style_jelly_button(_reset_btn, Color(1.00, 0.90, 0.62), CuteUI.GOLD_BORDER, 14, true, 18)
-	_reset_btn.pressed.connect(func(): reset_room_requested.emit())
+	_reset_btn.pressed.connect(func():
+		get_tree().paused = false
+		reset_room_requested.emit()
+	)
 	left_v.add_child(_reset_btn)
 
 	var quit_btn := Button.new()
@@ -197,7 +206,20 @@ func _build_ui() -> void:
 	ctrl_v.add_child(ctrl_body)
 
 
+var _open_frame: int = -1
+
+
+func _input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event.is_action_pressed("ui_cancel") and Engine.get_process_frames() > _open_frame:
+		get_tree().paused = false
+		resume_requested.emit()
+		get_viewport().set_input_as_handled()
+
+
 func open_menu(in_room: bool) -> void:
+	_open_frame = Engine.get_process_frames()
 	show_room_actions = in_room
 	_hallway_btn.visible = in_room
 	_reset_btn.visible = in_room
@@ -208,6 +230,7 @@ func open_menu(in_room: bool) -> void:
 	_vol_slider.set_value_no_signal(GameState.master_volume)
 	_sens_slider.set_value_no_signal(GameState.mouse_sensitivity)
 	visible = true
+	get_tree().paused = true
 
 
 func _on_any_setting_changed(_val = null) -> void:

@@ -47,9 +47,9 @@ func setup(candy_mgr: CandyManager, door_pos: Vector3) -> void:
 
 	_collider = CollisionShape3D.new()
 	var sph := SphereShape3D.new()
-	sph.radius = 0.65
+	sph.radius = 0.95
 	_collider.shape = sph
-	_collider.position = Vector3(0.0, 0.45, 0.0)
+	_collider.position = Vector3(0.0, 0.52, 0.0)
 	_collider.disabled = true
 	add_child(_collider)
 

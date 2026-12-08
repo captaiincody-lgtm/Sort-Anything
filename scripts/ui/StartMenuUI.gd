@@ -34,7 +34,10 @@ func _build_ui() -> void:
 	_root.add_child(tint)
 
 	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.anchor_left = 0.44
+	center.anchor_right = 0.98
+	center.anchor_top = 0.0
+	center.anchor_bottom = 1.0
 	_root.add_child(center)
 
 	var vbox := VBoxContainer.new()

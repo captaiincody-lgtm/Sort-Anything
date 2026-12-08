@@ -42,6 +42,7 @@ func _load_potion_room() -> void:
 func _transition_to(scene_path: String, mode: String, with_start_menu: bool) -> void:
 	if _transitioning:
 		return
+	get_tree().paused = false
 	_transitioning = true
 
 	var tw := create_tween()

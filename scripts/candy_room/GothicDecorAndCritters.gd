@@ -454,6 +454,7 @@ func assign_rat_candy_type(rat_idx: int, candy_type_idx: int) -> String:
 			_candy_mgr.rat_release_candy(cid, (r["node"] as Node3D).position)
 	r["carried_cids"] = kept
 	r["target_type"] = candy_type_idx
+	_choose_clean_pile_spot_for_rat(r)
 	if r["state"] != "hopping":
 		r["state"] = "inspecting"
 		r["timer"] = 0.65
@@ -577,12 +578,86 @@ func _play_rat_pat_effect(r: Dictionary) -> void:
 	SoundManager.play_sfx("rat_pat", randf_range(0.95, 1.08), -1.0)
 
 
+const RAT_PILE_SPOTS: Array[Vector3] = [
+	Vector3(-4.2, 0.02, -4.4),
+	Vector3(-2.1, 0.02, -4.4),
+	Vector3( 0.0, 0.02, -4.4),
+	Vector3( 2.1, 0.02, -4.4),
+	Vector3( 4.2, 0.02, -4.4),
+	Vector3(-4.2, 0.02, -2.5),
+	Vector3(-2.1, 0.02, -2.5),
+	Vector3( 0.0, 0.02, -2.5),
+	Vector3( 2.1, 0.02, -2.5),
+	Vector3( 4.2, 0.02, -2.5),
+	Vector3(-4.2, 0.02,  3.8),
+	Vector3(-2.1, 0.02,  3.8),
+	Vector3( 0.0, 0.02,  3.8),
+	Vector3( 2.1, 0.02,  3.8),
+	Vector3( 4.2, 0.02,  3.8),
+]
+
+
+func _is_spot_too_close_to_other_rat(r: Dictionary, pos: Vector3, min_dist: float = 1.75) -> bool:
+	for other in _rats:
+		if other["idx"] == r["idx"] or not other["hired"]:
+			continue
+		var op: Vector3 = other["pile_pos"]
+		if Vector2(op.x - pos.x, op.z - pos.z).length() < min_dist:
+			return true
+	return false
+
+
+func _choose_clean_pile_spot_for_rat(r: Dictionary) -> void:
+	"""Picks a spacious, foreign-candy-free floor spot (>= 1.75m from other rats and well outside
+	GameState.get_pile_radius()) so every rat-sorted pile stays 100% pure and effortlessly scoopable!"""
+	if not _candy_mgr:
+		return
+	var t_idx: int = int(r["target_type"])
+	if t_idx < 0:
+		return
+	var clear_r := maxf(1.25, GameState.get_pile_radius() + 0.55)
+
+	# 1. If rat's current pile spot is already clean & well-separated, keep adding neatly to it!
+	var cur_p: Vector3 = r["pile_pos"]
+	if not _is_spot_too_close_to_other_rat(r, cur_p, 1.70) and not _candy_mgr.has_foreign_candy_near(cur_p, t_idx, clear_r):
+		return
+
+	# 2. Prefer an existing clean pure pile of this exact type at any candidate spot!
+	for sp in RAT_PILE_SPOTS:
+		if _is_spot_too_close_to_other_rat(r, sp, 1.70):
+			continue
+		if _candy_mgr.has_foreign_candy_near(sp, t_idx, clear_r):
+			continue
+		var info := _candy_mgr.inspect_floor_pile(sp)
+		if info["valid"] and int(info["type_idx"]) == t_idx and int(info["count"]) < GameState.get_hand_scoop_capacity():
+			r["pile_pos"] = sp
+			return
+
+	# 3. Otherwise pick a completely clean open spot with zero foreign candies nearby!
+	var start_off: int = int(r["idx"]) * 5
+	for k in range(RAT_PILE_SPOTS.size()):
+		var sp: Vector3 = RAT_PILE_SPOTS[(start_off + k) % RAT_PILE_SPOTS.size()]
+		if _is_spot_too_close_to_other_rat(r, sp, 1.70):
+			continue
+		if not _candy_mgr.has_foreign_candy_near(sp, t_idx, clear_r):
+			r["pile_pos"] = sp
+			return
+
+	# 4. Relaxed fallback (still keeps >= 0.95m clearance from foreign candies so scoops stay pure!)
+	for k in range(RAT_PILE_SPOTS.size()):
+		var sp: Vector3 = RAT_PILE_SPOTS[(start_off + k) % RAT_PILE_SPOTS.size()]
+		if not _candy_mgr.has_foreign_candy_near(sp, t_idx, GameState.get_pile_radius() + 0.25):
+			r["pile_pos"] = sp
+			return
+
+
 func _pick_new_type_for_rat(r: Dictionary) -> void:
 	var taken: Array[int] = []
 	for other in _rats:
 		if other["idx"] != r["idx"] and other["hired"] and int(other["target_type"]) >= 0:
 			taken.append(int(other["target_type"]))
 	r["target_type"] = _candy_mgr.get_best_rat_target_type(taken)
+	_choose_clean_pile_spot_for_rat(r)
 	_update_rat_label(r)
 
 
@@ -702,7 +777,7 @@ func _step_rat_hop(r: Dictionary, delta: float) -> void:
 
 func _step_helper_rat(r: Dictionary, delta: float) -> void:
 	"""Hired Helper Rat! Looks around at the candies, fetches matching candies, and stacks them
-	into a neat PURE same-type floor pile ready for the player to scoop into a jar!"""
+	into a neat PURE same-type floor pile well away from other candies so it's ALWAYS scoopable!"""
 	var node: Node3D = r["node"]
 	var spd := 2.4 * GameState.get_rat_speed_mult()
 	var carry_cap := GameState.get_rat_carry_capacity()
@@ -721,12 +796,13 @@ func _step_helper_rat(r: Dictionary, delta: float) -> void:
 				if t_idx < 0:
 					r["timer"] = 3.0
 					return
-				# Check if our neat floor pile is already big enough (>= scoop cap); if so, pick another type or chill!
+				_choose_clean_pile_spot_for_rat(r)
+				# Check if our neat floor pile is already big enough (>= scoop cap); if so, chill until scooped!
 				var pile_info := _candy_mgr.inspect_floor_pile(r["pile_pos"])
 				if pile_info["valid"] and int(pile_info["type_idx"]) == t_idx and int(pile_info["count"]) >= GameState.get_hand_scoop_capacity():
 					r["timer"] = 2.0
 					return
-				var cid := _candy_mgr.find_loose_candy_of_type(t_idx, r["pile_pos"], 0.72)
+				var cid := _candy_mgr.find_loose_candy_of_type(t_idx, r["pile_pos"], 0.85)
 				if cid < 0:
 					_pick_new_type_for_rat(r)
 					r["timer"] = 1.5
@@ -747,14 +823,19 @@ func _step_helper_rat(r: Dictionary, delta: float) -> void:
 					SoundManager.play_sfx("rat_squeak", randf_range(1.05, 1.25), -11.0)
 				# If upgraded with Cheese-Powered Rats, grab another nearby matching candy before heading back!
 				if (r["carried_cids"] as Array).size() < carry_cap:
-					var next_cid := _candy_mgr.find_loose_candy_of_type(int(r["target_type"]), r["pile_pos"], 0.72)
+					var next_cid := _candy_mgr.find_loose_candy_of_type(int(r["target_type"]), r["pile_pos"], 0.85)
 					if next_cid >= 0:
 						r["target_cid"] = next_cid
 						return
+				_choose_clean_pile_spot_for_rat(r)
 				r["state"] = "helper_deliver"
 
 		"helper_deliver":
 			var pile_p: Vector3 = r["pile_pos"]
+			# Re-verify purity right before delivery in case a foreign candy rolled nearby!
+			if _candy_mgr.has_foreign_candy_near(pile_p, int(r["target_type"]), GameState.get_pile_radius() + 0.35):
+				_choose_clean_pile_spot_for_rat(r)
+				pile_p = r["pile_pos"]
 			var reached := _move_rat_toward(r, pile_p, spd * 0.92, delta)
 			var carried: Array = r["carried_cids"]
 			for ci in range(carried.size()):
@@ -764,7 +845,7 @@ func _step_helper_rat(r: Dictionary, delta: float) -> void:
 			if reached:
 				for ci in range(carried.size()):
 					var ang := _rng.randf() * TAU
-					var rad := _rng.randf_range(0.02, 0.14)
+					var rad := _rng.randf_range(0.015, 0.085)
 					var dp := pile_p + Vector3(cos(ang) * rad, 0.0, sin(ang) * rad)
 					_candy_mgr.rat_release_candy(carried[ci], dp)
 				carried.clear()

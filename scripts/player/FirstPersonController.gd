@@ -636,11 +636,7 @@ func _physics_process(delta: float) -> void:
 	if title_screen_mode:
 		if Input.get_mouse_mode() != Input.MOUSE_MODE_VISIBLE:
 			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-		# Gentle cozy breathing camera sway inside player's bedroom while Start Menu is visible!
 		_title_t += delta
-		head.position = Vector3(sin(_title_t * 0.45) * 0.04, standing_eye_y + sin(_title_t * 0.8) * 0.02, 0.0)
-		head.rotation = Vector3(-0.08 + sin(_title_t * 0.5) * 0.02, sin(_title_t * 0.32) * 0.14, 0.0)
-		return
 
 	_life_t += delta
 	# Lively anime breathing, occasional blinking & warm mirror smile!

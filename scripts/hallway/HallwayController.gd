@@ -544,6 +544,7 @@ func _toggle_pause() -> void:
 	if _is_paused:
 		_pause_ui.open_menu(false)
 	else:
+		get_tree().paused = false
 		_pause_ui.visible = false
 
 

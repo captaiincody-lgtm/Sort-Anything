@@ -704,7 +704,11 @@ func _open_pause() -> void:
 	_pause_ui.open_menu(true)
 
 
+var _pet_bag_lock_cd: float = 0.0
+
+
 func _close_all_modals() -> void:
+	get_tree().paused = false
 	if _on_phone:
 		_on_phone = false
 		if _phone_handset != null:
@@ -743,6 +747,7 @@ func _process(delta: float) -> void:
 	_deposit_cd = maxf(0.0, _deposit_cd - delta)
 	_jar_sfx_cd = maxf(0.0, _jar_sfx_cd - delta)
 	_radar_cd = maxf(0.0, _radar_cd - delta)
+	_pet_bag_lock_cd = maxf(0.0, _pet_bag_lock_cd - delta)
 
 	if _combo_timer > 0.0:
 		_combo_timer -= delta
@@ -920,13 +925,22 @@ func _handle_aim_and_interactions() -> void:
 			_decor.trigger_frankenstein()
 		return
 
-	# 5. Chaos Pet petting!
-	if collider and collider.has_meta("chaos_pet"):
-		var pet: PetChaosEvent = collider.get_meta("chaos_pet")
-		_hud.set_prompt(pet.pet_name, "[E] Pet (+%d★)" % GameState.get_pet_treat_bonus(), Color(1.0, 0.72, 0.88))
+	# 5. Chaos Pet petting (generous direct hit OR proximity + look cone so you NEVER miss & hit a bag behind them!)
+	var pet_zooming: bool = (_pet_event != null and _pet_event.phase == PetChaosEvent.PetPhase.ZOOMIES)
+	var direct_pet: PetChaosEvent = collider.get_meta("chaos_pet") if (collider and collider.has_meta("chaos_pet")) else null
+	var prox_pet: bool = false
+	if pet_zooming and direct_pet == null:
+		var pet_center := _pet_event.global_position + Vector3(0.0, 0.45, 0.0)
+		var to_pet := pet_center - ray_origin
+		if to_pet.length() <= 3.4 and ray_dir.dot(to_pet.normalized()) >= 0.52:
+			prox_pet = true
+	if (direct_pet != null and direct_pet.phase == PetChaosEvent.PetPhase.ZOOMIES) or prox_pet:
+		var pet: PetChaosEvent = direct_pet if direct_pet != null else _pet_event
+		_hud.set_prompt(pet.pet_name, "[E / LMB] Pet & Calm! (+%d★)" % GameState.get_pet_treat_bonus(), Color(1.0, 0.72, 0.88))
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
 			_player.pulse_hand("pat")
 			pet.pet_and_calm()
+			_pet_bag_lock_cd = 0.80
 		return
 
 	# 6. Wall Telephone (Sorting Hotline 555-SORT)!
@@ -966,6 +980,7 @@ func _handle_aim_and_interactions() -> void:
 	var f_lim := GameState.get_finger_pull_limit()
 	var s_lim := GameState.get_hand_scoop_capacity()
 	var holding := _candy_mgr.bucket_total > 0
+	var allow_bag_shake: bool = (not pet_zooming) and (_pet_bag_lock_cd <= 0.0)
 
 	# Minimal, unobtrusive crosshair tooltip!
 	if pile_info.get("valid", false):
@@ -977,15 +992,18 @@ func _handle_aim_and_interactions() -> void:
 	elif aimed_cid >= 0:
 		var t_idx := _candy_mgr.c_type[aimed_cid]
 		var info := CandyCatalog.get_by_index(t_idx)
-		var sub := "[E] Shake Bag" if aimed_bag != null else ""
+		var sub := "[E] Shake Bag" if (aimed_bag != null and allow_bag_shake) else ""
 		_hud.set_prompt(str(info["name"]), sub, info["color"].lightened(0.25))
 	elif aimed_bag != null:
-		_hud.set_prompt("Candy Bag", "[E] Shake", Color(1.0, 0.72, 0.25))
+		if allow_bag_shake:
+			_hud.set_prompt("Candy Bag", "[E] Shake", Color(1.0, 0.72, 0.25))
+		else:
+			_hud.set_prompt("Candy Bag", "Calm %s first!" % (_pet_event.pet_name if _pet_event else "Pet"), Color(1.0, 0.72, 0.86))
 	else:
 		_hud.set_prompt("")
 
-	# Shake overflowing bag [E]
-	if aimed_bag != null and Input.is_action_just_pressed("interact"):
+	# Shake overflowing bag [E] (locked while a Chaos Pet is zooming so you never make the mess worse!)
+	if aimed_bag != null and allow_bag_shake and Input.is_action_just_pressed("interact"):
 		aimed_bag.shake_and_pour()
 
 	# LEFT-CLICK (Tap or Hold): Eat Golden Bar OR Pick up ANY candy you're looking at (1..5 assorted via upgrades!)

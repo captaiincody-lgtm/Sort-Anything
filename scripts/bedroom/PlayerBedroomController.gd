@@ -115,6 +115,9 @@ var _plush_interact_cd: float = 0.0
 
 var _in_title_menu: bool = false
 var _ui_open: bool = false
+var _title_cam: Camera3D
+var _title_swooping: bool = false
+var _title_cam_t: float = 0.0
 
 
 func _ready() -> void:
@@ -1129,41 +1132,115 @@ func _setup_ui() -> void:
 	sleep_layer.add_child(_sleep_fade)
 
 
+func _ensure_title_camera() -> void:
+	if _title_cam != null:
+		return
+	_title_cam = Camera3D.new()
+	_title_cam.name = "TitleShowcaseCamera"
+	_title_cam.fov = 60.0
+	_title_cam.near = 0.04
+	_title_cam.far = 140.0
+	_title_cam.cull_mask = 3 # Sees world + Alice's body (Layer 1) AND her anime head/hair/blinking eyes (Layer 2)!
+	add_child(_title_cam)
+
+
 func _enter_title_mode() -> void:
 	_in_title_menu = true
+	_title_swooping = false
+	_title_cam_t = 0.0
 	_hud_layer.visible = false
 	_start_menu.visible = true
 	_start_menu.refresh_load_state()
+
+	# Seat Alice cozily on her red & black plaid bed with knees pulled up to her chest,
+	# wearing whatever outfit the player last played as her in (defaulting to PJs)!
+	_player.set_outfit(GameState.equipped_bedroom_outfit)
+	_player.global_position = Vector3(-1.95, 0.56, -1.85)
+	_player.rotation_degrees.y = -58.0
+	_player.set_posture("bed_sit")
 	_player.set_title_screen_mode(true)
+	_player.head.position = Vector3(0.0, 1.24, -0.04)
+	_player.head.rotation = Vector3(-0.04, 0.0, 0.0)
+
+	_ensure_title_camera()
+	_title_cam.global_position = Vector3(-0.35, 1.48, -0.35)
+	_title_cam.look_at(Vector3(-1.62, 1.22, -1.86), Vector3.UP)
+	_title_cam.fov = 60.0
+	_title_cam.current = true
 
 
-func _enter_gameplay_mode() -> void:
+func _swoop_title_cam_to_alice_pov() -> void:
+	"""Fluidly pivots & glides the Start Menu camera into Alice's first-person POV sitting on her bed!"""
+	if _title_cam == null:
+		return
+	_title_swooping = true
+	var start_pos := _title_cam.global_position
+	var start_q := _title_cam.global_transform.basis.get_rotation_quaternion()
+	var start_fov := _title_cam.fov
+
+	var end_pos := _player.camera.global_position
+	var end_q := _player.camera.global_transform.basis.get_rotation_quaternion()
+	var end_fov := _player.camera.fov
+	# Midpoint arc swings gracefully around her side into her POV!
+	var mid_pos := start_pos.lerp(end_pos, 0.5) + Vector3(-0.35, 0.24, 0.42)
+
+	var duration := 1.15
+	var elapsed := 0.0
+	while elapsed < duration and is_inside_tree():
+		var dt := get_process_delta_time()
+		elapsed = minf(duration, elapsed + dt)
+		var u := elapsed / duration
+		# Silky cubic ease-in-out
+		var s := u * u * (3.0 - 2.0 * u)
+		# Quadratic Bezier position arc + smooth quaternion slerp!
+		var p1 := start_pos.lerp(mid_pos, s)
+		var p2 := mid_pos.lerp(end_pos, s)
+		_title_cam.global_position = p1.lerp(p2, s)
+		_title_cam.global_transform.basis = Basis(start_q.slerp(end_q, s)).orthonormalized()
+		_title_cam.fov = lerpf(start_fov, end_fov, s)
+		await get_tree().process_frame
+
+	_title_swooping = false
+	_player.camera.current = true
+	_title_cam.current = false
+
+
+func _enter_gameplay_mode(from_title_bed: bool = false) -> void:
 	_in_title_menu = false
 	_start_menu.visible = false
 	_hud_layer.visible = true
+	if _title_cam != null:
+		_title_cam.current = false
+	_player.camera.current = true
 	_player.set_title_screen_mode(false)
 	_player.set_outfit(GameState.equipped_bedroom_outfit)
+	if not from_title_bed:
+		_player.set_posture("normal")
 	_sync_puzzle_visibility()
 
 
 func _on_start_new_game() -> void:
 	SoundManager.play_sfx("upgrade_buy", 1.12, -3.0)
 	GameState.reset_all_progress()
+	_player.set_outfit("pajamas")
 	_refresh_room_trinkets()
 	_sync_puzzle_visibility()
 	await _start_menu.fade_out_and_hide()
-	_enter_gameplay_mode()
-	_show_toast("Welcome to Alice's room! Check your PC, Dad's letter, closet & mirror, or head to the Hallway!", 4.2)
+	await _swoop_title_cam_to_alice_pov()
+	_enter_gameplay_mode(true)
+	_show_toast("Welcome to Alice's room! Press [E / Space] to hop off bed, or [R] to nap!", 4.2)
 
 
 func _on_start_load_game() -> void:
 	SoundManager.play_sfx("upgrade_buy", 1.0, -3.0)
 	GameState.load_game()
+	_player.set_outfit(GameState.equipped_bedroom_outfit)
 	_refresh_room_trinkets()
 	_sync_puzzle_visibility()
 	await _start_menu.fade_out_and_hide()
-	_enter_gameplay_mode()
-	_show_toast("Welcome back, Alice! Head out your door to The Sorting Hallway!", 3.2)
+	await _swoop_title_cam_to_alice_pov()
+	_enter_gameplay_mode(true)
+	_show_toast("Welcome back, Alice! Press [E / Space] to hop off bed!", 3.2)
 
 
 func _on_title_settings() -> void:
@@ -1172,6 +1249,7 @@ func _on_title_settings() -> void:
 
 
 func _close_modals() -> void:
+	get_tree().paused = false
 	_pause_ui.visible = false
 	_binder_ui.visible = false
 	_computer_ui.visible = false
@@ -1492,6 +1570,15 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	_plush_interact_cd = maxf(0.0, _plush_interact_cd - delta)
 	_update_working_mirror()
+
+	if _in_title_menu and not _title_swooping and _title_cam != null:
+		_title_cam_t += delta
+		_title_cam.global_position = Vector3(
+			-0.35 + sin(_title_cam_t * 0.42) * 0.09,
+			1.48 + sin(_title_cam_t * 0.72) * 0.03,
+			-0.35 + cos(_title_cam_t * 0.35) * 0.07
+		)
+		_title_cam.look_at(Vector3(-1.62, 1.22, -1.86), Vector3.UP)
 
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
