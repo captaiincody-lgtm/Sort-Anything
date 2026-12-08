@@ -459,9 +459,9 @@ func _physics_process(delta: float) -> void:
 		var walk_knee_r := maxf(0.0, sin(_stride_t)) * 0.45 if horiz_speed > 0.35 else 0.0
 
 		# Body lowers smoothly onto right knee & shifts back cleanly behind camera (ZERO torso clipping!)
-		_body_root.position.y = lerpf(0.0, -0.40, _crouch_blend)
-		_body_root.position.z = lerpf(0.18, 0.28, _crouch_blend)
-		_torso_node.rotation.x = lerpf(0.0, -0.14, _crouch_blend)
+		_body_root.position.y = lerpf(0.0, -0.42, _crouch_blend)
+		_body_root.position.z = lerpf(0.18, 0.26, _crouch_blend)
+		_torso_node.rotation.x = lerpf(0.0, -0.12, _crouch_blend)
 
 		# Relaxed side arms gently swing opposite your walking stride & rest slightly forward when kneeling!
 		if _shoulder_l and _shoulder_r and show_side_arms:
@@ -472,16 +472,17 @@ func _physics_process(delta: float) -> void:
 			_shoulder_l.rotation.z = lerpf(-0.06, -0.14, _crouch_blend)
 			_shoulder_r.rotation.z = lerpf(0.06, 0.14, _crouch_blend)
 
-		# Left leg: pulls knee UP prominently in front of player (planted bare foot forward!)
-		var target_hip_l := lerpf(walk_swing, 1.32 + walk_swing * 0.25, _crouch_blend)
-		var target_knee_l := lerpf(-walk_knee_l, -1.42, _crouch_blend)
+		# Left leg: stays locked RIGHT inside hip socket (z=0.0, ZERO gap!) and swings thigh forward/up
+		# to ~93 deg while shin drops vertically to plant bare left foot squarely on the floor!
+		var target_hip_l := lerpf(walk_swing, 1.62 + walk_swing * 0.22, _crouch_blend)
+		var target_knee_l := lerpf(-walk_knee_l, -1.58, _crouch_blend)
 		_hip_l.rotation.x = lerpf(_hip_l.rotation.x, target_hip_l, clampf(delta * 12.0, 0.0, 1.0))
 		_knee_l.rotation.x = lerpf(_knee_l.rotation.x, target_knee_l, clampf(delta * 12.0, 0.0, 1.0))
-		_hip_l.position.z = lerpf(0.0, -0.18, _crouch_blend)
+		_hip_l.position.z = 0.0
 
-		# Right leg: kneels down & folds back cleanly!
-		var target_hip_r := lerpf(-walk_swing, -0.24 - walk_swing * 0.2, _crouch_blend)
-		var target_knee_r := lerpf(-walk_knee_r, -1.50, _crouch_blend)
+		# Right leg: stays locked in right hip socket, kneeling knee rests on floor & shin folds back!
+		var target_hip_r := lerpf(-walk_swing, -0.05 - walk_swing * 0.18, _crouch_blend)
+		var target_knee_r := lerpf(-walk_knee_r, -1.52, _crouch_blend)
 		_hip_r.rotation.x = lerpf(_hip_r.rotation.x, target_hip_r, clampf(delta * 12.0, 0.0, 1.0))
 		_knee_r.rotation.x = lerpf(_knee_r.rotation.x, target_knee_r, clampf(delta * 12.0, 0.0, 1.0))
 
