@@ -343,6 +343,7 @@ func _build_personal_bedroom_furniture() -> void:
 	var bed_mattress := _make_static_box(Vector3(1.62, 0.26, 2.08), Vector3(-2.35, 0.48, -1.85), red_plaid)
 	bed_mattress.collision_layer = 1 | 4
 	bed_mattress.set_meta("bed_interact", true)
+	bed_mattress.set_meta("footstep_surface", "bed")
 
 	# Gothic bedside nightstand + glowing skull lamp!
 	_make_static_box(Vector3(0.54, 0.56, 0.50), Vector3(-1.12, 0.28, -2.85), dark_wood)
@@ -952,6 +953,10 @@ func _refresh_room_trinkets() -> void:
 func _setup_player() -> void:
 	_player = FirstPersonController.new()
 	_player.show_bucket = false
+	_player.default_floor_surface = "wood"
+	_player.footstep_surface_resolver = func(pos: Vector3) -> Dictionary:
+		var on_rug := (pos.y < 0.24 and absf(pos.x) <= 1.72 and pos.z >= -1.32 and pos.z <= 1.62)
+		return {"surface": "rug" if on_rug else "wood"}
 	_player.title_screen_mode = show_start_menu_on_ready
 	_player.input_locked = show_start_menu_on_ready
 	_player.position = Vector3(0.15, 0.1, 1.55)

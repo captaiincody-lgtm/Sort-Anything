@@ -379,6 +379,10 @@ func _apply_mat_rec(node: Node, mat: Material) -> void:
 func _setup_player() -> void:
 	_player = FirstPersonController.new()
 	_player.show_bucket = false
+	_player.default_floor_surface = "wood"
+	_player.footstep_surface_resolver = func(pos: Vector3) -> Dictionary:
+		var on_rug := (pos.y < 0.24 and absf(pos.x) <= 1.18 and pos.z >= -13.9 and pos.z <= 2.95)
+		return {"surface": "rug" if on_rug else "wood"}
 	_player.position = Vector3(0.0, 0.1, 1.8)
 	add_child(_player)
 

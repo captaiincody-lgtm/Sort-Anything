@@ -282,10 +282,71 @@ func _build_giant_collector_vials() -> void:
 	add_child(banner)
 
 
+var _floor_vial_spots: Array[Vector3] = []
+
+
+func _spawn_scattered_floor_vials() -> void:
+	"""Adds lived-in clusters of empty glass apothecary vials resting on the stone floor near shelves
+	so walking across them makes a crisp glassy clink underfoot!"""
+	_floor_vial_spots.clear()
+	var spots := [
+		Vector3(-2.35, 0.0,  2.85),
+		Vector3(-2.15, 0.0,  2.65),
+		Vector3( 2.30, 0.0,  2.75),
+		Vector3( 2.45, 0.0, -0.45),
+		Vector3(-2.40, 0.0, -0.95),
+		Vector3(-1.10, 0.0,  4.40),
+		Vector3( 1.25, 0.0,  4.10),
+		Vector3(-5.20, 0.0,  1.65),
+		Vector3( 5.15, 0.0, -1.85),
+		Vector3( 0.35, 0.0, -3.95),
+	]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77713
+	for sp in spots:
+		_floor_vial_spots.append(sp)
+		var count := rng.randi_range(2, 3)
+		for _i in range(count):
+			var vm := AssetHelper.instantiate_glb("res://assets/models/potions/potion_vial.glb", Vector3(0.88, 0.88, 0.88))
+			var off := Vector3(rng.randf_range(-0.18, 0.18), 0.0, rng.randf_range(-0.18, 0.18))
+			var tipped := rng.randf() < 0.65
+			vm.position = sp + off + Vector3(0.0, 0.055 if tipped else 0.0, 0.0)
+			if tipped:
+				vm.rotation_degrees = Vector3(88.0, rng.randf_range(0.0, 360.0), 0.0)
+			else:
+				vm.rotation_degrees = Vector3(0.0, rng.randf_range(0.0, 360.0), 0.0)
+			add_child(vm)
+
+
 func _setup_player() -> void:
+	_spawn_scattered_floor_vials()
 	_player = FirstPersonController.new()
 	_player.show_bucket = false
 	_player.initial_outfit = "potion_witch" # Alice automatically dons her Gothic Witch Dress in the Potion Pantry!
+	_player.default_floor_surface = "stone"
+	_player.footstep_surface_resolver = func(pos: Vector3) -> Dictionary:
+		var on_vial := false
+		if pos.y < 0.34:
+			for sp in _floor_vial_spots:
+				var dx := pos.x - sp.x
+				var dz := pos.z - sp.z
+				if dx * dx + dz * dz <= 0.46 * 0.46:
+					on_vial = true
+					break
+		if not on_vial:
+			for v in _vials:
+				if not is_instance_valid(v) or v.is_held:
+					continue
+				if absf(pos.y - v.global_position.y) < 0.42:
+					var dx := pos.x - v.global_position.x
+					var dz := pos.z - v.global_position.z
+					if dx * dx + dz * dz <= 0.40 * 0.40:
+						on_vial = true
+						break
+		return {
+			"surface": "stone",
+			"vial": on_vial,
+		}
 	_player.position = Vector3(0.0, 0.1, 6.4)
 	add_child(_player)
 

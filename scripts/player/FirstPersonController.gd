@@ -81,6 +81,18 @@ var _hand_anim_mode: String = ""
 var _hands_raised_timer: float = 0.0
 var _eye_y: float = 1.58
 
+# Tactile footstep surface tracking & Alice's very rare gentle sniffle!
+var default_floor_surface: String = "wood" # "wood" or "stone"
+var footstep_surface_resolver: Callable = Callable()
+var _step_dist_accum: float = 1.15
+var _was_on_floor: bool = true
+var _air_time: float = 0.0
+var _was_on_candy: bool = false
+var _was_on_vial: bool = false
+var _candy_shift_cd: float = 0.0
+var _last_shift_yaw: float = 0.0
+var _sniffle_timer: float = 95.0
+
 
 func _ready() -> void:
 	collision_layer = 2
@@ -115,6 +127,8 @@ func _ready() -> void:
 
 	var start_outfit := initial_outfit if initial_outfit != "" else GameState.equipped_bedroom_outfit
 	set_outfit(start_outfit)
+	_sniffle_timer = randf_range(75.0, 155.0)
+	_last_shift_yaw = rotation.y
 
 	if not title_screen_mode and not input_locked:
 		call_deferred("set_mouse_captured", true)
@@ -733,6 +747,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		_bob_t = lerpf(_bob_t, 0.0, delta * 4.0)
 
+	_update_footsteps_and_sniffle(delta, horiz_speed, is_moving, seated_static, scooting_chair)
+
 	var bob_amp_y := lerpf(0.022, 0.032, _crouch_blend)
 	var bob_amp_x := lerpf(0.013, 0.022, _crouch_blend)
 	var bob_y := sin(_bob_t) * bob_amp_y if is_moving else 0.0
@@ -943,3 +959,131 @@ func get_aim_ray(max_dist: float = 4.8) -> Dictionary:
 	query.collide_with_areas = true
 	query.collide_with_bodies = true
 	return space.intersect_ray(query)
+
+
+func is_barefoot() -> bool:
+	return current_outfit == "pajamas"
+
+
+func _sample_foot_surface() -> Dictionary:
+	"""Detects exact surface under Alice's feet (bed, rug, wood, stone) plus candy/vial overlays!"""
+	var result := {
+		"surface": default_floor_surface,
+		"candy": false,
+		"vial": false,
+	}
+
+	# 1. Check direct collider underfoot (catches bed mattresses, shelf/giant vials, elevated furniture!)
+	var space := get_world_3d().direct_space_state
+	if space:
+		var ray_from := global_position + Vector3(0.0, 0.22, 0.0)
+		var ray_to := global_position + Vector3(0.0, -0.28, 0.0)
+		var q := PhysicsRayQueryParameters3D.create(ray_from, ray_to)
+		q.exclude = [get_rid()]
+		q.collide_with_areas = true
+		q.collide_with_bodies = true
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty():
+			var col = hit.get("collider")
+			if col is Object and col.has_meta("footstep_surface"):
+				var tag := str(col.get_meta("footstep_surface"))
+				if tag == "vial":
+					result["vial"] = true
+				elif tag != "":
+					result["surface"] = tag
+
+	# 2. Query room-specific surface resolver (rugs, loose floor candies, loose floor potion vials!)
+	if footstep_surface_resolver.is_valid():
+		var room_info = footstep_surface_resolver.call(global_position)
+		if room_info is Dictionary:
+			if result["surface"] == default_floor_surface and room_info.has("surface") and str(room_info["surface"]) != "":
+				result["surface"] = str(room_info["surface"])
+			if bool(room_info.get("candy", false)):
+				result["candy"] = true
+			if bool(room_info.get("vial", false)):
+				result["vial"] = true
+		elif room_info is String and room_info != "" and result["surface"] == default_floor_surface:
+			result["surface"] = room_info
+
+	return result
+
+
+func _update_footsteps_and_sniffle(delta: float, horiz_speed: float, is_moving: bool, seated_static: bool, scooting_chair: bool) -> void:
+	# Very occasional, soft, natural sniffle (every ~85-175s during active gameplay, never in menus/sleep!)
+	if not title_screen_mode and posture_mode != "bed_lay":
+		_sniffle_timer -= delta
+		if _sniffle_timer <= 0.0:
+			SoundManager.play_sniffle()
+			_sniffle_timer = randf_range(85.0, 175.0)
+
+	_candy_shift_cd = maxf(0.0, _candy_shift_cd - delta)
+
+	if seated_static or scooting_chair or title_screen_mode:
+		_was_on_floor = is_on_floor()
+		_air_time = 0.0
+		return
+
+	var on_floor := is_on_floor()
+	var bare := is_barefoot()
+
+	# Landing footstep after a hop/jump!
+	if not on_floor:
+		_air_time += delta
+	else:
+		if not _was_on_floor and _air_time >= 0.14:
+			var land_info := _sample_foot_surface()
+			SoundManager.play_footstep(
+				str(land_info["surface"]),
+				bare,
+				1.32,
+				bool(land_info["candy"]),
+				bool(land_info["vial"])
+			)
+			_step_dist_accum = 0.0
+			_was_on_candy = bool(land_info["candy"])
+			_was_on_vial = bool(land_info["vial"])
+			_candy_shift_cd = 0.45
+		_air_time = 0.0
+
+	_was_on_floor = on_floor
+	if not on_floor:
+		return
+
+	# Natural distance-synced footsteps (barefoot light padding vs. goth boots across wood/rug/bed/stone/candy/vials!)
+	if is_moving:
+		var sprinting := (not input_locked) and Input.is_action_pressed("sprint") and _crouch_blend < 0.25
+		var stride_len := lerpf(1.68, 1.05, _crouch_blend) * (1.16 if sprinting else 1.0)
+		_step_dist_accum += horiz_speed * delta
+		if _step_dist_accum >= stride_len:
+			_step_dist_accum -= stride_len
+			var info := _sample_foot_surface()
+			var intensity := lerpf(1.0, 0.62, _crouch_blend) * (1.22 if sprinting else 1.0)
+			SoundManager.play_footstep(
+				str(info["surface"]),
+				bare,
+				intensity,
+				bool(info["candy"]),
+				bool(info["vial"])
+			)
+			_was_on_candy = bool(info["candy"])
+			_was_on_vial = bool(info["vial"])
+			_candy_shift_cd = 0.65
+			_last_shift_yaw = rotation.y
+	else:
+		# Prime step accumulator so the very first step when starting to walk responds quickly!
+		_step_dist_accum = maxf(_step_dist_accum, 1.15)
+		# Standing/shifting on candies or vials: subtle wrapper crinkle / glass clink when pivoting or stepping onto them!
+		if _candy_shift_cd <= 0.0:
+			var yaw_delta := absf(angle_difference(_last_shift_yaw, rotation.y))
+			if yaw_delta >= 0.38:
+				_last_shift_yaw = rotation.y
+				var stand_info := _sample_foot_surface()
+				if bool(stand_info["candy"]):
+					SoundManager.play_candy_squish(true)
+					_candy_shift_cd = randf_range(1.4, 2.6)
+				elif bool(stand_info["vial"]):
+					SoundManager.play_vial_step(true)
+					_candy_shift_cd = randf_range(1.6, 2.8)
+				elif str(stand_info["surface"]) == "bed":
+					SoundManager.play_footstep("bed", bare, 0.65, false, false)
+					_candy_shift_cd = randf_range(1.8, 3.0)

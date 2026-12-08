@@ -907,6 +907,28 @@ func has_foreign_candy_near(center: Vector3, allow_type: int, radius: float) -> 
 	return false
 
 
+func has_any_candy_near(center: Vector3, radius: float = 0.36) -> bool:
+	"""Fast spatial-hash check: returns true if ANY loose floor candy is right under Alice's feet!"""
+	var r2 := radius * radius
+	var min_x := int(floor((center.x - radius) / GRID_CELL))
+	var max_x := int(floor((center.x + radius) / GRID_CELL))
+	var min_z := int(floor((center.z - radius) / GRID_CELL))
+	var max_z := int(floor((center.z + radius) / GRID_CELL))
+	for gx in range(min_x, max_x + 1):
+		for gz in range(min_z, max_z + 1):
+			var key := Vector2i(gx, gz)
+			if not _grid.has(key):
+				continue
+			for cid in _grid[key]:
+				if c_state[cid] != State.LOOSE or c_pos[cid].y > 0.35:
+					continue
+				var dx := c_pos[cid].x - center.x
+				var dz := c_pos[cid].z - center.z
+				if dx * dx + dz * dz <= r2:
+					return true
+	return false
+
+
 func scoop_pure_pile(center: Vector3) -> int:
 	"""Scoops up to GameState.get_hand_scoop_capacity() (6..24) candies from a PURE same-type floor pile!
 	(Makes Helper Rats super useful since they pre-sort pure piles for instant one-click scoops!)"""

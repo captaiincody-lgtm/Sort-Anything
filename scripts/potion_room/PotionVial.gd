@@ -23,6 +23,7 @@ func setup(initial_layers: Array[int], world_pos: Vector3) -> void:
 	collision_layer = 4
 	collision_mask = 0
 	set_meta("potion_vial", self)
+	set_meta("footstep_surface", "vial")
 
 	var col := CollisionShape3D.new()
 	var cap := CylinderShape3D.new()

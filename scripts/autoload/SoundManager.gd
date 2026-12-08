@@ -110,6 +110,17 @@ func _load_streams() -> void:
 		"puzzle_snap",
 		"potion_pour",
 		"potion_purify",
+		"step_bare_wood_0", "step_bare_wood_1", "step_bare_wood_2",
+		"step_bare_rug_0", "step_bare_rug_1", "step_bare_rug_2",
+		"step_bare_bed_0", "step_bare_bed_1", "step_bare_bed_2",
+		"step_bare_stone_0", "step_bare_stone_1", "step_bare_stone_2",
+		"step_shoe_wood_0", "step_shoe_wood_1", "step_shoe_wood_2",
+		"step_shoe_rug_0", "step_shoe_rug_1", "step_shoe_rug_2",
+		"step_shoe_bed_0", "step_shoe_bed_1", "step_shoe_bed_2",
+		"step_shoe_stone_0", "step_shoe_stone_1", "step_shoe_stone_2",
+		"step_candy_crinkle_0", "step_candy_crinkle_1", "step_candy_crinkle_2",
+		"step_vial_clink_0", "step_vial_clink_1", "step_vial_clink_2",
+		"alice_sniffle_0", "alice_sniffle_1",
 	]
 	for n in names:
 		var path := "res://assets/audio/%s.wav" % n
@@ -141,6 +152,58 @@ func play_sfx(name: String, pitch: float = 1.0, volume_db: float = -4.0) -> void
 	p.pitch_scale = clampf(pitch, 0.4, 3.6)
 	p.volume_db = volume_db
 	p.play()
+
+
+var _last_step_var: Dictionary = {}
+
+
+func _pick_variation(prefix: String, count: int) -> String:
+	var prev: int = int(_last_step_var.get(prefix, -1))
+	var idx := randi() % count
+	if count > 1 and idx == prev:
+		idx = (idx + 1 + (randi() % (count - 1))) % count
+	_last_step_var[prefix] = idx
+	return "%s_%d" % [prefix, idx]
+
+
+func play_footstep(surface: String, is_barefoot: bool, intensity: float = 1.0, on_candy: bool = false, on_vial: bool = false) -> void:
+	var surf := surface
+	if surf != "wood" and surf != "rug" and surf != "bed" and surf != "stone":
+		surf = "wood"
+	var footwear := "bare" if is_barefoot else "shoe"
+	var key := _pick_variation("step_%s_%s" % [footwear, surf], 3)
+
+	# Light cozy padding when barefoot; firmer crisp heel/sole when wearing goth boots!
+	var base_db := -13.0 if is_barefoot else -8.5
+	if surf == "rug":
+		base_db -= 1.8
+	elif surf == "bed":
+		base_db += 0.8
+	var db_mod := lerpf(-5.5, 2.5, clampf((intensity - 0.55) / 0.85, 0.0, 1.0))
+	var pitch := randf_range(0.94, 1.07) * lerpf(0.95, 1.04, clampf(intensity - 0.5, 0.0, 1.0))
+	play_sfx(key, pitch, base_db + db_mod)
+
+	if on_candy:
+		play_candy_squish(intensity < 0.78)
+	if on_vial:
+		play_vial_step(intensity < 0.78)
+
+
+func play_candy_squish(soft: bool = false) -> void:
+	var key := _pick_variation("step_candy_crinkle", 3)
+	var db := -12.5 if soft else -7.2
+	play_sfx(key, randf_range(0.92, 1.10), db)
+
+
+func play_vial_step(soft: bool = false) -> void:
+	var key := _pick_variation("step_vial_clink", 3)
+	var db := -12.0 if soft else -7.5
+	play_sfx(key, randf_range(0.93, 1.12), db)
+
+
+func play_sniffle() -> void:
+	var key := _pick_variation("alice_sniffle", 2)
+	play_sfx(key, randf_range(0.97, 1.04), -11.5)
 
 
 func play_pickup(streak: int = 0) -> void:

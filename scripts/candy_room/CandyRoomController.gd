@@ -287,8 +287,9 @@ func _build_teen_bedroom_furniture_and_posters() -> void:
 	_make_static_box(Vector3(2.35, 0.32, 1.75), Vector3(5.65, 0.24, 0.65), dark_wood) # bed frame
 	_make_static_box(Vector3(0.18, 1.25, 1.85), Vector3(6.88, 0.68, 0.65), dark_wood) # gothic headboard
 	_make_static_box(Vector3(0.14, 0.65, 1.85), Vector3(4.42, 0.36, 0.65), dark_wood) # footboard
-	# Mattress + Halloween patchwork quilt
-	_make_decor_box(Vector3(2.15, 0.28, 1.62), Vector3(5.62, 0.50, 0.65), quilt_mat)
+	# Mattress + Halloween patchwork quilt (solid & bouncy underfoot!)
+	var cr_mattress := _make_static_box(Vector3(2.15, 0.28, 1.62), Vector3(5.62, 0.50, 0.65), quilt_mat)
+	cr_mattress.set_meta("footstep_surface", "bed")
 
 	# Rumpled pink & charcoal throw pillows
 	var pillow_mat := StandardMaterial3D.new()
@@ -555,6 +556,14 @@ func _setup_player() -> void:
 	_player = FirstPersonController.new()
 	_player.show_bucket = true
 	_player.initial_outfit = "halloween" # Auto-don Alice's Halloween Goth Corset Costume in Room 1!
+	_player.default_floor_surface = "stone"
+	_player.footstep_surface_resolver = func(pos: Vector3) -> Dictionary:
+		var on_rug := (pos.y < 0.24 and pos.x >= -3.42 and pos.x <= 2.22 and pos.z >= -0.92 and pos.z <= 3.32)
+		var on_candy := (_candy_mgr != null and pos.y < 0.28 and _candy_mgr.has_any_candy_near(pos, 0.38))
+		return {
+			"surface": "rug" if on_rug else "stone",
+			"candy": on_candy,
+		}
 	_player.position = Vector3(-0.3, 0.1, 4.7)
 	add_child(_player)
 
