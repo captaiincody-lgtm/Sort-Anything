@@ -350,7 +350,7 @@ func _build_personal_bedroom_furniture() -> void:
 	ns_lamp.position = Vector3(-1.12, 0.56, -2.85)
 	add_child(ns_lamp)
 
-	# Hot-pink & gothic charcoal pillows
+	# Hot-pink & gothic charcoal pillows + plush propped backrest cushion for cozy sitting!
 	var p_hotpink := StandardMaterial3D.new()
 	p_hotpink.albedo_color = HOT_PINK
 	p_hotpink.roughness = 0.88
@@ -359,6 +359,8 @@ func _build_personal_bedroom_furniture() -> void:
 	p_dark.roughness = 0.90
 	_make_decor_box(Vector3(0.62, 0.16, 0.42), Vector3(-2.68, 0.68, -2.68), p_hotpink, Vector3(14.0, 8.0, 0.0))
 	_make_decor_box(Vector3(0.62, 0.16, 0.42), Vector3(-2.00, 0.68, -2.65), p_dark, Vector3(12.0, -10.0, 0.0))
+	# Plush corner backrest pillow right behind Alice's back when seated facing her computer!
+	_make_decor_box(Vector3(0.46, 0.18, 0.64), Vector3(-2.96, 0.78, -2.26), p_hotpink, Vector3(0.0, 6.0, -56.0))
 
 	# 5 Interactive Gravity-Affected Floppy Cute-Goth Plushies with limp limbs & woven "ALICE ♥" tags!
 	_spawn_floppy_plush(
@@ -366,14 +368,14 @@ func _build_personal_bedroom_furniture() -> void:
 		"res://assets/models/props/plushies/kitty_bow_body.glb",
 		"res://assets/models/props/plushies/kitty_bow_arm.glb",
 		"res://assets/models/props/plushies/kitty_bow_leg.glb",
-		Vector3(-2.32, 0.86, -1.96), 16.0, 1.12
+		Vector3(-2.02, 0.86, -1.24), 22.0, 1.12
 	)
 	_spawn_floppy_plush(
 		"Hot-Pink Goth Bunny Plush",
 		"res://assets/models/props/plushies/goth_bunny_body.glb",
 		"res://assets/models/props/plushies/goth_bunny_arm.glb",
 		"res://assets/models/props/plushies/goth_bunny_leg.glb",
-		Vector3(-2.78, 0.86, -2.14), 36.0, 1.08,
+		Vector3(-2.74, 0.86, -1.36), 44.0, 1.08,
 		"res://assets/models/props/plushies/goth_bunny_ear.glb"
 	)
 	_spawn_floppy_plush(
@@ -381,7 +383,7 @@ func _build_personal_bedroom_furniture() -> void:
 		"res://assets/models/props/plushies/horned_kitty_body.glb",
 		"res://assets/models/props/plushies/horned_kitty_arm.glb",
 		"res://assets/models/props/plushies/horned_kitty_leg.glb",
-		Vector3(-1.86, 0.86, -2.10), -26.0, 1.06
+		Vector3(-1.86, 0.86, -2.54), -32.0, 1.06
 	)
 	# NEW Stitched Black-and-White Goth Button-Eye Bear (1 hot-pink button eye, 1 missing stitched socket!)
 	_spawn_floppy_plush(
@@ -1144,6 +1146,12 @@ func _ensure_title_camera() -> void:
 	add_child(_title_cam)
 
 
+const BED_SIT_POS := Vector3(-2.54, 0.61, -2.26)
+const BED_SIT_YAW_DEG := -86.0 # Faces straight across the bedroom toward Alice's glowing CRT computer!
+const TITLE_CAM_BASE := Vector3(-1.12, 1.38, -1.14)
+const TITLE_CAM_LOOK := Vector3(-2.12, 1.00, -2.14)
+
+
 func _enter_title_mode() -> void:
 	_in_title_menu = true
 	_title_swooping = false
@@ -1152,20 +1160,20 @@ func _enter_title_mode() -> void:
 	_start_menu.visible = true
 	_start_menu.refresh_load_state()
 
-	# Seat Alice cozily on her red & black plaid bed with knees pulled up to her chest,
-	# wearing whatever outfit the player last played as her in (defaulting to PJs)!
+	# Seat Alice cozily on her red & black plaid bed with her butt tucked right near her pillows,
+	# facing her computer with knees pulled up comfortably, wearing her last equipped outfit (default PJs)!
 	_player.set_outfit(GameState.equipped_bedroom_outfit)
-	_player.global_position = Vector3(-1.95, 0.56, -1.85)
-	_player.rotation_degrees.y = -58.0
+	_player.global_position = BED_SIT_POS
+	_player.rotation_degrees.y = BED_SIT_YAW_DEG
 	_player.set_posture("bed_sit")
 	_player.set_title_screen_mode(true)
-	_player.head.position = Vector3(0.0, 1.24, -0.04)
+	_player.head.position = Vector3(0.0, 0.66, 0.14)
 	_player.head.rotation = Vector3(-0.04, 0.0, 0.0)
 
 	_ensure_title_camera()
-	_title_cam.global_position = Vector3(-0.35, 1.48, -0.35)
-	_title_cam.look_at(Vector3(-1.62, 1.22, -1.86), Vector3.UP)
-	_title_cam.fov = 60.0
+	_title_cam.global_position = TITLE_CAM_BASE
+	_title_cam.look_at(TITLE_CAM_LOOK, Vector3.UP)
+	_title_cam.fov = 56.0
 	_title_cam.current = true
 
 
@@ -1181,8 +1189,8 @@ func _swoop_title_cam_to_alice_pov() -> void:
 	var end_pos := _player.camera.global_position
 	var end_q := _player.camera.global_transform.basis.get_rotation_quaternion()
 	var end_fov := _player.camera.fov
-	# Midpoint arc swings gracefully around her side into her POV!
-	var mid_pos := start_pos.lerp(end_pos, 0.5) + Vector3(-0.35, 0.24, 0.42)
+	# Midpoint arc swings gracefully around her side into her POV facing her computer!
+	var mid_pos := start_pos.lerp(end_pos, 0.5) + Vector3(-0.22, 0.22, 0.48)
 
 	var duration := 1.15
 	var elapsed := 0.0
@@ -1297,8 +1305,8 @@ func _open_dad_letter() -> void:
 
 func _sit_on_bed() -> void:
 	_saved_stand_pos = _player.global_position
-	_player.global_position = Vector3(-1.85, 0.56, -1.85)
-	_player.rotation_degrees.y = -90.0
+	_player.global_position = BED_SIT_POS
+	_player.rotation_degrees.y = BED_SIT_YAW_DEG
 	_player.set_posture("bed_sit")
 	SoundManager.play_sfx("candy_drop", 0.85, -7.0)
 	_show_toast("Cozy knees-to-chest sit! [R] Lay Down & Sleep  •  [E / Space] Stand Up", 3.5)
@@ -1327,8 +1335,8 @@ func _lay_and_sleep() -> void:
 	await tw2.finished
 
 	_player.set_posture("bed_sit")
-	_player.global_position = Vector3(-1.85, 0.56, -1.85)
-	_player.rotation_degrees.y = -90.0
+	_player.global_position = BED_SIT_POS
+	_player.rotation_degrees.y = BED_SIT_YAW_DEG
 	_player.input_locked = false
 	_player.set_mouse_captured(true)
 	_sleeping = false
@@ -1573,12 +1581,12 @@ func _process(delta: float) -> void:
 
 	if _in_title_menu and not _title_swooping and _title_cam != null:
 		_title_cam_t += delta
-		_title_cam.global_position = Vector3(
-			-0.35 + sin(_title_cam_t * 0.42) * 0.09,
-			1.48 + sin(_title_cam_t * 0.72) * 0.03,
-			-0.35 + cos(_title_cam_t * 0.35) * 0.07
+		_title_cam.global_position = TITLE_CAM_BASE + Vector3(
+			sin(_title_cam_t * 0.42) * 0.07,
+			sin(_title_cam_t * 0.72) * 0.025,
+			cos(_title_cam_t * 0.35) * 0.06
 		)
-		_title_cam.look_at(Vector3(-1.62, 1.22, -1.86), Vector3.UP)
+		_title_cam.look_at(TITLE_CAM_LOOK, Vector3.UP)
 
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
