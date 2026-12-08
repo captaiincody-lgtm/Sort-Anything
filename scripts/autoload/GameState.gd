@@ -89,10 +89,21 @@ var saved_room_state: Dictionary = {}
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_register_input_actions()
 	CuteUI.apply_custom_cursors()
 	halloween_total = CandyCatalog.get_total_candy_count()
 	load_game()
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT:
+			if Input.get_mouse_mode() == Input.MOUSE_MODE_VISIBLE:
+				CuteUI.set_cursor_pressed(mb.pressed)
+			else:
+				CuteUI.set_cursor_pressed(false)
 
 
 func _register_input_actions() -> void:

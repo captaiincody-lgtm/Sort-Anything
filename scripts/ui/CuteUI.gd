@@ -186,17 +186,40 @@ static func style_cozy_slider(slider: HSlider) -> void:
 	slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 
+static var _cur_arrow: Texture2D = null
+static var _cur_arrow_click: Texture2D = null
+static var _cur_hand: Texture2D = null
+static var _cur_hand_click: Texture2D = null
+static var _cur_pressed: bool = false
+
+
 static func apply_custom_cursors() -> void:
-	var arrow_path := "res://assets/textures/ui/cursor_cute_arrow.png"
-	var hand_path := "res://assets/textures/ui/cursor_cute_hand.png"
-	if ResourceLoader.exists(arrow_path):
-		var arrow_tex := load(arrow_path) as Texture2D
-		if arrow_tex != null:
-			Input.set_custom_mouse_cursor(arrow_tex, Input.CURSOR_ARROW, Vector2(3, 2))
-	if ResourceLoader.exists(hand_path):
-		var hand_tex := load(hand_path) as Texture2D
-		if hand_tex != null:
-			Input.set_custom_mouse_cursor(hand_tex, Input.CURSOR_POINTING_HAND, Vector2(10, 4))
+	if _cur_arrow == null and ResourceLoader.exists("res://assets/textures/ui/cursor_cute_arrow.png"):
+		_cur_arrow = load("res://assets/textures/ui/cursor_cute_arrow.png") as Texture2D
+	if _cur_arrow_click == null and ResourceLoader.exists("res://assets/textures/ui/cursor_cute_arrow_click.png"):
+		_cur_arrow_click = load("res://assets/textures/ui/cursor_cute_arrow_click.png") as Texture2D
+	if _cur_hand == null and ResourceLoader.exists("res://assets/textures/ui/cursor_cute_hand.png"):
+		_cur_hand = load("res://assets/textures/ui/cursor_cute_hand.png") as Texture2D
+	if _cur_hand_click == null and ResourceLoader.exists("res://assets/textures/ui/cursor_cute_hand_click.png"):
+		_cur_hand_click = load("res://assets/textures/ui/cursor_cute_hand_click.png") as Texture2D
+	_cur_pressed = false
+	_apply_cursor_textures(false)
+
+
+static func set_cursor_pressed(pressed: bool) -> void:
+	if pressed == _cur_pressed:
+		return
+	_cur_pressed = pressed
+	_apply_cursor_textures(pressed)
+
+
+static func _apply_cursor_textures(pressed: bool) -> void:
+	var a_tex := _cur_arrow_click if (pressed and _cur_arrow_click != null) else _cur_arrow
+	var h_tex := _cur_hand_click if (pressed and _cur_hand_click != null) else _cur_hand
+	if a_tex != null:
+		Input.set_custom_mouse_cursor(a_tex, Input.CURSOR_ARROW, Vector2(3, 2))
+	if h_tex != null:
+		Input.set_custom_mouse_cursor(h_tex, Input.CURSOR_POINTING_HAND, Vector2(10, 4))
 
 
 static func make_cute_crosshair() -> Panel:
