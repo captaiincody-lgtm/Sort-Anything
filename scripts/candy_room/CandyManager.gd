@@ -261,7 +261,7 @@ func _spawn_all_candies() -> void:
 	_loose_count_by_type.resize(varieties.size())
 	_loose_count_by_type.fill(0)
 
-	# Restore saved jar assignments & counts if present
+	# Restore saved jar assignments, counts & custom moved positions if present
 	var saved_jars: Dictionary = {}
 	var saved_counts_by_type: Dictionary = {}
 	var saved_delivered_by_type: Dictionary = {}
@@ -272,12 +272,18 @@ func _spawn_all_candies() -> void:
 				var ji := int(entry.get("jar_idx", entry.get("tray_idx", -1)))
 				var tp := int(entry.get("type_idx", -1))
 				var cnt := int(entry.get("count", 0))
-				var deliv := bool(entry.get("delivered", false)) or GameState.delivered_types.has(tp)
-				if ji >= 0 and ji < _jars.size() and tp >= 0:
-					_jars[ji].assign_type(tp)
-					saved_jars[tp] = ji
-					saved_counts_by_type[tp] = cnt
-					saved_delivered_by_type[tp] = deliv
+				var deliv := bool(entry.get("delivered", false)) or (tp >= 0 and GameState.delivered_types.has(tp))
+				if ji >= 0 and ji < _jars.size():
+					var pos_arr = entry.get("pos", null)
+					if typeof(pos_arr) == TYPE_ARRAY and (pos_arr as Array).size() == 3:
+						_jars[ji].position = Vector3(float(pos_arr[0]), float(pos_arr[1]), float(pos_arr[2]))
+					if entry.has("rot_y"):
+						_jars[ji].rotation.y = float(entry.get("rot_y", 0.0))
+					if tp >= 0:
+						_jars[ji].assign_type(tp)
+						saved_jars[tp] = ji
+						saved_counts_by_type[tp] = cnt
+						saved_delivered_by_type[tp] = deliv
 
 	var cid := 0
 	var restored_total := 0
@@ -437,6 +443,8 @@ func set_jar_candies_visible(jar_idx: int, vis: bool) -> void:
 		if c_state[cid] == State.IN_JAR and c_jar[cid] == jar_idx:
 			if vis:
 				var xf := jar.get_slot_world_transform(c_slot[cid], c_type[cid])
+				c_pos[cid] = xf.origin
+				c_rot[cid] = xf.basis.get_euler()
 				_set_instance_xform(cid, xf)
 			else:
 				_hide_instance(cid)
@@ -645,30 +653,28 @@ func find_aimed_loose_candy(ray_origin: Vector3, ray_dir: Vector3, max_dist: flo
 
 
 func pick_up_single_with_fingers(cid: int) -> bool:
-	"""Pick up one specific candy piece with your fingers! Respects Finger Pull capacity & single-type hands."""
+	"""Pick up whatever candy piece you're looking at! Mixed candy types can be held together in your hand."""
 	if cid < 0 or cid >= total_candies or c_state[cid] != State.LOOSE:
 		return false
-	var t_idx := c_type[cid]
-	var f_lim := GameState.get_finger_pull_limit()
-	if bucket_total > 0 and active_bucket_type != t_idx:
-		return false
-	if bucket_total >= f_lim:
+	var cap := GameState.get_hand_scoop_capacity()
+	if bucket_total >= cap:
 		return false
 	held_is_scooped = false
 	_start_fly_to_bucket(cid)
+	active_bucket_type = c_type[cid]
 	bucket_changed.emit()
 	return true
 
 
-func pull_matching_to_fingers(center: Vector3, type_idx: int, radius: float = 0.95) -> int:
-	"""Hold Left-Click upgrade: smoothly pulls matching candies of type_idx into your fingers (up to 2..5)!"""
-	var f_lim := GameState.get_finger_pull_limit()
-	if bucket_total > 0 and active_bucket_type != type_idx:
+func pull_matching_to_fingers(center: Vector3, _type_idx: int = -1, radius: float = 0.95) -> int:
+	"""Hold Left-Click: grabs whatever nearby candies you're looking at (mixed types allowed!)
+	up to Finger Pull burst size (1..5) and total hand capacity (12..24)!"""
+	var cap := GameState.get_hand_scoop_capacity()
+	if bucket_total >= cap:
 		return 0
-	if bucket_total >= f_lim:
-		return 0
-	var need := f_lim - bucket_total
-	var picked := _scoop_internal(center, radius, type_idx, need, f_lim, false)
+	var burst := GameState.get_finger_pull_limit()
+	var need := mini(burst, cap - bucket_total)
+	var picked := _scoop_internal(center, radius, -1, need, cap, false)
 	return picked
 
 
@@ -722,7 +728,8 @@ func place_held_candies(target_pos: Vector3, max_drop: int = -1) -> int:
 
 	if list.is_empty():
 		bucket_by_type.erase(t_idx)
-		held_is_scooped = false
+		if bucket_total <= 0:
+			held_is_scooped = false
 		_ensure_valid_active_type()
 
 	bucket_changed.emit()
@@ -805,7 +812,7 @@ func inspect_floor_pile(center: Vector3) -> Dictionary:
 
 func scoop_pure_pile(center: Vector3) -> int:
 	"""Scoops up to GameState.get_hand_scoop_capacity() (12..24) candies from a PURE same-type floor pile!
-	Returns >0 (pieces scooped), -1 (mixed pile!), -2 (hands holding different type!), or 0 (not enough candies)."""
+	(Makes Helper Rats super useful since they pre-sort pure piles for instant one-click scoops!)"""
 	var pile := inspect_floor_pile(center)
 	if pile["mixed"]:
 		return -1
@@ -814,8 +821,6 @@ func scoop_pure_pile(center: Vector3) -> int:
 
 	var t_idx: int = int(pile["type_idx"])
 	var cap := GameState.get_hand_scoop_capacity()
-	if bucket_total > 0 and active_bucket_type != t_idx:
-		return -2
 	if bucket_total >= cap:
 		return 0
 
@@ -825,6 +830,7 @@ func scoop_pure_pile(center: Vector3) -> int:
 	for i in range(limit):
 		_start_fly_to_bucket(cids[i])
 	if limit > 0:
+		active_bucket_type = t_idx
 		bucket_changed.emit()
 	return limit
 
@@ -903,18 +909,27 @@ func _start_fly_to_bucket(cid: int) -> void:
 
 
 func deposit_into_jar(jar: CandyJar, max_count: int = 24) -> int:
-	"""Pours matching candies from your hands straight into the Glass Candy Jar on the shelf!"""
+	"""Pours matching candies from your (possibly mixed!) hand straight into this Glass Candy Jar!"""
 	if bucket_total <= 0 or jar.is_sealed or jar.is_delivered:
 		return 0
 
 	var target_type := jar.assigned_type
 	if target_type < 0:
-		target_type = get_active_bucket_type()
-		if target_type < 0:
+		# Pick active held type if unassigned to another jar; otherwise pick first unassigned held type!
+		var candidate := get_active_bucket_type()
+		if candidate < 0:
 			return 0
-		for other in _jars:
-			if other != jar and other.assigned_type == target_type:
-				return -2 # Already has a jar!
+		var chosen := -1
+		if not _is_type_assigned_to_other_jar(candidate, jar):
+			chosen = candidate
+		else:
+			for k in get_bucket_types_sorted():
+				if not _is_type_assigned_to_other_jar(k, jar):
+					chosen = k
+					break
+		if chosen < 0:
+			return -2 # Every candy type in your hand already has its own jar!
+		target_type = chosen
 		jar.assign_type(target_type)
 
 	if not bucket_by_type.has(target_type):
@@ -960,11 +975,19 @@ func deposit_into_jar(jar: CandyJar, max_count: int = 24) -> int:
 
 	if list.is_empty():
 		bucket_by_type.erase(target_type)
-		held_is_scooped = false
+		if bucket_total <= 0:
+			held_is_scooped = false
 		_ensure_valid_active_type()
 
 	bucket_changed.emit()
 	return deposited
+
+
+func _is_type_assigned_to_other_jar(type_idx: int, exclude_jar: CandyJar) -> bool:
+	for other in _jars:
+		if other != exclude_jar and other.assigned_type == type_idx:
+			return true
+	return false
 
 
 func get_active_bucket_type() -> int:
@@ -1035,13 +1058,14 @@ func get_loose_count_for_type(type_idx: int) -> int:
 func export_save_state() -> Dictionary:
 	var arr: Array = []
 	for jar in _jars:
-		if jar.assigned_type >= 0 and jar.filled_count > 0:
-			arr.append({
-				"jar_idx": jar.jar_index,
-				"type_idx": jar.assigned_type,
-				"count": jar.filled_count,
-				"delivered": jar.is_delivered,
-			})
+		arr.append({
+			"jar_idx": jar.jar_index,
+			"type_idx": jar.assigned_type,
+			"count": jar.filled_count,
+			"delivered": jar.is_delivered,
+			"pos": [jar.position.x, jar.position.y, jar.position.z],
+			"rot_y": jar.rotation.y,
+		})
 	return {"jars": arr}
 
 

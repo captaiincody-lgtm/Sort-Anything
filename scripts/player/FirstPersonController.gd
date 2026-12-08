@@ -39,9 +39,11 @@ var _held_candy_root: Node3D
 var _held_candy_type: int = -1
 var _held_candy_count: int = 0
 var _held_is_scooped: bool = false
+var _held_visual_sig: String = ""
 
 var _carried_jar_pivot: Node3D
 var _carried_jar_fill: MeshInstance3D
+var _carried_jar_lid: Node3D
 
 var _eat_pivot: Node3D
 var _eat_bar_node: Node3D
@@ -227,9 +229,9 @@ func _build_carried_jar_viewmodel() -> void:
 	_carried_jar_fill.position = Vector3(0.0, 0.25, 0.0)
 	_carried_jar_pivot.add_child(_carried_jar_fill)
 
-	var lid := AssetHelper.instantiate_glb("res://assets/models/props/jar_lid.glb", Vector3.ONE)
-	lid.position = Vector3(0.0, 0.54, 0.0)
-	_carried_jar_pivot.add_child(lid)
+	_carried_jar_lid = AssetHelper.instantiate_glb("res://assets/models/props/jar_lid.glb", Vector3.ONE)
+	_carried_jar_lid.position = Vector3(0.0, 0.54, 0.0)
+	_carried_jar_pivot.add_child(_carried_jar_lid)
 
 
 func _build_golden_bar_eat_rig() -> void:
@@ -295,9 +297,21 @@ func is_eating_golden_bar() -> bool:
 	return _eat_timer >= 0.0
 
 
-func update_held_candy_visual(type_idx: int, count: int, is_scooped: bool = false) -> void:
-	if type_idx == _held_candy_type and count == _held_candy_count and is_scooped == _held_is_scooped:
+func update_held_candy_visual(type_idx: int, count: int, is_scooped: bool = false, bucket_by_type: Dictionary = {}) -> void:
+	# Build deterministic signature so the 3D mix in your hand updates whenever types or counts change!
+	var keys: Array[int] = []
+	for k in bucket_by_type.keys():
+		if not (bucket_by_type[k] as Array).is_empty():
+			keys.append(int(k))
+	keys.sort()
+
+	var sig := "%d|%d|%d|" % [type_idx, count, 1 if is_scooped else 0]
+	for k in keys:
+		sig += "%d:%d," % [k, (bucket_by_type[k] as Array).size()]
+
+	if sig == _held_visual_sig:
 		return
+	_held_visual_sig = sig
 	_held_candy_type = type_idx
 	_held_candy_count = count
 	_held_is_scooped = is_scooped
@@ -307,16 +321,37 @@ func update_held_candy_visual(type_idx: int, count: int, is_scooped: bool = fals
 	for c in _held_candy_root.get_children():
 		c.queue_free()
 
-	if type_idx < 0 or count <= 0:
+	if count <= 0 or (type_idx < 0 and keys.is_empty()):
 		return
 
-	var info := CandyCatalog.get_by_index(type_idx)
-	var mpath := CandyCatalog.get_model_path(info["id"])
+	# Round-robin sample up to 10 real 3D candy models across all held types so mixed hands look colorful!
+	var vis_types: Array[int] = []
 	var vis_n := mini(count, 10)
-	for i in range(vis_n):
+	if keys.is_empty():
+		for _i in range(vis_n):
+			vis_types.append(type_idx)
+	else:
+		var remaining: Dictionary = {}
+		for k in keys:
+			remaining[k] = (bucket_by_type[k] as Array).size()
+		while vis_types.size() < vis_n:
+			var added_any := false
+			for k in keys:
+				if int(remaining[k]) > 0:
+					vis_types.append(k)
+					remaining[k] = int(remaining[k]) - 1
+					added_any = true
+					if vis_types.size() >= vis_n:
+						break
+			if not added_any:
+				break
+
+	for i in range(vis_types.size()):
+		var info := CandyCatalog.get_by_index(vis_types[i])
+		var mpath := CandyCatalog.get_model_path(info["id"])
 		var cnode := AssetHelper.instantiate_glb(mpath, Vector3(0.75, 0.75, 0.75))
 		_disable_shadows_recursive(cnode)
-		if vis_n == 1:
+		if vis_types.size() == 1:
 			cnode.position = Vector3(0.0, 0.015, 0.0)
 			cnode.rotation_degrees = Vector3(14.0, 24.0, -8.0)
 		else:
@@ -341,13 +376,22 @@ func update_bucket_visual(_fill_ratio: float, _accent_color: Color) -> void:
 	pass
 
 
-func set_carried_jar_visual(carrying: bool, candy_color: Color = Color.WHITE) -> void:
+func set_carried_jar_visual(carrying: bool, candy_color: Color = Color.WHITE, fill_ratio: float = 1.0, has_lid: bool = true) -> void:
 	if _carried_jar_pivot:
 		_carried_jar_pivot.visible = carrying
-		if carrying and _carried_jar_fill:
-			var m := _carried_jar_fill.material_override as StandardMaterial3D
-			if m:
-				m.albedo_color = candy_color
+		if carrying:
+			if _carried_jar_fill:
+				var clamped_r := clampf(fill_ratio, 0.0, 1.0)
+				_carried_jar_fill.visible = clamped_r > 0.0001
+				if clamped_r > 0.0001:
+					var vis_h := maxf(0.06, clamped_r)
+					_carried_jar_fill.scale = Vector3(1.0, vis_h, 1.0)
+					_carried_jar_fill.position = Vector3(0.0, 0.04 + 0.22 * vis_h, 0.0)
+					var m := _carried_jar_fill.material_override as StandardMaterial3D
+					if m:
+						m.albedo_color = candy_color
+			if _carried_jar_lid:
+				_carried_jar_lid.visible = has_lid
 	if _hands_root:
 		_hands_root.visible = show_bucket and not carrying and (_held_candy_count > 0 or _hands_raised_timer > 0.0)
 

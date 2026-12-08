@@ -34,7 +34,7 @@ var upgrades: Dictionary = {
 const UPGRADE_DEFS: Dictionary = {
 	"finger_pull": {
 		"name": "Nimble Finger Pull",
-		"desc": "Hold Left-Click on a candy to smoothly pull matching pieces right into your fingers!",
+		"desc": "Hold Left-Click to smoothly pull 2–5 nearby candies right into your fingers (mixed types OK!)",
 		"max": 4,
 		"costs": [50, 140, 320, 680],
 		"values_label": ["1 pc", "2 pcs", "3 pcs", "4 pcs", "5 pcs"],

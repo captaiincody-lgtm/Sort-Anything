@@ -258,13 +258,20 @@ func show_toast(msg: String, duration: float = 3.6, border_col: Color = CuteUI.P
 func update_bucket(bucket_by_type: Dictionary, total_held: int, capacity: int, active_type: int) -> void:
 	var f_lim := GameState.get_finger_pull_limit()
 	var s_lim := GameState.get_hand_scoop_capacity()
+	var type_cnt := 0
+	for k in bucket_by_type.keys():
+		if not (bucket_by_type[k] as Array).is_empty():
+			type_cnt += 1
 	if total_held <= 0:
-		_bucket_title.text = "♥ Hands: Empty  ✦  Finger Pull: %d  ✦  Pile Scoop: %d  ✦  [Esc] Controls" % [f_lim, s_lim]
+		_bucket_title.text = "♥ Hands: Empty (0 / %d)  ✦  Finger Pull: %d  ✦  [E] Move Any Jar  ✦  [Esc] Controls" % [s_lim, f_lim]
 	else:
 		var active_name := ""
 		if active_type >= 0:
 			active_name = "  ✦  %s" % CandyCatalog.get_by_index(active_type).get("name", "")
-		_bucket_title.text = "♥ Holding: %d / %d%s  ✦  [LMB on Jar] Pour  ✦  [RMB / F] Place in Pile" % [total_held, capacity, active_name]
+		if type_cnt > 1:
+			_bucket_title.text = "♥ Holding: %d / %d (%d types)%s  ✦  [Scroll] Switch  ✦  [LMB on Jar] Pour Matching" % [total_held, capacity, type_cnt, active_name]
+		else:
+			_bucket_title.text = "♥ Holding: %d / %d%s  ✦  [LMB on Jar] Pour  ✦  [RMB / F] Place in Pile" % [total_held, capacity, active_name]
 
 	for c in _bucket_row.get_children():
 		c.queue_free()
