@@ -18,6 +18,7 @@ extends CharacterBody3D
 @export var show_bucket: bool = false # Enables raised sorting hands when holding/interacting with candy
 
 var input_locked: bool = false
+var inspect_lock: bool = false
 var title_screen_mode: bool = false
 
 var head: Node3D
@@ -466,6 +467,10 @@ func _input(event: InputEvent) -> void:
 			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 		return
 
+	# During 3D object inspection, pause first-person camera look cleanly without fighting mouse mode!
+	if inspect_lock:
+		return
+
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
 		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
 			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
@@ -489,7 +494,7 @@ func _physics_process(delta: float) -> void:
 		head.rotation = Vector3(-0.08 + sin(_title_t * 0.5) * 0.02, sin(_title_t * 0.32) * 0.14, 0.0)
 		return
 
-	if input_locked and Input.get_mouse_mode() != Input.MOUSE_MODE_VISIBLE:
+	if input_locked and not inspect_lock and Input.get_mouse_mode() != Input.MOUSE_MODE_VISIBLE:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
 	if not is_on_floor():
@@ -498,7 +503,7 @@ func _physics_process(delta: float) -> void:
 	var move_dir := Vector3.ZERO
 	var is_crouching := false
 
-	if not input_locked:
+	if not input_locked and not inspect_lock:
 		if Input.is_action_just_pressed("jump") and is_on_floor():
 			velocity.y = jump_velocity
 		is_crouching = Input.is_action_pressed("crouch")

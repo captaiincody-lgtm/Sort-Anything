@@ -94,10 +94,9 @@ var _turntable_disc: Node3D
 var _turntable_label_mat: StandardMaterial3D
 var _shelf_vinyl_nodes: Array[Node3D] = []
 
-# Full 360-degree Plushie Inspection state (with woven "ALICE" name tags!)
-var _inspecting_plush: Dictionary = {}
-var _inspect_pivot: Node3D
-var _inspect_squeeze_t: float = 0.0
+# Gravity-affected Floppy Plushie holding state
+var _held_plush: FloppyPlushie = null
+var _plush_interact_cd: float = 0.0
 
 var _in_title_menu: bool = false
 var _ui_open: bool = false
@@ -288,57 +287,28 @@ func _build_ceiling_fan_and_dream_catcher() -> void:
 	add_child(fan_root)
 
 
-func _attach_alice_tag(plush_root: Node3D, local_pos: Vector3) -> void:
-	"""Attaches a crisp woven cream-and-hot-pink fabric tag reading 'ALICE ♥' right onto the plushie!"""
-	var tag_mat := AssetHelper.make_pixel_material("res://assets/textures/props/tag_alice.png", 0.85)
-	tag_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var tag_mi := MeshInstance3D.new()
-	tag_mi.name = "AlicePlushTag"
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.072, 0.036, 0.004)
-	bm.material = tag_mat
-	tag_mi.mesh = bm
-	tag_mi.position = local_pos
-	tag_mi.rotation_degrees = Vector3(8.0, 22.0, -14.0)
-	plush_root.add_child(tag_mi)
-
-
-func _spawn_interactive_plush(plush_name: String, glb_path: String, pos: Vector3, rot_y_deg: float, sc: float, tag_offset: Vector3) -> void:
-	var body := StaticBody3D.new()
-	body.name = "Plush_%s" % plush_name.replace(" ", "")
-	body.collision_layer = 4
-	body.position = pos
-	body.rotation_degrees.y = rot_y_deg
-
-	var col := CollisionShape3D.new()
-	var bs := SphereShape3D.new()
-	bs.radius = 0.24
-	col.shape = bs
-	col.position = Vector3(0.0, 0.22, 0.0)
-	body.add_child(col)
-
-	var visual := Node3D.new()
-	visual.name = "Visual"
-	var mesh_node := AssetHelper.instantiate_glb(glb_path, Vector3(sc, sc, sc))
-	visual.add_child(mesh_node)
-	_attach_alice_tag(visual, tag_offset)
-	body.add_child(visual)
-
-	body.set_meta("plushie", {
-		"name": plush_name,
-		"glb": glb_path,
-		"scale": sc,
-		"tag_offset": tag_offset,
-		"body": body,
-		"visual": visual,
-	})
-	add_child(body)
+func _spawn_floppy_plush(
+	plush_name: String,
+	body_glb: String,
+	arm_glb: String,
+	leg_glb: String,
+	pos: Vector3,
+	rot_y_deg: float,
+	sc: float,
+	ear_glb: String = ""
+) -> FloppyPlushie:
+	var plush := FloppyPlushie.new()
+	plush.position = pos
+	plush.rotation_degrees.y = rot_y_deg
+	plush.setup(plush_name, body_glb, arm_glb, leg_glb, ear_glb, sc)
+	add_child(plush)
+	return plush
 
 
 func _build_personal_bedroom_furniture() -> void:
 	"""Alice's Cute-Goth Teenager Bedroom:
 	- Red & black punk plaid comforter + hot-pink & goth black pillows
-	- 3 interactive cute-goth plushies (Hello Kitty-style Bow Kitty, Goth Bunny, Horned Kitty) w/ 'ALICE' tags!
+	- 3 interactive gravity-affected cute-goth plushies w/ limp floppy limbs & woven 'ALICE' tags!
 	- Retro CRT PC Desk + Hot-Pink & Black Cat-Ear Gamer-Girl Chair ([E] spin!)
 	- Spiky Gothic Electric Guitar ([E] strum power chord!)
 	- Avril Lavigne punk-princess poster + Cute-Goth Kitty poster + Death Metal posters
@@ -346,10 +316,10 @@ func _build_personal_bedroom_furniture() -> void:
 	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.70)
 	var red_plaid := AssetHelper.make_pixel_material("res://assets/textures/props/red_black_plaid.png", 0.90, Vector3(2.2, 2.6, 1.0))
 
-	# 1. CUTE-GOTH BED (West-North corner: red & black punk plaid comforter!)
+	# 1. CUTE-GOTH BED (West-North corner: solid red & black punk plaid mattress so plushies rest naturally on top!)
 	_make_static_box(Vector3(1.75, 0.30, 2.25), Vector3(-2.35, 0.22, -1.85), dark_wood)
 	_make_static_box(Vector3(1.85, 1.18, 0.14), Vector3(-2.35, 0.62, -3.02), dark_wood)
-	_make_decor_box(Vector3(1.62, 0.26, 2.08), Vector3(-2.35, 0.48, -1.85), red_plaid)
+	_make_static_box(Vector3(1.62, 0.26, 2.08), Vector3(-2.35, 0.48, -1.85), red_plaid)
 
 	# Hot-pink & gothic charcoal pillows
 	var p_hotpink := StandardMaterial3D.new()
@@ -361,10 +331,29 @@ func _build_personal_bedroom_furniture() -> void:
 	_make_decor_box(Vector3(0.62, 0.16, 0.42), Vector3(-2.68, 0.68, -2.68), p_hotpink, Vector3(14.0, 8.0, 0.0))
 	_make_decor_box(Vector3(0.62, 0.16, 0.42), Vector3(-2.00, 0.68, -2.65), p_dark, Vector3(12.0, -10.0, 0.0))
 
-	# 3 Interactive Cute-Goth Plushies with woven "ALICE ♥" tags (pick up & full 360° rotate!)
-	_spawn_interactive_plush("Goth Bow Kitty Plush", "res://assets/models/props/kitty_bow_plush.glb", Vector3(-2.32, 0.61, -2.02), 16.0, 1.12, Vector3(0.125, 0.12, -0.02))
-	_spawn_interactive_plush("Hot-Pink Goth Bunny Plush", "res://assets/models/props/edgy_plush_bunny.glb", Vector3(-2.82, 0.61, -2.26), 36.0, 1.08, Vector3(0.115, 0.14, 0.02))
-	_spawn_interactive_plush("Spiky Horned Kitty Plush", "res://assets/models/props/edgy_plush_kitty.glb", Vector3(-1.82, 0.61, -2.22), -26.0, 1.06, Vector3(0.115, 0.13, 0.02))
+	# 3 Interactive Gravity-Affected Floppy Cute-Goth Plushies with limp limbs & woven "ALICE ♥" tags!
+	_spawn_floppy_plush(
+		"Goth Bow Kitty Plush",
+		"res://assets/models/props/plushies/kitty_bow_body.glb",
+		"res://assets/models/props/plushies/kitty_bow_arm.glb",
+		"res://assets/models/props/plushies/kitty_bow_leg.glb",
+		Vector3(-2.32, 0.86, -1.96), 16.0, 1.12
+	)
+	_spawn_floppy_plush(
+		"Hot-Pink Goth Bunny Plush",
+		"res://assets/models/props/plushies/goth_bunny_body.glb",
+		"res://assets/models/props/plushies/goth_bunny_arm.glb",
+		"res://assets/models/props/plushies/goth_bunny_leg.glb",
+		Vector3(-2.78, 0.86, -2.14), 36.0, 1.08,
+		"res://assets/models/props/plushies/goth_bunny_ear.glb"
+	)
+	_spawn_floppy_plush(
+		"Spiky Horned Kitty Plush",
+		"res://assets/models/props/plushies/horned_kitty_body.glb",
+		"res://assets/models/props/plushies/horned_kitty_arm.glb",
+		"res://assets/models/props/plushies/horned_kitty_leg.glb",
+		Vector3(-1.86, 0.86, -2.10), -26.0, 1.06
+	)
 
 	# 2. COMPUTER DESK WITH INTERACTIVE CRT PC & HOT-PINK CAT-EAR GAMER-GIRL CHAIR!
 	_make_static_box(Vector3(1.85, 0.08, 0.92), Vector3(2.15, 0.76, -2.55), dark_wood)
@@ -717,13 +706,6 @@ func _setup_player_hand_props() -> void:
 	lbl.rotation_degrees.x = 90.0
 	_held_vinyl_viewmodel.add_child(lbl)
 
-	# Full 360-degree Plushie Inspection Pivot right in front of Alice's camera!
-	_inspect_pivot = Node3D.new()
-	_inspect_pivot.name = "PlushInspectPivot"
-	_inspect_pivot.position = Vector3(0.0, -0.04, -0.58)
-	_inspect_pivot.visible = false
-	_player.camera.add_child(_inspect_pivot)
-
 
 func _setup_ui() -> void:
 	var px_layer := CanvasLayer.new()
@@ -904,44 +886,38 @@ func _sync_pixel_shader() -> void:
 		sm.set_shader_parameter("pixel_size", GameState.pixel_size)
 
 
-# ---------------- Full 360-Degree Plushie Inspection ----------------
+# ---------------- Gravity-Affected Floppy Plushie Handling ----------------
 
-func _start_inspect_plush(pinfo: Dictionary) -> void:
-	if not _inspecting_plush.is_empty():
+func _start_inspect_plush(plush: FloppyPlushie) -> void:
+	if _held_plush != null:
 		_stop_inspect_plush()
-	_inspecting_plush = pinfo
-	(pinfo["body"] as StaticBody3D).visible = false
-	for c in _inspect_pivot.get_children():
-		c.queue_free()
+	_held_plush = plush
+	_plush_interact_cd = 0.22
+	_held_plush.set_held(true)
 
-	var holder := Node3D.new()
-	var sc: float = float(pinfo["scale"]) * 0.92
-	var m := AssetHelper.instantiate_glb(str(pinfo["glb"]), Vector3(sc, sc, sc))
-	m.position = Vector3(0.0, -0.20, 0.0) # Center plush around trackball pivot!
-	holder.add_child(m)
-	_attach_alice_tag(holder, (pinfo["tag_offset"] as Vector3) - Vector3(0.0, 0.20, 0.0))
-	_inspect_pivot.add_child(holder)
-	_inspect_pivot.transform.basis = Basis.IDENTITY
-	_inspect_pivot.visible = true
-	_inspect_squeeze_t = 0.0
+	# Face the plushie upright toward Alice on pickup so you immediately see its cute face
+	var cam_b := _player.camera.global_transform.basis
+	var flat_to_cam := Vector3(cam_b.z.x, 0.0, cam_b.z.z)
+	if flat_to_cam.length_squared() > 0.001:
+		var z_ax := flat_to_cam.normalized()
+		var x_ax := Vector3.UP.cross(z_ax).normalized()
+		_held_plush.global_transform.basis = Basis(x_ax, Vector3.UP, z_ax)
 
-	_player.input_locked = true
-	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	# Pause camera look cleanly via inspect_lock (NEVER set input_locked = true or fight mouse mode!)
+	_player.inspect_lock = true
+	if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+		_player.set_mouse_captured(true)
 	SoundManager.play_sfx("candy_pickup", 1.15, -4.0)
 
 
 func _stop_inspect_plush() -> void:
-	if _inspecting_plush.is_empty():
+	if _held_plush == null:
 		return
-	var body: StaticBody3D = _inspecting_plush["body"]
-	if is_instance_valid(body):
-		body.visible = true
-	_inspecting_plush = {}
-	_inspect_pivot.visible = false
-	for c in _inspect_pivot.get_children():
-		c.queue_free()
-	_player.input_locked = false
-	_player.set_mouse_captured(true)
+	if is_instance_valid(_held_plush):
+		_held_plush.set_held(false)
+	_held_plush = null
+	_plush_interact_cd = 0.22
+	_player.inspect_lock = false
 	SoundManager.play_sfx("candy_drop", 1.05, -5.0)
 
 
@@ -992,35 +968,36 @@ func _interact_record_player() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	# Full 360-degree trackball rotation while inspecting a plushie!
-	if not _inspecting_plush.is_empty():
-		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
-			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	# Intuitive mouse rotation while holding a FloppyPlushie (never toggles mouse capture mode here!)
+	if _held_plush != null and is_instance_valid(_held_plush):
 		if event is InputEventMouseMotion:
-			var mm := event as InputEventMouseMotion
-			# True free 360° camera-space rotation (yaw around camera up + pitch around camera right!)
-			_inspect_pivot.rotate(Vector3.UP, mm.relative.x * 0.011)
-			_inspect_pivot.rotate(Vector3.RIGHT, mm.relative.y * 0.011)
-			_inspect_pivot.transform.basis = _inspect_pivot.transform.basis.orthonormalized()
-			get_viewport().set_input_as_handled()
+			if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+				var mm := event as InputEventMouseMotion
+				var cam_b := _player.camera.global_transform.basis
+				var rot_y := Basis(cam_b.y.normalized(), mm.relative.x * 0.0095)
+				var rot_x := Basis(cam_b.x.normalized(), mm.relative.y * 0.0095)
+				_held_plush.global_transform.basis = (rot_y * rot_x * _held_plush.global_transform.basis).orthonormalized()
+				get_viewport().set_input_as_handled()
 			return
 		if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
 			var mb := event as InputEventMouseButton
-			if mb.button_index == MOUSE_BUTTON_LEFT:
-				_inspect_squeeze_t = 1.0
-				SoundManager.play_sfx("rat_squeak", randf_range(1.12, 1.32), -4.0)
-			elif mb.button_index == MOUSE_BUTTON_RIGHT:
-				_stop_inspect_plush()
+			if _plush_interact_cd <= 0.0:
+				if mb.button_index == MOUSE_BUTTON_LEFT:
+					_held_plush.trigger_squeeze()
+					SoundManager.play_sfx("rat_squeak", randf_range(1.12, 1.32), -4.0)
+				elif mb.button_index == MOUSE_BUTTON_RIGHT:
+					_stop_inspect_plush()
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed("interact") or event.is_action_pressed("ui_cancel"):
-			_stop_inspect_plush()
+			if _plush_interact_cd <= 0.0 or event.is_action_pressed("ui_cancel"):
+				_stop_inspect_plush()
 			get_viewport().set_input_as_handled()
 			return
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _inspecting_plush.is_empty():
+	if _held_plush != null:
 		return
 
 	if event.is_action_pressed("ui_cancel"):
@@ -1049,6 +1026,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_plush_interact_cd = maxf(0.0, _plush_interact_cd - delta)
+
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:
@@ -1090,17 +1069,15 @@ func _process(delta: float) -> void:
 		var icon: Sprite3D = dt["icon"]
 		icon.position.y = 0.20 + sin(t + float(dt["phase"])) * 0.015
 
-	# Squishy plushie squeeze bounce during 360° inspection!
-	if not _inspecting_plush.is_empty():
-		if _inspect_squeeze_t > 0.0:
-			_inspect_squeeze_t = maxf(0.0, _inspect_squeeze_t - delta * 5.0)
-			var sq := sin(_inspect_squeeze_t * PI) * 0.16
-			_inspect_pivot.scale = Vector3(1.0 + sq, 1.0 - sq, 1.0 + sq)
-		else:
-			_inspect_pivot.scale = Vector3.ONE
-		_prompt_panel.visible = true
-		_hud_prompt.text = str(_inspecting_plush["name"])
-		_hud_sub.text = "Move Mouse: 360° Rotate  •  [LMB] Squeeze  •  [E / RMB] Put Back"
+	# Hold FloppyPlushie cleanly in front of Alice's camera (limbs dangle limp under world gravity!)
+	if _held_plush != null and is_instance_valid(_held_plush):
+		var cam := _player.camera
+		var target_pos := cam.global_position + (-cam.global_transform.basis.z * 0.56) + (-cam.global_transform.basis.y * 0.04)
+		target_pos.x = clampf(target_pos.x, -3.28, 3.28)
+		target_pos.y = clampf(target_pos.y, 0.28, 3.95)
+		target_pos.z = clampf(target_pos.z, -3.08, 3.08)
+		_held_plush.global_position = _held_plush.global_position.lerp(target_pos, clampf(delta * 20.0, 0.0, 1.0))
+		_prompt_panel.visible = false
 		return
 
 	if _in_title_menu or _ui_open:
@@ -1113,6 +1090,7 @@ func _process(delta: float) -> void:
 		_prompt_panel.visible = false
 		return
 
+	_hud_sub.visible = true
 	if col.has_meta("hallway_exit"):
 		_prompt_panel.visible = true
 		_hud_prompt.text = "Bedroom Door"
@@ -1121,12 +1099,14 @@ func _process(delta: float) -> void:
 			SoundManager.play_sfx("door_open", 0.96, -2.0)
 			exit_to_hallway_requested.emit()
 	elif col.has_meta("plushie"):
-		var pinfo: Dictionary = col.get_meta("plushie")
-		_prompt_panel.visible = true
-		_hud_prompt.text = str(pinfo["name"])
-		_hud_sub.text = "[E] Pick Up & 360° Inspect"
-		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
-			_start_inspect_plush(pinfo)
+		var plush = col.get_meta("plushie")
+		if plush is FloppyPlushie:
+			_prompt_panel.visible = true
+			_hud_prompt.text = plush.plush_name
+			_hud_sub.text = ""
+			_hud_sub.visible = false
+			if _plush_interact_cd <= 0.0 and (Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action")):
+				_start_inspect_plush(plush)
 	elif col.has_meta("vinyl_record"):
 		var vidx: int = int(col.get_meta("vinyl_record"))
 		var vinfo: Dictionary = VINYL_TRACKS[vidx]
