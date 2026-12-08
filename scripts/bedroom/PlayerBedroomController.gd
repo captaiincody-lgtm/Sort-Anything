@@ -20,6 +20,7 @@ var _pause_ui: PauseSettingsUI
 var _binder_ui: TrinketBinderUI
 var _pixel_overlay: ColorRect
 var _hud_layer: CanvasLayer
+var _prompt_panel: PanelContainer
 var _hud_prompt: Label
 var _hud_sub: Label
 var _toast_panel: PanelContainer
@@ -388,60 +389,61 @@ func _setup_ui() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_layer.add_child(root)
 
-	var cross := ColorRect.new()
-	cross.anchor_left = 0.5; cross.anchor_right = 0.5
-	cross.anchor_top = 0.5; cross.anchor_bottom = 0.5
-	cross.offset_left = -4; cross.offset_right = 4
-	cross.offset_top = -4; cross.offset_bottom = 4
-	cross.color = Color(1.0, 0.95, 0.96, 0.9)
-	cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cross := CuteUI.make_cute_crosshair()
 	root.add_child(cross)
 
+	var prompt_center := CenterContainer.new()
+	prompt_center.anchor_left = 0.0
+	prompt_center.anchor_right = 1.0
+	prompt_center.anchor_top = 0.5
+	prompt_center.anchor_bottom = 0.5
+	prompt_center.offset_top = 20
+	prompt_center.offset_bottom = 104
+	prompt_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(prompt_center)
+
+	_prompt_panel = PanelContainer.new()
+	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt_panel.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(CuteUI.CREAM_BG, CuteUI.PINK_BORDER, 20, 3, 5, 18, 7))
+	_prompt_panel.visible = false
+	prompt_center.add_child(_prompt_panel)
+
+	var pv := VBoxContainer.new()
+	pv.alignment = BoxContainer.ALIGNMENT_CENTER
+	pv.add_theme_constant_override("separation", 2)
+	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt_panel.add_child(pv)
+
 	_hud_prompt = Label.new()
-	_hud_prompt.anchor_left = 0.5; _hud_prompt.anchor_right = 0.5
-	_hud_prompt.anchor_top = 0.5; _hud_prompt.anchor_bottom = 0.5
-	_hud_prompt.offset_left = -300; _hud_prompt.offset_right = 300
-	_hud_prompt.offset_top = 20; _hud_prompt.offset_bottom = 52
 	_hud_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hud_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud_prompt.add_theme_font_size_override("font_size", 20)
-	_hud_prompt.add_theme_color_override("font_outline_color", Color(0.14, 0.06, 0.22))
-	_hud_prompt.add_theme_constant_override("outline_size", 5)
-	root.add_child(_hud_prompt)
+	CuteUI.apply_display_font(_hud_prompt, 19, CuteUI.INK_DARK)
+	pv.add_child(_hud_prompt)
 
 	_hud_sub = Label.new()
-	_hud_sub.anchor_left = 0.5; _hud_sub.anchor_right = 0.5
-	_hud_sub.anchor_top = 0.5; _hud_sub.anchor_bottom = 0.5
-	_hud_sub.offset_left = -300; _hud_sub.offset_right = 300
-	_hud_sub.offset_top = 48; _hud_sub.offset_bottom = 76
 	_hud_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hud_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud_sub.add_theme_font_size_override("font_size", 15)
-	_hud_sub.add_theme_color_override("font_color", Color(1.0, 0.80, 0.92))
-	_hud_sub.add_theme_color_override("font_outline_color", Color(0.14, 0.06, 0.22))
-	_hud_sub.add_theme_constant_override("outline_size", 4)
-	root.add_child(_hud_sub)
+	CuteUI.apply_body_font(_hud_sub, 14, CuteUI.INK_ACCENT)
+	pv.add_child(_hud_sub)
+
+	var toast_center := CenterContainer.new()
+	toast_center.anchor_left = 0.0
+	toast_center.anchor_right = 1.0
+	toast_center.offset_top = 20
+	toast_center.offset_bottom = 78
+	toast_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(toast_center)
 
 	_toast_panel = PanelContainer.new()
-	_toast_panel.anchor_left = 0.5; _toast_panel.anchor_right = 0.5
-	_toast_panel.offset_left = -310; _toast_panel.offset_right = 310
-	_toast_panel.offset_top = 24; _toast_panel.offset_bottom = 76
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tsb := StyleBoxFlat.new()
-	tsb.bg_color = Color(0.20, 0.10, 0.28, 0.92)
-	tsb.border_color = Color(1.0, 0.62, 0.84)
-	tsb.set_border_width_all(3)
-	tsb.set_corner_radius_all(12)
-	tsb.set_content_margin_all(10)
-	_toast_panel.add_theme_stylebox_override("panel", tsb)
+	_toast_panel.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(CuteUI.BUTTER_BG, CuteUI.PINK_BORDER, 22, 3, 6, 22, 8))
 	_toast_panel.visible = false
-	root.add_child(_toast_panel)
+	toast_center.add_child(_toast_panel)
 
 	_toast_label = Label.new()
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toast_label.add_theme_font_size_override("font_size", 17)
-	_toast_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.98))
+	CuteUI.apply_display_font(_toast_label, 17, CuteUI.INK_DARK)
 	_toast_panel.add_child(_toast_label)
 
 	# Cozy Start Menu UI!
@@ -514,7 +516,7 @@ func _close_modals() -> void:
 
 
 func _show_toast(msg: String, dur: float = 3.2) -> void:
-	_toast_label.text = msg
+	_toast_label.text = "✦  %s  ✦" % msg
 	_toast_panel.visible = true
 	_toast_timer = dur
 
@@ -565,12 +567,14 @@ func _process(delta: float) -> void:
 		icon.position.y = 0.20 + sin(t + float(dt["phase"])) * 0.015
 
 	if _in_title_menu or _ui_open:
+		_prompt_panel.visible = false
 		return
 
 	var hit := _player.get_aim_ray(4.2)
 	var col = hit.get("collider", null) if not hit.is_empty() else null
 	if col and col.has_meta("hallway_exit"):
-		_hud_prompt.text = "MY BEDROOM DOOR"
+		_prompt_panel.visible = true
+		_hud_prompt.text = "♥ My Bedroom Door ♥"
 		_hud_sub.text = "[E] or [Left-Click] Step Out Into The Sorting Hallway"
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
 			SoundManager.play_sfx("door_open", 1.0, -2.0)
@@ -578,11 +582,13 @@ func _process(delta: float) -> void:
 			exit_to_hallway_requested.emit()
 	elif col and col.has_meta("room_trinket"):
 		var tinfo: Dictionary = col.get_meta("room_trinket")
+		_prompt_panel.visible = true
 		_hud_prompt.text = "★ %s ★" % str(tinfo.get("name", "Trinket"))
-		_hud_sub.text = "[E] Inspect  •  Gift from %s  •  Also in your Binder [Tab]" % str(tinfo.get("kid", "a Trick-or-Treater"))
+		_hud_sub.text = "[E] Inspect  ✦  Gift from %s  ✦  Also in your Binder [Tab]" % str(tinfo.get("kid", "a Trick-or-Treater"))
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
 			SoundManager.play_sfx("chain_jingle", randf_range(0.95, 1.15), -2.0)
 			_show_toast("★ %s: %s" % [str(tinfo.get("name", "")), str(tinfo.get("desc", "A prized sorting trinket!"))], 3.8)
 	else:
+		_prompt_panel.visible = false
 		_hud_prompt.text = ""
 		_hud_sub.text = ""

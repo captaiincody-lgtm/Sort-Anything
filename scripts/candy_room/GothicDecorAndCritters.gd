@@ -35,12 +35,14 @@ var _frank_idle_t: float = 0.0
 var _spiders: Array[Dictionary] = []
 var _rats: Array[Dictionary] = []
 var _candy_mgr: CandyManager
+var _player_node: Node3D = null
 var _rng := RandomNumberGenerator.new()
 
 
-func setup(candy_mgr: CandyManager, world_labels: WorldLabelOverlay = null) -> void:
+func setup(candy_mgr: CandyManager, world_labels: WorldLabelOverlay = null, player_node: Node3D = null) -> void:
 	_candy_mgr = candy_mgr
 	_world_labels = world_labels
+	_player_node = player_node
 	_rng.seed = 10312026
 	_build_spiderwebs()
 	_build_crt_tv()
@@ -225,12 +227,32 @@ func _build_cute_ceiling_jumping_spiders() -> void:
 
 func _build_bedroom_rats() -> void:
 	"""3 bedroom mouse-holes with cute interactive Rats!
-	Initially they peek out & scurry curiously; pay Sugar Coins & pat them on the head [E]
-	to turn them into Helper Rats that gather & sort matching candies into neat floor piles!"""
+	- Cheddar's mouse-hole is tucked behind the wooden dresser, and he stands right ON TOP of the dresser
+	  looking at you inquisitively with cute head-tilts!
+	- Strictly respects GameState.get_helper_rat_count() so ONLY 1 rat helps until you unlock Rat #2 & #3!"""
 	var hole_defs := [
-		{"home": Vector3(-6.75, 0.0, -2.5), "wall_off": Vector3(-0.36, 0.12, 0.0), "pile": Vector3(-3.3, 0.02, -4.2)},
-		{"home": Vector3(-6.75, 0.0, 3.6), "wall_off": Vector3(-0.36, 0.12, 0.0), "pile": Vector3(-0.2, 0.02, -4.2)},
-		{"home": Vector3(6.75, 0.0, -2.8), "wall_off": Vector3(0.36, 0.12, 0.0), "pile": Vector3(2.5, 0.02, -4.2)},
+		{
+			"home": Vector3(-6.75, 0.0, -2.5),
+			"hole_pos": Vector3(-7.11, 0.12, -2.5),
+			"floor_entry": Vector3(-6.75, 0.0, -2.5),
+			"pile": Vector3(-3.3, 0.02, -4.2),
+			"on_dresser": false,
+		},
+		{
+			# Cheddar: mouse-hole behind dresser, stands inquisitively right ON TOP of the dresser (Y=0.85)!
+			"home": Vector3(-6.44, 0.85, 3.10),
+			"hole_pos": Vector3(-7.11, 0.12, 3.60),
+			"floor_entry": Vector3(-5.78, 0.0, 3.10),
+			"pile": Vector3(-0.2, 0.02, -4.2),
+			"on_dresser": true,
+		},
+		{
+			"home": Vector3(6.75, 0.0, -2.8),
+			"hole_pos": Vector3(7.11, 0.12, -2.8),
+			"floor_entry": Vector3(6.75, 0.0, -2.8),
+			"pile": Vector3(2.5, 0.02, -4.2),
+			"on_dresser": false,
+		},
 	]
 	var hole_mat := StandardMaterial3D.new()
 	hole_mat.albedo_color = Color(0.02, 0.015, 0.03)
@@ -239,17 +261,19 @@ func _build_bedroom_rats() -> void:
 	for i in range(hole_defs.size()):
 		var hd: Dictionary = hole_defs[i]
 		var hpos: Vector3 = hd["home"]
+		var on_dresser: bool = bool(hd["on_dresser"])
 
-		# Interactive Mouse-Hole so player can always hire/pat the rat even while it's peeking at home!
+		# Visual Mouse-Hole along the baseboard (Cheddar's stays tucked behind the dresser!)
 		var hole_body := StaticBody3D.new()
-		hole_body.collision_layer = 4
-		hole_body.position = hpos + hd["wall_off"]
-		hole_body.set_meta("bedroom_rat", {"decor": self, "rat_idx": i})
-		var hcol := CollisionShape3D.new()
-		var hbox := BoxShape3D.new()
-		hbox.size = Vector3(0.65, 0.55, 0.65)
-		hcol.shape = hbox
-		hole_body.add_child(hcol)
+		hole_body.collision_layer = 4 if not on_dresser else 0
+		hole_body.position = hd["hole_pos"]
+		if not on_dresser:
+			hole_body.set_meta("bedroom_rat", {"decor": self, "rat_idx": i})
+			var hcol := CollisionShape3D.new()
+			var hbox := BoxShape3D.new()
+			hbox.size = Vector3(0.65, 0.55, 0.65)
+			hcol.shape = hbox
+			hole_body.add_child(hcol)
 
 		var hole_mi := MeshInstance3D.new()
 		var hm := BoxMesh.new()
@@ -261,17 +285,18 @@ func _build_bedroom_rats() -> void:
 
 		# Rat entity with clickable hitbox + cute bandana (shown when hired!) + happy hearts!
 		var rat_body := StaticBody3D.new()
+		rat_body.name = "BedroomRat_%s" % RAT_NAMES[i]
 		rat_body.collision_layer = 4
 		rat_body.position = hpos
 		rat_body.set_meta("bedroom_rat", {"decor": self, "rat_idx": i})
 		var rcol := CollisionShape3D.new()
 		var rbox := BoxShape3D.new()
-		rbox.size = Vector3(0.48, 0.36, 0.56)
+		rbox.size = Vector3(0.56, 0.44, 0.62)
 		rcol.shape = rbox
-		rcol.position = Vector3(0.0, 0.16, 0.0)
+		rcol.position = Vector3(0.0, 0.18, 0.0)
 		rat_body.add_child(rcol)
 
-		var rmesh := AssetHelper.instantiate_glb("res://assets/models/props/rat.glb", Vector3(1.12, 1.12, 1.12))
+		var rmesh := AssetHelper.instantiate_glb("res://assets/models/props/rat.glb", Vector3(1.16, 1.16, 1.16))
 		rat_body.add_child(rmesh)
 
 		# Cute Helper Rat Bandana Collar (revealed when hired!)
@@ -319,7 +344,8 @@ func _build_bedroom_rats() -> void:
 
 		var lbl_id := -1
 		if _world_labels != null:
-			lbl_id = _world_labels.register_label(rat_body, Vector3(0.0, 0.34, 0.0), "%s (Mouse-Hole Rat)" % RAT_NAMES[i], 12, Color(0.88, 0.84, 0.98), 6.2, true)
+			var init_txt := "%s (On the Dresser!)" % RAT_NAMES[i] if on_dresser else "%s (Mouse-Hole Rat)" % RAT_NAMES[i]
+			lbl_id = _world_labels.register_label(rat_body, Vector3(0.0, 0.38, 0.0), init_txt, 12, Color(1.0, 0.68, 0.86), 6.8, true)
 
 		_rats.append({
 			"idx": i,
@@ -329,25 +355,51 @@ func _build_bedroom_rats() -> void:
 			"hearts": hearts,
 			"label_id": lbl_id,
 			"home": hpos,
+			"floor_entry": hd["floor_entry"],
+			"on_dresser": on_dresser,
 			"pile_pos": hd["pile"],
 			"hired": false,
 			"target_type": -1,
 			"state": "peeking",
-			"timer": _rng.randf_range(6.0, 18.0),
+			"timer": _rng.randf_range(10.0, 22.0) if not on_dresser else _rng.randf_range(26.0, 44.0),
 			"target": Vector3.ZERO,
 			"carried_cids": [],
 			"drop_pos": Vector3.ZERO,
 			"hop": 0.0,
+			"hop_progress": 0.0,
+			"hop_from": hpos,
+			"hop_to": hpos,
+			"hop_next_state": "peeking",
+			"look_t": _rng.randf() * TAU,
 		})
 
 
+func get_active_hired_rat_count() -> int:
+	var n := 0
+	for r in _rats:
+		if r["hired"]:
+			n += 1
+	return n
+
+
+func has_open_rat_slot() -> bool:
+	return get_active_hired_rat_count() < GameState.get_helper_rat_count()
+
+
 func sync_hired_rats_from_state() -> void:
-	var hired_count := GameState.get_helper_rat_count()
-	for i in range(_rats.size()):
-		var r: Dictionary = _rats[i]
-		var should_hire := i < hired_count
-		if should_hire and not r["hired"]:
-			_activate_helper_rat(r, false)
+	"""Strictly syncs hired rats from GameState.hired_rat_indices — NEVER exceeds GameState.get_helper_rat_count()!"""
+	var allowed := GameState.get_helper_rat_count()
+
+	# First activate specifically saved hired rats (up to allowed cap)
+	for r_idx in GameState.hired_rat_indices:
+		if get_active_hired_rat_count() >= allowed:
+			break
+		if r_idx >= 0 and r_idx < _rats.size() and not _rats[r_idx]["hired"]:
+			_activate_helper_rat(_rats[r_idx], false)
+
+	# Refresh every rat's floating label so players immediately see open slots or crew-full status!
+	for r in _rats:
+		_update_rat_label(r)
 
 
 func is_rat_hired(rat_idx: int) -> bool:
@@ -372,16 +424,27 @@ func get_rat_status_text(rat_idx: int) -> String:
 			var cname: String = CandyCatalog.get_by_index(t_idx).get("name", "Candy")
 			return "Helper Rat %s (Sorting %s into a floor pile!)" % [r["name"], cname]
 		return "Helper Rat %s (Looking for candies to sort!)" % r["name"]
-	var cost := GameState.get_upgrade_cost("helper_rats")
-	if cost < 0:
-		return "%s (Bedroom Rat)" % r["name"]
-	return "%s the Bedroom Rat — Pay %d Coins & Pat on Head to Hire!" % [r["name"], cost]
+
+	var allowed := GameState.get_helper_rat_count()
+	var active := get_active_hired_rat_count()
+	if active < allowed:
+		return "%s — Pat on Head [E] to Recruit! (%d / %d Rat Slots Used)" % [r["name"], active, allowed]
+	if allowed == 0:
+		var cost := GameState.get_upgrade_cost("helper_rats")
+		return "%s the Curious Rat — Pay %d Coins & Pat on Head to Hire!" % [r["name"], cost]
+	var next_cost := GameState.get_upgrade_cost("helper_rats")
+	if next_cost > 0:
+		return "%s (Rat Crew Full %d/%d — Unlock Slot #%d on 555-SORT Phone for %d★!)" % [r["name"], active, allowed, allowed + 1, next_cost]
+	return "%s (Bedroom Rat)" % r["name"]
 
 
 func interact_with_rat(rat_idx: int) -> Dictionary:
 	"""Called when player presses [E] on a rat or its mouse-hole!
-	If unhired & player has enough coins -> pays, pats head, hires as Helper Rat!
-	If already hired -> gives an affectionate head pat & heart burst!"""
+	- Already hired -> affectionate head pat & heart burst!
+	- Open Helper Rat slot available (active < allowed) -> recruits THIS exact rat on head-pat!
+	- allowed == 0 (first rat!) -> pays 80★ to unlock Lv.1 & recruits ONLY THIS rat!
+	- Crew full (active >= allowed, allowed >= 1) -> affectionate pat ONLY; tells player to unlock
+	  another Helper Rat slot on the 555-SORT Wall Phone! (NEVER hires a 2nd rat without the upgrade!)"""
 	if rat_idx < 0 or rat_idx >= _rats.size():
 		return {"action": "none"}
 	var r: Dictionary = _rats[rat_idx]
@@ -390,17 +453,47 @@ func interact_with_rat(rat_idx: int) -> Dictionary:
 		rat_patted.emit(r["name"])
 		return {"action": "patted", "name": r["name"]}
 
-	var cost := GameState.get_upgrade_cost("helper_rats")
-	if cost < 0:
-		return {"action": "maxed", "name": r["name"]}
-	if not GameState.can_buy_upgrade("helper_rats"):
-		return {"action": "need_coins", "name": r["name"], "cost": cost}
+	var allowed := GameState.get_helper_rat_count()
+	var active := get_active_hired_rat_count()
 
-	if GameState.buy_upgrade("helper_rats"):
+	# Case 1: Player already unlocked a slot (e.g. via 555-SORT phone) -> recruit THIS rat!
+	if active < allowed:
+		GameState.register_hired_rat_index(rat_idx)
 		_activate_helper_rat(r, true)
 		rat_hired.emit(rat_idx, r["name"])
-		return {"action": "hired", "name": r["name"], "cost": cost}
-	return {"action": "none"}
+		for other in _rats:
+			_update_rat_label(other)
+		return {"action": "hired", "name": r["name"], "cost": 0}
+
+	# Case 2: First rat ever (allowed == 0) -> pay 80★ & pat right here to unlock Lv.1 and hire ONLY this rat!
+	if allowed == 0:
+		var cost := GameState.get_upgrade_cost("helper_rats")
+		if not GameState.can_buy_upgrade("helper_rats"):
+			return {"action": "need_coins", "name": r["name"], "cost": cost}
+		# Register this exact rat BEFORE buy_upgrade emits upgrades_changed so sync NEVER hires another rat!
+		if not GameState.hired_rat_indices.has(rat_idx):
+			GameState.hired_rat_indices.append(rat_idx)
+		if GameState.buy_upgrade("helper_rats"):
+			if not r["hired"]:
+				_activate_helper_rat(r, true)
+			else:
+				_play_rat_pat_effect(r)
+			rat_hired.emit(rat_idx, r["name"])
+			for other in _rats:
+				_update_rat_label(other)
+			return {"action": "hired", "name": r["name"], "cost": cost}
+		return {"action": "none"}
+
+	# Case 3: Crew is already at its unlocked limit (e.g., 1/1 or 2/2) -> cute pat ONLY, require upgrade!
+	_play_rat_pat_effect(r)
+	rat_patted.emit(r["name"])
+	return {
+		"action": "crew_full",
+		"name": r["name"],
+		"active": active,
+		"allowed": allowed,
+		"next_cost": GameState.get_upgrade_cost("helper_rats"),
+	}
 
 
 func _activate_helper_rat(r: Dictionary, with_pat: bool) -> void:
@@ -411,13 +504,31 @@ func _activate_helper_rat(r: Dictionary, with_pat: bool) -> void:
 
 	r["hired"] = true
 	(r["bandana"] as MeshInstance3D).visible = true
-	(r["node"] as Node3D).visible = true
-	r["state"] = "inspecting"
-	r["timer"] = 1.65
+	var node: Node3D = r["node"]
+	node.visible = true
+	node.rotation.x = 0.0
+	node.rotation.z = 0.0
 	_pick_new_type_for_rat(r)
+
+	# If Cheddar is standing on top of the dresser, let him joyfully hop down to the floor first!
+	if bool(r["on_dresser"]) and node.position.y > 0.25:
+		_start_rat_hop(r, node.position, r["floor_entry"], "inspecting")
+		r["timer"] = 1.25
+	else:
+		r["state"] = "inspecting"
+		r["timer"] = 1.65
+
 	if with_pat:
 		_play_rat_pat_effect(r)
 	_update_rat_label(r)
+
+
+func _start_rat_hop(r: Dictionary, from_pos: Vector3, to_pos: Vector3, next_state: String) -> void:
+	r["state"] = "hopping"
+	r["hop_progress"] = 0.0
+	r["hop_from"] = from_pos
+	r["hop_to"] = to_pos
+	r["hop_next_state"] = next_state
 
 
 func _play_rat_pat_effect(r: Dictionary) -> void:
@@ -442,11 +553,17 @@ func _update_rat_label(r: Dictionary) -> void:
 	if r["hired"]:
 		var t_idx: int = int(r["target_type"])
 		var cname: String = CandyCatalog.get_by_index(t_idx).get("name", "Candy") if t_idx >= 0 else "Candies"
-		_world_labels.update_label(r["label_id"], "★ Helper %s ★\nSorting %s" % [r["name"], cname], Color(0.62, 1.0, 0.72), true)
+		_world_labels.update_label(r["label_id"], "★ Helper %s ★\nSorting %s" % [r["name"], cname], Color(0.36, 0.82, 0.64), true)
 	else:
-		var cost := GameState.get_upgrade_cost("helper_rats")
-		var sub := "[E] Pay %d★ & Pat to Hire!" % cost if cost >= 0 else "Bedroom Rat"
-		_world_labels.update_label(r["label_id"], "%s\n%s" % [r["name"], sub], Color(0.90, 0.84, 1.0), true)
+		var allowed := GameState.get_helper_rat_count()
+		var active := get_active_hired_rat_count()
+		if active < allowed:
+			_world_labels.update_label(r["label_id"], "♥ %s ♥\n[E] Pat Head to Recruit!" % r["name"], Color(0.36, 0.84, 0.64), true)
+		elif allowed == 0:
+			var cost := GameState.get_upgrade_cost("helper_rats")
+			_world_labels.update_label(r["label_id"], "%s\n[E] Pay %d★ & Pat to Hire!" % [r["name"], cost], Color(1.0, 0.56, 0.76), true)
+		else:
+			_world_labels.update_label(r["label_id"], "%s (Crew %d/%d)\n[E] Pat • Upgrade on 555-SORT!" % [r["name"], active, allowed], Color(0.76, 0.60, 0.96), true)
 
 
 func _process(delta: float) -> void:
@@ -516,10 +633,32 @@ func _update_rats(delta: float) -> void:
 	if not _candy_mgr:
 		return
 	for r in _rats:
-		if r["hired"]:
+		if r["state"] == "hopping":
+			_step_rat_hop(r, delta)
+		elif r["hired"]:
 			_step_helper_rat(r, delta)
 		else:
 			_step_wild_rat(r, delta)
+
+
+func _step_rat_hop(r: Dictionary, delta: float) -> void:
+	"""Smooth cute parabolic hop down from or back up onto the wooden dresser!"""
+	var node: Node3D = r["node"]
+	r["hop_progress"] = minf(1.0, float(r["hop_progress"]) + delta * 2.4)
+	var t: float = float(r["hop_progress"])
+	var from_p: Vector3 = r["hop_from"]
+	var to_p: Vector3 = r["hop_to"]
+	var pos := from_p.lerp(to_p, t)
+	pos.y += sin(t * PI) * 0.34
+	node.position = pos
+	var flat_dir := Vector2(to_p.x - from_p.x, to_p.z - from_p.z)
+	if flat_dir.length_squared() > 0.0001:
+		node.rotation.y = lerp_angle(node.rotation.y, atan2(flat_dir.x, flat_dir.y), clampf(delta * 14.0, 0.0, 1.0))
+	node.rotation.x = lerpf(node.rotation.x, 0.0, clampf(delta * 10.0, 0.0, 1.0))
+	node.rotation.z = lerpf(node.rotation.z, 0.0, clampf(delta * 10.0, 0.0, 1.0))
+	if t >= 1.0:
+		node.position = to_p
+		r["state"] = str(r["hop_next_state"])
 
 
 func _step_helper_rat(r: Dictionary, delta: float) -> void:
@@ -596,16 +735,45 @@ func _step_helper_rat(r: Dictionary, delta: float) -> void:
 
 
 func _step_wild_rat(r: Dictionary, delta: float) -> void:
-	"""Unhired bedroom rat: peeks out of its mouse-hole (so you can walk up & hire it!)
-	and occasionally darts out to relocate a loose candy!"""
+	"""Unhired bedroom rat:
+	- Cheddar stands on top of the wooden dresser looking inquisitively right at the player with cute head-tilts!
+	- Floor rats peek curiously out of their mouse-holes and occasionally dart out to relocate a loose candy!"""
 	var node: Node3D = r["node"]
+	var on_dresser: bool = bool(r["on_dresser"])
 	match r["state"]:
 		"peeking":
-			# Sit visibly right outside mouse-hole peeking into the bedroom!
 			node.visible = true
-			node.position = r["home"]
-			node.rotation.y = (PI * 0.5 if (r["home"] as Vector3).x < 0.0 else -PI * 0.5) + sin(Time.get_ticks_msec() * 0.003 + float(r["idx"])) * 0.25
-			r["timer"] -= delta
+			r["look_t"] = float(r["look_t"]) + delta
+			var lt: float = float(r["look_t"])
+			var home_p: Vector3 = r["home"]
+
+			# Stand perched right on top of the dresser (or outside mouse-hole) with gentle curious bob!
+			var perk_bob := maxf(0.0, sin(lt * 2.8) - 0.72) * 0.06 if on_dresser else 0.0
+			node.position = home_p + Vector3(0.0, perk_bob, 0.0)
+
+			var default_yaw := PI * 0.5 if home_p.x < 0.0 else -PI * 0.5
+			var looking_at_player := false
+			if _player_node != null and is_instance_valid(_player_node):
+				var to_p := _player_node.global_position - node.global_position
+				var flat_dist := Vector2(to_p.x, to_p.z).length()
+				if on_dresser or flat_dist < 5.5:
+					looking_at_player = true
+					var target_yaw := atan2(to_p.x, to_p.z)
+					node.rotation.y = lerp_angle(node.rotation.y, target_yaw, clampf(delta * 5.2, 0.0, 1.0))
+					# Inquisitive head-tilt & upward curious gaze toward your eyes!
+					var tilt_target := sin(lt * 2.0) * (0.22 if on_dresser else 0.14)
+					var pitch_target := (-0.22 + sin(lt * 3.6) * 0.04) if on_dresser else (-0.14 + sin(lt * 3.2) * 0.03)
+					node.rotation.z = lerpf(node.rotation.z, tilt_target, clampf(delta * 6.0, 0.0, 1.0))
+					node.rotation.x = lerpf(node.rotation.x, pitch_target, clampf(delta * 6.0, 0.0, 1.0))
+			if not looking_at_player:
+				node.rotation.y = lerp_angle(node.rotation.y, default_yaw + sin(lt * 1.8) * 0.28, clampf(delta * 4.0, 0.0, 1.0))
+				node.rotation.z = lerpf(node.rotation.z, 0.0, clampf(delta * 5.0, 0.0, 1.0))
+				node.rotation.x = lerpf(node.rotation.x, 0.0, clampf(delta * 5.0, 0.0, 1.0))
+
+			# Keep Cheddar perched inquisitively on top of the dresser when player is nearby looking at him!
+			var player_watching := on_dresser and _player_node != null and is_instance_valid(_player_node) and _player_node.global_position.distance_to(home_p) < 4.8
+			if not player_watching:
+				r["timer"] -= delta
 			if r["timer"] <= 0.0:
 				var cid := _candy_mgr.find_random_loose_candy()
 				if cid < 0:
@@ -613,7 +781,10 @@ func _step_wild_rat(r: Dictionary, delta: float) -> void:
 					return
 				r["target_cid"] = cid
 				r["drop_pos"] = Vector3(_rng.randf_range(-4.5, 3.2), 0.02, _rng.randf_range(-1.4, 4.2))
-				r["state"] = "wild_fetch"
+				if on_dresser:
+					_start_rat_hop(r, home_p, r["floor_entry"], "wild_fetch")
+				else:
+					r["state"] = "wild_fetch"
 
 		"wild_fetch":
 			var cid: int = int(r.get("target_cid", -1))
@@ -648,9 +819,13 @@ func _step_wild_rat(r: Dictionary, delta: float) -> void:
 				rat_moved_candy.emit(cname)
 
 		"wild_return":
-			if _move_rat_toward(r, r["home"], 3.4, delta):
-				r["state"] = "peeking"
-				r["timer"] = _rng.randf_range(16.0, 32.0)
+			var return_target: Vector3 = r["floor_entry"] if on_dresser else r["home"]
+			if _move_rat_toward(r, return_target, 3.4, delta):
+				r["timer"] = _rng.randf_range(24.0, 42.0) if on_dresser else _rng.randf_range(16.0, 32.0)
+				if on_dresser:
+					_start_rat_hop(r, node.position, r["home"], "peeking")
+				else:
+					r["state"] = "peeking"
 
 
 func _move_rat_toward(r: Dictionary, target: Vector3, spd: float, delta: float) -> bool:
@@ -662,6 +837,8 @@ func _move_rat_toward(r: Dictionary, target: Vector3, spd: float, delta: float) 
 	var dir := to_t.normalized()
 	node.position += dir * spd * delta
 	node.rotation.y = lerp_angle(node.rotation.y, atan2(dir.x, dir.z), clampf(delta * 12.0, 0.0, 1.0))
+	node.rotation.x = lerpf(node.rotation.x, 0.0, clampf(delta * 10.0, 0.0, 1.0))
+	node.rotation.z = lerpf(node.rotation.z, 0.0, clampf(delta * 10.0, 0.0, 1.0))
 	r["hop"] += delta * 22.0
 	node.position.y = absf(sin(r["hop"])) * 0.03
 	return false

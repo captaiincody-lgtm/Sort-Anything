@@ -19,12 +19,13 @@ var best_combo: int = 0
 
 var trinkets_collected: Array[String] = []
 var delivered_types: Array[int] = []
+var hired_rat_indices: Array[int] = []
 
 # Streamlined tactile bedroom-sorting upgrades!
 var upgrades: Dictionary = {
 	"finger_pull": 0,  # Hold LMB to pull matching candies into fingers: 1 -> 2 -> 3 -> 4 -> 5
 	"hand_scoop": 0,   # Scoop pure same-type floor piles: 12 -> 16 -> 20 -> 24
-	"helper_rats": 0,  # Pay & pat bedroom mouse-hole rats to sort into piles: 0 -> 1 -> 2 -> 3
+	"helper_rats": 0,  # Max Helper Rats allowed at once: 0 -> 1 -> 2 -> 3
 	"rat_speed": 0,    # Gourmet cheddar boosts Helper Rat speed & multi-carry!
 	"tidy_aura": 0,    # Pure floor piles snap neater & easier to scoop!
 	"comfy_socks": 0,  # Cozy PJ walking speed around the bedroom!
@@ -47,7 +48,7 @@ const UPGRADE_DEFS: Dictionary = {
 	},
 	"helper_rats": {
 		"name": "Helper Rat Crew",
-		"desc": "Hire & pat a bedroom rat (or press [E] at a rat!) to sort matching candies into floor piles!",
+		"desc": "Unlock another Helper Rat slot (1 → 2 → 3), then pat a bedroom rat on the head [E] to recruit them!",
 		"max": 3,
 		"costs": [80, 220, 450],
 		"values_label": ["0 Rats", "1 Rat", "2 Rats", "3 Rats"],
@@ -256,6 +257,15 @@ func update_settings(
 	save_game()
 
 
+func register_hired_rat_index(rat_idx: int) -> void:
+	if rat_idx < 0 or hired_rat_indices.has(rat_idx):
+		return
+	if hired_rat_indices.size() >= get_helper_rat_count():
+		return
+	hired_rat_indices.append(rat_idx)
+	save_game()
+
+
 func save_game() -> void:
 	var data := {
 		"sugar_coins": sugar_coins,
@@ -265,6 +275,7 @@ func save_game() -> void:
 		"best_combo": best_combo,
 		"trinkets_collected": trinkets_collected,
 		"delivered_types": delivered_types,
+		"hired_rat_indices": hired_rat_indices,
 		"upgrades": upgrades,
 		"settings": {
 			"pet_chaos_enabled": pet_chaos_enabled,
@@ -312,6 +323,14 @@ func load_game() -> void:
 	if typeof(u) == TYPE_DICTIONARY:
 		for k in upgrades.keys():
 			upgrades[k] = clampi(int(u.get(k, 0)), 0, int(UPGRADE_DEFS[k]["max"]))
+	hired_rat_indices.clear()
+	var hr = parsed.get("hired_rat_indices", [])
+	if typeof(hr) == TYPE_ARRAY:
+		var max_allowed := get_helper_rat_count()
+		for item in hr:
+			var r_i := int(item)
+			if r_i >= 0 and not hired_rat_indices.has(r_i) and hired_rat_indices.size() < max_allowed:
+				hired_rat_indices.append(r_i)
 	var s = parsed.get("settings", {})
 	if typeof(s) == TYPE_DICTIONARY:
 		pet_chaos_enabled = bool(s.get("pet_chaos_enabled", true))
@@ -337,6 +356,7 @@ func reset_all_progress() -> void:
 	best_combo = 0
 	trinkets_collected.clear()
 	delivered_types.clear()
+	hired_rat_indices.clear()
 	for k in upgrades.keys():
 		upgrades[k] = 0
 	saved_room_state = {}

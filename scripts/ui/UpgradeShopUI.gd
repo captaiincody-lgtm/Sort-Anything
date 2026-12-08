@@ -1,9 +1,9 @@
 class_name UpgradeShopUI
 extends CanvasLayer
 
-## Retro Wall-Telephone Upgrade Order Hotline!
-## Pick up the wall telephone [E] (or press [U]), dial 555-SORT, tell them your order,
-## and get your sorting upgrades delivered right away!
+## Super-Cute Pastel Wall-Telephone Upgrade Order Hotline!
+## Pick up the wall telephone [E] (or press [U]), dial 555-SORT, chat with the friendly operator,
+## and order your cozy sorting upgrades!
 
 signal shop_closed()
 
@@ -31,7 +31,7 @@ func _build_ui() -> void:
 
 	var dim := ColorRect.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.06, 0.02, 0.12, 0.68)
+	dim.color = Color(0.24, 0.10, 0.28, 0.56)
 	_root.add_child(dim)
 
 	var panel := PanelContainer.new()
@@ -39,17 +39,11 @@ func _build_ui() -> void:
 	panel.anchor_right = 0.5
 	panel.anchor_top = 0.5
 	panel.anchor_bottom = 0.5
-	panel.offset_left = -370
-	panel.offset_right = 370
-	panel.offset_top = -280
-	panel.offset_bottom = 280
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.16, 0.08, 0.24, 0.97)
-	sb.border_color = Color(1.0, 0.52, 0.78)
-	sb.set_border_width_all(4)
-	sb.set_corner_radius_all(16)
-	sb.set_content_margin_all(20)
-	panel.add_theme_stylebox_override("panel", sb)
+	panel.offset_left = -395
+	panel.offset_right = 395
+	panel.offset_top = -305
+	panel.offset_bottom = 305
+	panel.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(CuteUI.CREAM_BG, CuteUI.PINK_BORDER, 30, 5, 9, 24, 18))
 	_root.add_child(panel)
 
 	var vbox := VBoxContainer.new()
@@ -57,41 +51,55 @@ func _build_ui() -> void:
 	panel.add_child(vbox)
 
 	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 10)
 	vbox.add_child(header)
 
 	var title := Label.new()
-	title.text = "☎  SORTING HOTLINE — 555-SORT"
-	title.add_theme_font_size_override("font_size", 24)
-	title.add_theme_color_override("font_color", Color(1.0, 0.78, 0.92))
+	title.text = "☎  Sorting Hotline — 555-SORT  ♥"
+	CuteUI.apply_display_font(title, 26, CuteUI.INK_ACCENT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 
+	var coin_pill := PanelContainer.new()
+	coin_pill.add_theme_stylebox_override("panel", CuteUI.make_pill_box(Color(1.0, 0.93, 0.62), CuteUI.GOLD_BORDER, 18, 2, 14, 5))
+	header.add_child(coin_pill)
+
 	_coins_lbl = Label.new()
-	_coins_lbl.add_theme_font_size_override("font_size", 21)
-	_coins_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.28))
-	header.add_child(_coins_lbl)
+	CuteUI.apply_display_font(_coins_lbl, 20, CuteUI.INK_GOLD)
+	coin_pill.add_child(_coins_lbl)
+
+	# Cute Operator Speech Bubble!
+	var op_bubble := PanelContainer.new()
+	op_bubble.add_theme_stylebox_override("panel", CuteUI.make_pill_box(Color(1.0, 0.92, 0.97), Color(1.0, 0.72, 0.86), 18, 2, 14, 8))
+	vbox.add_child(op_bubble)
 
 	_operator_lbl = Label.new()
-	_operator_lbl.text = "\"Hey! Thanks for calling 555-SORT! Tell us what upgrade you'd like to order!\""
-	_operator_lbl.add_theme_font_size_override("font_size", 14)
-	_operator_lbl.add_theme_color_override("font_color", Color(0.95, 0.86, 1.0))
-	vbox.add_child(_operator_lbl)
+	_operator_lbl.text = "\"Hiya! Thanks for calling 555-SORT! Tell us what cozy upgrade you'd like to order! ♥\""
+	_operator_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	CuteUI.apply_body_font(_operator_lbl, 14, CuteUI.INK_DARK)
+	op_bubble.add_child(_operator_lbl)
 
 	_list_box = VBoxContainer.new()
-	_list_box.add_theme_constant_override("separation", 9)
+	_list_box.add_theme_constant_override("separation", 8)
 	_list_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(_list_box)
 
-	for key in ["finger_pull", "hand_scoop", "helper_rats", "rat_speed", "tidy_aura", "comfy_socks"]:
+	var row_palettes := [
+		[CuteUI.PEACH_CARD, CuteUI.PEACH_BORDER],
+		[CuteUI.MINT_CARD, CuteUI.MINT_BORDER],
+		[CuteUI.LAVENDER_CARD, CuteUI.LAVENDER_BORDER],
+		[CuteUI.BUTTER_BG, CuteUI.GOLD_BORDER],
+		[CuteUI.CREAM_SOFT, CuteUI.PINK_BORDER],
+		[Color(0.92, 0.96, 1.00, 0.96), CuteUI.SKY_BORDER],
+	]
+	var keys := ["finger_pull", "hand_scoop", "helper_rats", "rat_speed", "tidy_aura", "comfy_socks"]
+	for idx in range(keys.size()):
+		var key: String = keys[idx]
 		var def: Dictionary = GameState.UPGRADE_DEFS[key]
+		var pal: Array = row_palettes[idx % row_palettes.size()]
+
 		var row_panel := PanelContainer.new()
-		var rsb := StyleBoxFlat.new()
-		rsb.bg_color = Color(0.24, 0.12, 0.34, 0.9)
-		rsb.border_color = Color(0.88, 0.48, 0.78, 0.65)
-		rsb.set_border_width_all(2)
-		rsb.set_corner_radius_all(10)
-		rsb.set_content_margin_all(10)
-		row_panel.add_theme_stylebox_override("panel", rsb)
+		row_panel.add_theme_stylebox_override("panel", CuteUI.make_pill_box(pal[0], pal[1], 18, 2, 14, 8))
 		_list_box.add_child(row_panel)
 
 		var row := HBoxContainer.new()
@@ -100,39 +108,39 @@ func _build_ui() -> void:
 
 		var info_v := VBoxContainer.new()
 		info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_v.add_theme_constant_override("separation", 2)
 		row.add_child(info_v)
 
 		var name_lbl := Label.new()
-		name_lbl.text = def["name"]
-		name_lbl.add_theme_font_size_override("font_size", 16)
-		name_lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.88))
+		name_lbl.text = "✦ " + str(def["name"])
+		CuteUI.apply_display_font(name_lbl, 17, CuteUI.INK_DARK)
 		info_v.add_child(name_lbl)
 
 		var desc_lbl := Label.new()
 		desc_lbl.text = def["desc"]
-		desc_lbl.add_theme_font_size_override("font_size", 12)
-		desc_lbl.add_theme_color_override("font_color", Color(0.88, 0.80, 0.96))
+		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		CuteUI.apply_body_font(desc_lbl, 12, CuteUI.INK_MID)
 		info_v.add_child(desc_lbl)
 
 		var st_lbl := Label.new()
-		st_lbl.custom_minimum_size = Vector2(96, 0)
+		st_lbl.custom_minimum_size = Vector2(108, 0)
 		st_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		st_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		st_lbl.add_theme_font_size_override("font_size", 14)
-		st_lbl.add_theme_color_override("font_color", Color(0.55, 0.98, 0.78))
+		CuteUI.apply_display_font(st_lbl, 14, Color(0.18, 0.56, 0.42))
 		row.add_child(st_lbl)
 		_status_labels[key] = st_lbl
 
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(142, 40)
-		btn.add_theme_font_size_override("font_size", 14)
+		btn.custom_minimum_size = Vector2(150, 42)
+		CuteUI.style_jelly_button(btn, Color(0.66, 0.96, 0.80), CuteUI.MINT_BORDER, 15, true, 18)
 		btn.pressed.connect(func(): _on_buy(key))
 		row.add_child(btn)
 		_buttons[key] = btn
 
 	var close_btn := Button.new()
 	close_btn.text = "☎  Hang Up Phone  [U / Esc]"
-	close_btn.custom_minimum_size = Vector2(260, 40)
+	close_btn.custom_minimum_size = Vector2(280, 46)
+	CuteUI.style_jelly_button(close_btn, Color(1.00, 0.78, 0.88), CuteUI.PINK_BORDER, 18, true, 22)
 	close_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	close_btn.pressed.connect(close_shop)
 	vbox.add_child(close_btn)
@@ -141,7 +149,7 @@ func _build_ui() -> void:
 func open_shop() -> void:
 	visible = true
 	if _operator_lbl:
-		_operator_lbl.text = "\"Hey! Thanks for calling 555-SORT! Tell us what upgrade you'd like to order!\""
+		_operator_lbl.text = "\"Hiya! Thanks for calling 555-SORT! Tell us what cozy upgrade you'd like to order! ♥\""
 	refresh()
 
 
@@ -178,5 +186,8 @@ func _on_buy(key: String) -> void:
 		SoundManager.play_sfx("upgrade_buy", 1.0, -2.0)
 		var def: Dictionary = GameState.UPGRADE_DEFS[key]
 		if _operator_lbl:
-			_operator_lbl.text = "\"Got it! One '%s' coming right up — enjoy!\"" % def["name"]
+			if key == "helper_rats":
+				_operator_lbl.text = "\"Yay!! Helper Rat slot #%d unlocked — go pat Cheddar on the dresser (or any rat) on the head [E] to recruit them! ♥\"" % GameState.get_helper_rat_count()
+			else:
+				_operator_lbl.text = "\"Got it!! One '%s' coming right up — have fun sorting! ♥\"" % def["name"]
 		refresh()

@@ -1,10 +1,9 @@
 class_name WorldLabelOverlay
 extends CanvasLayer
 
-## Crisp 2D Projected World Labels rendered at layer = 8 (ABOVE the pixel-art camera shader at layer = 5,
+## Cutesy Bubbly Speech-Bubble World Labels rendered at layer = 8 (ABOVE the pixel-art camera shader at layer = 5,
 ## BELOW main HUD at layer = 10)!
-## Keeps the 3D scene richly pixelated while making ALL in-world signs, door plaques, jar counters,
-## and trick-or-treater speech bubbles 100% razor-sharp and effortlessly readable at any distance!
+## Warm marshmallow-cream pills with pastel borders & crisp rounded VarelaRound lettering.
 
 var _entries: Array[Dictionary] = []
 var _container: Control
@@ -18,28 +17,44 @@ func _ready() -> void:
 	add_child(_container)
 
 
+func _make_bubble_style(accent: Color) -> StyleBoxFlat:
+	var border_col := Color(
+		clampf(accent.r, 0.35, 1.0),
+		clampf(accent.g, 0.35, 1.0),
+		clampf(accent.b, 0.35, 1.0),
+		0.96
+	)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(1.00, 0.97, 0.95, 0.93)
+	sb.border_color = border_col
+	sb.border_width_left = 2
+	sb.border_width_right = 2
+	sb.border_width_top = 2
+	sb.border_width_bottom = 4
+	sb.set_corner_radius_all(15)
+	sb.shadow_color = Color(0.28, 0.12, 0.26, 0.22)
+	sb.shadow_size = 5
+	sb.shadow_offset = Vector2(0, 2)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	return sb
+
+
 func register_label(
 	target_node: Node3D,
 	local_offset: Vector3,
 	text: String,
-	font_size: int = 14,
-	color: Color = Color(1.0, 0.96, 0.86),
+	font_size: int = 13,
+	color: Color = Color(1.0, 0.62, 0.80),
 	max_dist: float = 12.0,
 	show_pill_bg: bool = true
 ) -> int:
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if show_pill_bg:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.10, 0.05, 0.16, 0.78)
-		sb.border_color = Color(0.68, 0.50, 0.85, 0.55)
-		sb.set_border_width_all(1)
-		sb.set_corner_radius_all(6)
-		sb.content_margin_left = 7
-		sb.content_margin_right = 7
-		sb.content_margin_top = 3
-		sb.content_margin_bottom = 3
-		panel.add_theme_stylebox_override("panel", sb)
+		panel.add_theme_stylebox_override("panel", _make_bubble_style(color))
 	else:
 		panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 
@@ -47,10 +62,10 @@ func register_label(
 	lbl.text = text
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lbl.add_theme_font_size_override("font_size", font_size)
-	lbl.add_theme_color_override("font_color", color)
-	lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.02, 0.10))
-	lbl.add_theme_constant_override("outline_size", 4)
+	if show_pill_bg:
+		CuteUI.apply_body_font(lbl, font_size, CuteUI.INK_DARK)
+	else:
+		CuteUI.apply_body_font(lbl, font_size, color, Color(0.22, 0.08, 0.24), 4)
 	panel.add_child(lbl)
 	_container.add_child(panel)
 
@@ -62,6 +77,7 @@ func register_label(
 		"label": lbl,
 		"max_dist": max_dist,
 		"visible_flag": true,
+		"show_pill_bg": show_pill_bg,
 	})
 	return idx
 
@@ -71,12 +87,16 @@ func update_label(idx: int, text: String, color: Color = Color(-1, -1, -1), visi
 		return
 	var e: Dictionary = _entries[idx]
 	var lbl: Label = e["label"]
+	var panel: PanelContainer = e["panel"]
 	lbl.text = text
 	if color.r >= 0.0:
-		lbl.add_theme_color_override("font_color", color)
+		if bool(e.get("show_pill_bg", true)):
+			panel.add_theme_stylebox_override("panel", _make_bubble_style(color))
+		else:
+			lbl.add_theme_color_override("font_color", color)
 	e["visible_flag"] = visible_flag
 	if not visible_flag:
-		(e["panel"] as Control).visible = false
+		panel.visible = false
 
 
 func _process(_delta: float) -> void:
@@ -111,6 +131,5 @@ func _process(_delta: float) -> void:
 		var sz := panel.get_combined_minimum_size()
 		panel.size = sz
 		panel.position = screen_pos - Vector2(sz.x * 0.5, sz.y * 0.5)
-		# Gentle alpha fade near max distance so labels never pop abruptly
 		var alpha := clampf((max_d - dist) / maxf(1.5, max_d * 0.25), 0.0, 1.0)
 		panel.modulate.a = alpha

@@ -12,6 +12,7 @@ var _pause_ui: PauseSettingsUI
 var _pixel_overlay: ColorRect
 var _hud_prompt: Label
 var _hud_sub: Label
+var _prompt_panel: PanelContainer
 var _toast_label: Label
 var _toast_panel: PanelContainer
 var _toast_timer: float = 0.0
@@ -395,93 +396,82 @@ func _setup_ui() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(root)
 
-	# Top title bar
+	# Top bubbly cozy cloud bar!
+	var header_center := CenterContainer.new()
+	header_center.anchor_left = 0.0
+	header_center.anchor_right = 1.0
+	header_center.offset_top = 14
+	header_center.offset_bottom = 68
+	header_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(header_center)
+
 	var header := PanelContainer.new()
-	header.anchor_left = 0.5
-	header.anchor_right = 0.5
-	header.offset_left = -280
-	header.offset_right = 280
-	header.offset_top = 16
-	header.offset_bottom = 72
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.16, 0.08, 0.24, 0.86)
-	sb.border_color = Color(1.0, 0.65, 0.22)
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(12)
-	sb.set_content_margin_all(10)
-	header.add_theme_stylebox_override("panel", sb)
-	root.add_child(header)
+	header.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(CuteUI.CREAM_BG, CuteUI.PEACH_BORDER, 22, 3, 6, 22, 8))
+	header_center.add_child(header)
 
 	var hlbl := Label.new()
-	hlbl.text = "THE SORTING HALLWAY  •  ★ %d Coins  •  [WASD] Walk  [E/Click] Open Door  [Esc] Menu" % GameState.sugar_coins
+	hlbl.text = "♥  The Sorting Hallway  ✦  ★ %d Coins  ✦  [WASD] Walk  [E / Click] Open Door  [Esc] Menu" % GameState.sugar_coins
 	hlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hlbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hlbl.add_theme_font_size_override("font_size", 14)
-	hlbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.78))
+	CuteUI.apply_body_font(hlbl, 14, CuteUI.INK_DARK)
 	header.add_child(hlbl)
 
-	var cross := ColorRect.new()
-	cross.anchor_left = 0.5
-	cross.anchor_right = 0.5
-	cross.anchor_top = 0.5
-	cross.anchor_bottom = 0.5
-	cross.offset_left = -4
-	cross.offset_right = 4
-	cross.offset_top = -4
-	cross.offset_bottom = 4
-	cross.color = Color(1.0, 0.95, 0.80, 0.9)
-	cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cross := CuteUI.make_cute_crosshair()
 	root.add_child(cross)
 
+	var prompt_center := CenterContainer.new()
+	prompt_center.anchor_left = 0.0
+	prompt_center.anchor_right = 1.0
+	prompt_center.anchor_top = 0.5
+	prompt_center.anchor_bottom = 0.5
+	prompt_center.offset_top = 20
+	prompt_center.offset_bottom = 104
+	prompt_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(prompt_center)
+
+	_prompt_panel = PanelContainer.new()
+	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt_panel.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(CuteUI.CREAM_BG, CuteUI.PINK_BORDER, 20, 3, 5, 18, 7))
+	_prompt_panel.visible = false
+	prompt_center.add_child(_prompt_panel)
+
+	var pv := VBoxContainer.new()
+	pv.alignment = BoxContainer.ALIGNMENT_CENTER
+	pv.add_theme_constant_override("separation", 2)
+	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt_panel.add_child(pv)
+
 	_hud_prompt = Label.new()
-	_hud_prompt.anchor_left = 0.5
-	_hud_prompt.anchor_right = 0.5
-	_hud_prompt.anchor_top = 0.5
-	_hud_prompt.anchor_bottom = 0.5
-	_hud_prompt.offset_left = -280
-	_hud_prompt.offset_right = 280
-	_hud_prompt.offset_top = 20
-	_hud_prompt.offset_bottom = 52
 	_hud_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hud_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud_prompt.add_theme_font_size_override("font_size", 20)
-	_hud_prompt.add_theme_color_override("font_outline_color", Color(0.12, 0.05, 0.20))
-	_hud_prompt.add_theme_constant_override("outline_size", 5)
-	root.add_child(_hud_prompt)
+	CuteUI.apply_display_font(_hud_prompt, 19, CuteUI.INK_DARK)
+	pv.add_child(_hud_prompt)
 
 	_hud_sub = Label.new()
-	_hud_sub.anchor_left = 0.5
-	_hud_sub.anchor_right = 0.5
-	_hud_sub.anchor_top = 0.5
-	_hud_sub.anchor_bottom = 0.5
-	_hud_sub.offset_left = -280
-	_hud_sub.offset_right = 280
-	_hud_sub.offset_top = 48
-	_hud_sub.offset_bottom = 76
 	_hud_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hud_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud_sub.add_theme_font_size_override("font_size", 15)
-	_hud_sub.add_theme_color_override("font_color", Color(1.0, 0.86, 0.35))
-	root.add_child(_hud_sub)
+	CuteUI.apply_body_font(_hud_sub, 14, CuteUI.INK_ACCENT)
+	pv.add_child(_hud_sub)
+
+	var toast_center := CenterContainer.new()
+	toast_center.anchor_left = 0.0
+	toast_center.anchor_right = 1.0
+	toast_center.offset_top = 82
+	toast_center.offset_bottom = 138
+	toast_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(toast_center)
 
 	_toast_panel = PanelContainer.new()
-	_toast_panel.anchor_left = 0.5
-	_toast_panel.anchor_right = 0.5
-	_toast_panel.offset_left = -290
-	_toast_panel.offset_right = 290
-	_toast_panel.offset_top = 92
-	_toast_panel.offset_bottom = 142
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toast_panel.add_theme_stylebox_override("panel", sb)
+	_toast_panel.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(CuteUI.BUTTER_BG, CuteUI.PINK_BORDER, 22, 3, 6, 20, 8))
 	_toast_panel.visible = false
-	root.add_child(_toast_panel)
+	toast_center.add_child(_toast_panel)
 
 	_toast_label = Label.new()
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toast_label.add_theme_font_size_override("font_size", 17)
-	_toast_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.72))
+	CuteUI.apply_display_font(_toast_label, 17, CuteUI.INK_DARK)
 	_toast_panel.add_child(_toast_label)
 
 	_pause_ui = PauseSettingsUI.new()
@@ -564,6 +554,7 @@ func _process(delta: float) -> void:
 			aimed_door = col.get_meta("hall_door")
 
 	if not aimed_door.is_empty():
+		_prompt_panel.visible = true
 		_hud_prompt.text = aimed_door["title"]
 		if aimed_door["id"] == "player_bedroom":
 			_hud_sub.text = "[E] or [Left-Click] Go Back Inside Your Bedroom (View Earned Trinkets!)"
@@ -579,13 +570,15 @@ func _process(delta: float) -> void:
 				enter_room_requested.emit(aimed_door["id"])
 			else:
 				SoundManager.play_sfx("door_knock", randf_range(0.95, 1.06), -2.0)
-				_toast_label.text = "%s — %s!" % [aimed_door["title"], aimed_door["subtitle"]]
+				_toast_label.text = "✦  %s — %s!  ✦" % [aimed_door["title"], aimed_door["subtitle"]]
 				_toast_panel.visible = true
 				_toast_timer = 3.0
 	else:
 		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
-			_hud_prompt.text = "Click anywhere to look around"
-			_hud_sub.text = "[WASD] Walk  •  [Esc] Pause & Settings"
+			_prompt_panel.visible = true
+			_hud_prompt.text = "Click anywhere to look around ♥"
+			_hud_sub.text = "[WASD] Walk  ✦  [Esc] Pause & Settings"
 		else:
+			_prompt_panel.visible = false
 			_hud_prompt.text = ""
 			_hud_sub.text = ""

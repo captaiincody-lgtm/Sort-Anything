@@ -71,7 +71,7 @@ func _ready() -> void:
 	_decor = GothicDecorAndCritters.new()
 	_decor.name = "GothicDecorAndCritters"
 	add_child(_decor)
-	_decor.setup(_candy_mgr, _world_labels)
+	_decor.setup(_candy_mgr, _world_labels, _player)
 	_decor.rat_moved_candy.connect(_on_rat_moved_candy)
 	_decor.rat_hired.connect(_on_rat_hired)
 
@@ -753,20 +753,40 @@ func _handle_aim_and_interactions() -> void:
 		var rmeta: Dictionary = collider.get_meta("bedroom_rat")
 		var r_idx: int = int(rmeta["rat_idx"])
 		var status := _decor.get_rat_status_text(r_idx)
-		var sub := "[E] Pat %s on the head! ♥" % _decor.get_rat_name(r_idx) if _decor.is_rat_hired(r_idx) else "[E] Pay Sugar Coins & Pat on Head to Hire!"
-		_hud.set_prompt(status, sub, Color(0.68, 1.0, 0.78) if _decor.is_rat_hired(r_idx) else Color(1.0, 0.88, 0.42))
+		var sub := ""
+		var prompt_col := Color(1.0, 0.72, 0.86)
+		if _decor.is_rat_hired(r_idx):
+			sub = "[E] Pat %s on the head! ♥" % _decor.get_rat_name(r_idx)
+			prompt_col = Color(0.45, 0.92, 0.72)
+		elif _decor.has_open_rat_slot():
+			sub = "[E] Pat %s on the head to recruit into your open Helper Rat slot! ♥" % _decor.get_rat_name(r_idx)
+			prompt_col = Color(0.45, 0.95, 0.76)
+		elif GameState.get_helper_rat_count() == 0:
+			sub = "[E] Pay Sugar Coins & Pat on Head to Hire!"
+			prompt_col = Color(1.0, 0.78, 0.42)
+		else:
+			sub = "[E] Give %s a friendly pat! (Call 555-SORT on Wall Phone to unlock another rat slot)" % _decor.get_rat_name(r_idx)
+			prompt_col = Color(0.84, 0.68, 1.0)
+		_hud.set_prompt(status, sub, prompt_col)
 		if Input.is_action_just_pressed("interact"):
 			var res := _decor.interact_with_rat(r_idx)
 			match res.get("action", ""):
 				"hired":
 					_player.pulse_hand("pat")
-					_hud.show_toast("♥ You gave %s a gentle head pat! They're looking at the candies and sorting them into floor piles! ♥" % res["name"], 4.8, Color(0.55, 1.0, 0.72))
+					_hud.show_toast("♥ You gave %s a gentle head pat! They're looking at the candies and sorting them into floor piles! ♥" % res["name"], 4.8, CuteUI.MINT_BORDER)
 					_refresh_progress_hud()
 				"patted":
 					_player.pulse_hand("pat")
-					_hud.show_toast("♥ %s squeaks happily from your head pat! ♥" % res["name"], 2.4, Color(1.0, 0.65, 0.85))
+					_hud.show_toast("♥ %s squeaks happily from your head pat! ♥" % res["name"], 2.4, CuteUI.PINK_BORDER)
+				"crew_full":
+					_player.pulse_hand("pat")
+					var nc: int = int(res.get("next_cost", -1))
+					if nc > 0:
+						_hud.show_toast("♥ %s loves the head pat! Rat Crew is full (%d/%d) — dial 555-SORT on the Wall Phone to unlock another rat (%d★)!" % [res["name"], int(res["active"]), int(res["allowed"]), nc], 4.6, CuteUI.LAVENDER_BORDER)
+					else:
+						_hud.show_toast("♥ %s squeaks happily from your head pat! ♥" % res["name"], 2.4, CuteUI.PINK_BORDER)
 				"need_coins":
-					_hud.show_toast("Need %d Sugar Coins to hire %s! Sort candies into jars to earn coins." % [int(res["cost"]), res["name"]], 3.0, Color(1.0, 0.62, 0.25))
+					_hud.show_toast("Need %d Sugar Coins to hire %s! Sort candies into jars to earn coins." % [int(res["cost"]), res["name"]], 3.0, CuteUI.PEACH_BORDER)
 		return
 
 	# 3. Old Retro CRT TV (Volume Dial — silent unless turned up!)

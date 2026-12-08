@@ -88,16 +88,18 @@ class HangingTrinketWidget extends Control:
 		var chain_len := 36.0
 		var bob := pivot + Vector2(sin(_angle), cos(_angle)) * chain_len
 
-		# Recessed dark parchment pocket shadow behind hanging trinket
-		draw_rect(Rect2(6, 4, size.x - 12, size.y - 8), Color(0.16, 0.11, 0.20, 0.55), true)
-		var border_col := Color(1.0, 0.84, 0.34, 0.85) if (_hovered and unlocked) else Color(0.45, 0.34, 0.52, 0.5)
-		draw_rect(Rect2(6, 4, size.x - 12, size.y - 8), border_col, false, 2.0)
+		# Cute pastel blush charm pocket with rounded border!
+		var pocket := Rect2(6, 4, size.x - 12, size.y - 8)
+		var fill_col := Color(1.00, 0.93, 0.97, 0.92) if unlocked else Color(0.95, 0.90, 0.96, 0.72)
+		draw_rect(pocket, fill_col, true)
+		var border_col := CuteUI.PINK_BORDER if (_hovered and unlocked) else Color(0.90, 0.72, 0.86, 0.88)
+		draw_rect(pocket, border_col, false, 2.5 if (_hovered and unlocked) else 2.0)
 
-		# Brass Mounting Grommet / Eyelet at top of slot
-		draw_circle(pivot, 5.5, Color(0.86, 0.68, 0.28))
-		draw_circle(pivot, 2.5, Color(0.18, 0.12, 0.22))
+		# Rose-Gold Mounting Grommet / Eyelet at top of slot
+		draw_circle(pivot, 6.0, Color(1.00, 0.72, 0.44))
+		draw_circle(pivot, 2.6, Color(0.55, 0.28, 0.42))
 
-		# Segmented Metal Chain Links from pivot down to trinket!
+		# Segmented Shiny Silver Metal Chain Links from pivot down to trinket!
 		var links := 5
 		for i in range(links):
 			var t0 := float(i) / float(links)
@@ -105,36 +107,35 @@ class HangingTrinketWidget extends Control:
 			var p0 := pivot.lerp(bob, t0)
 			var p1 := pivot.lerp(bob, t1)
 			var mid := (p0 + p1) * 0.5
-			var link_col := Color(0.76, 0.78, 0.86) if (i % 2 == 0) else Color(0.55, 0.58, 0.68)
+			var link_col := Color(0.76, 0.78, 0.88) if (i % 2 == 0) else Color(0.56, 0.58, 0.70)
 			draw_line(p0, p1, link_col, 3.0 if (i % 2 == 0) else 2.0)
-			draw_circle(mid, 2.4, link_col)
+			draw_circle(mid, 2.5, link_col)
 
-		# Draw the hanging Trinket (or mysterious locked silhouette!)
+		# Draw the hanging Trinket (or mysterious cute pastel silhouette!)
 		var icon_sz := Vector2(54, 54)
 		var icon_center := bob + Vector2(sin(_angle), cos(_angle)) * 22.0
 
 		if unlocked and _glow_t > 0.01:
-			var acc: Color = trinket_info.get("color", Color(1.0, 0.86, 0.3))
-			draw_circle(icon_center, 30.0 + _glow_t * 8.0, Color(acc.r, acc.g, acc.b, _glow_t * 0.42))
-			# Cute tiny orbiting sparkle pixels!
+			var acc: Color = trinket_info.get("color", Color(1.0, 0.66, 0.84))
+			draw_circle(icon_center, 30.0 + _glow_t * 8.0, Color(acc.r, acc.g, acc.b, _glow_t * 0.40))
 			for s_i in range(4):
 				var sa := _sparkle_phase + float(s_i) * PI * 0.5
 				var sp := icon_center + Vector2(cos(sa), sin(sa)) * (26.0 + (1.0 - _glow_t) * 14.0)
-				draw_rect(Rect2(sp - Vector2(2, 2), Vector2(4, 4)), Color(1.0, 0.96, 0.55, _glow_t))
+				draw_circle(sp, 3.2, Color(1.0, 0.86, 0.35, _glow_t))
 
 		if icon_tex:
 			draw_set_transform(icon_center, -_angle, Vector2.ONE)
-			var tint := Color.WHITE if unlocked else Color(0.08, 0.05, 0.12, 0.52)
+			var tint := Color.WHITE if unlocked else Color(0.58, 0.46, 0.64, 0.34)
 			draw_texture_rect(icon_tex, Rect2(-icon_sz * 0.5, icon_sz), false, tint)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-		# Tiny label along bottom of slot
-		var font := ThemeDB.fallback_font
+		# Cute rounded label along bottom of slot
+		var font := CuteUI.get_body_font()
 		var lbl := str(trinket_info.get("name", "???")) if unlocked else "???"
 		if lbl.length() > 15:
 			lbl = lbl.substr(0, 14) + "…"
-		var col := Color(1.0, 0.95, 0.80) if unlocked else Color(0.55, 0.48, 0.62)
-		draw_string(font, Vector2(8, size.y - 12), lbl, HORIZONTAL_ALIGNMENT_CENTER, size.x - 16, 11, col)
+		var col := CuteUI.INK_DARK if unlocked else Color(0.62, 0.50, 0.66)
+		draw_string(font, Vector2(8, size.y - 11), lbl, HORIZONTAL_ALIGNMENT_CENTER, size.x - 16, 11, col)
 
 
 var _widgets: Array[HangingTrinketWidget] = []
@@ -159,26 +160,20 @@ func _build_ui() -> void:
 
 	var dim := ColorRect.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.04, 0.02, 0.08, 0.78)
+	dim.color = Color(0.24, 0.10, 0.28, 0.58)
 	root.add_child(dim)
 
-	# Outer Leather-Bound Gothic Binder Cover!
+	# Plush Strawberry-Milk Binder Cover!
 	var cover := PanelContainer.new()
 	cover.anchor_left = 0.5
 	cover.anchor_right = 0.5
 	cover.anchor_top = 0.5
 	cover.anchor_bottom = 0.5
-	cover.offset_left = -480
-	cover.offset_right = 480
-	cover.offset_top = -315
-	cover.offset_bottom = 315
-	var cover_sb := StyleBoxFlat.new()
-	cover_sb.bg_color = Color(0.20, 0.10, 0.16, 0.98)
-	cover_sb.border_color = Color(0.84, 0.64, 0.24)
-	cover_sb.set_border_width_all(5)
-	cover_sb.set_corner_radius_all(18)
-	cover_sb.set_content_margin_all(16)
-	cover.add_theme_stylebox_override("panel", cover_sb)
+	cover.offset_left = -490
+	cover.offset_right = 490
+	cover.offset_top = -325
+	cover.offset_bottom = 325
+	cover.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(Color(1.00, 0.84, 0.92, 0.98), CuteUI.PINK_BORDER, 30, 5, 10, 20, 16))
 	root.add_child(cover)
 
 	var outer_v := VBoxContainer.new()
@@ -187,33 +182,31 @@ func _build_ui() -> void:
 
 	# Header bar
 	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 12)
 	outer_v.add_child(header)
 
 	var tab_badge := Label.new()
-	tab_badge.text = "  ★ SPREAD 1: HALLOWEEN CANDY TRINKETS ★"
-	tab_badge.add_theme_font_size_override("font_size", 22)
-	tab_badge.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42))
+	tab_badge.text = "♥  Spread 1: Halloween Candy Trinkets  ♥"
+	CuteUI.apply_display_font(tab_badge, 24, CuteUI.INK_ACCENT)
 	tab_badge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(tab_badge)
 
+	var count_pill := PanelContainer.new()
+	count_pill.add_theme_stylebox_override("panel", CuteUI.make_pill_box(CuteUI.BUTTER_BG, CuteUI.GOLD_BORDER, 16, 2, 14, 4))
+	header.add_child(count_pill)
+
 	_count_label = Label.new()
 	_count_label.text = "Collected: 0 / 18"
-	_count_label.add_theme_font_size_override("font_size", 18)
-	_count_label.add_theme_color_override("font_color", Color(0.86, 0.78, 1.0))
-	header.add_child(_count_label)
+	CuteUI.apply_display_font(_count_label, 17, CuteUI.INK_GOLD)
+	count_pill.add_child(_count_label)
 
-	# Two-Page Open Spread (Left Page | Metallic Ring Spine | Right Page)
+	# Two-Page Open Spread (Cream Left Page | Cute Pastel Ring Spine | Cream Right Page)
 	var spread := HBoxContainer.new()
 	spread.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	spread.add_theme_constant_override("separation", 0)
 	outer_v.add_child(spread)
 
-	var page_sb := StyleBoxFlat.new()
-	page_sb.bg_color = Color(0.24, 0.18, 0.28, 0.96)
-	page_sb.border_color = Color(0.56, 0.42, 0.62)
-	page_sb.set_border_width_all(2)
-	page_sb.set_corner_radius_all(8)
-	page_sb.set_content_margin_all(12)
+	var page_sb := CuteUI.make_cloud_box(CuteUI.CREAM_BG, Color(0.95, 0.76, 0.88), 20, 3, 5, 12, 10)
 
 	var left_page := PanelContainer.new()
 	left_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -228,11 +221,12 @@ func _build_ui() -> void:
 	left_grid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	left_page.add_child(left_grid)
 
-	# Metallic 3-Ring Binder Spine down the middle!
+	# Cute Pastel Rose-Gold Binder Spine down the middle!
 	var spine := PanelContainer.new()
 	spine.custom_minimum_size = Vector2(36, 0)
 	var spine_sb := StyleBoxFlat.new()
-	spine_sb.bg_color = Color(0.11, 0.06, 0.14)
+	spine_sb.bg_color = Color(0.94, 0.66, 0.80)
+	spine_sb.set_corner_radius_all(8)
 	spine.add_theme_stylebox_override("panel", spine_sb)
 	spread.add_child(spine)
 
@@ -241,9 +235,14 @@ func _build_ui() -> void:
 	rings_v.add_theme_constant_override("separation", 72)
 	spine.add_child(rings_v)
 	for _r in range(4):
-		var ring := ColorRect.new()
-		ring.custom_minimum_size = Vector2(28, 12)
-		ring.color = Color(0.82, 0.80, 0.88)
+		var ring := Panel.new()
+		ring.custom_minimum_size = Vector2(30, 14)
+		var rsb := StyleBoxFlat.new()
+		rsb.bg_color = Color(1.0, 0.96, 0.92)
+		rsb.border_color = Color(0.86, 0.56, 0.72)
+		rsb.set_border_width_all(2)
+		rsb.set_corner_radius_all(7)
+		ring.add_theme_stylebox_override("panel", rsb)
 		rings_v.add_child(ring)
 
 	var right_page := PanelContainer.new()
@@ -276,13 +275,7 @@ func _build_ui() -> void:
 
 	# Bottom Inspection & Interactive Reaction Strip!
 	var foot_panel := PanelContainer.new()
-	var fsb := StyleBoxFlat.new()
-	fsb.bg_color = Color(0.14, 0.08, 0.20, 0.95)
-	fsb.border_color = Color(0.86, 0.62, 0.24, 0.8)
-	fsb.set_border_width_all(2)
-	fsb.set_corner_radius_all(10)
-	fsb.set_content_margin_all(10)
-	foot_panel.add_theme_stylebox_override("panel", fsb)
+	foot_panel.add_theme_stylebox_override("panel", CuteUI.make_pill_box(CuteUI.CREAM_BG, CuteUI.LAVENDER_BORDER, 20, 3, 16, 10))
 	outer_v.add_child(foot_panel)
 
 	var foot_h := HBoxContainer.new()
@@ -294,26 +287,24 @@ func _build_ui() -> void:
 	foot_h.add_child(text_v)
 
 	_inspect_title = Label.new()
-	_inspect_title.text = "Click any hanging trinket to flick its metal chain & inspect it!"
-	_inspect_title.add_theme_font_size_override("font_size", 16)
-	_inspect_title.add_theme_color_override("font_color", Color(1.0, 0.90, 0.42))
+	_inspect_title.text = "✦ Click any hanging trinket to flick its metal chain & inspect it!"
+	CuteUI.apply_display_font(_inspect_title, 17, CuteUI.INK_ACCENT)
 	text_v.add_child(_inspect_title)
 
 	_inspect_body = Label.new()
 	_inspect_body.text = "Fill a Candy Jar to 100%, carry the sealed jar to the Left Window, and collect each kid's thank-you trinket!"
-	_inspect_body.add_theme_font_size_override("font_size", 13)
-	_inspect_body.add_theme_color_override("font_color", Color(0.88, 0.84, 0.95))
+	CuteUI.apply_body_font(_inspect_body, 13, CuteUI.INK_DARK)
 	text_v.add_child(_inspect_body)
 
 	_inspect_action = Label.new()
 	_inspect_action.text = ""
-	_inspect_action.add_theme_font_size_override("font_size", 14)
-	_inspect_action.add_theme_color_override("font_color", Color(0.58, 1.0, 0.72))
+	CuteUI.apply_display_font(_inspect_action, 14, Color(0.18, 0.58, 0.42))
 	text_v.add_child(_inspect_action)
 
 	var close_btn := Button.new()
-	close_btn.text = "Close Binder  [Tab / Esc]"
-	close_btn.custom_minimum_size = Vector2(200, 44)
+	close_btn.text = "♥ Close Binder [Tab]"
+	close_btn.custom_minimum_size = Vector2(215, 46)
+	CuteUI.style_jelly_button(close_btn, Color(1.00, 0.78, 0.88), CuteUI.PINK_BORDER, 16, true, 22)
 	close_btn.pressed.connect(close_binder)
 	foot_h.add_child(close_btn)
 
