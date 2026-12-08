@@ -33,7 +33,7 @@ const GRID_CELL := 1.0
 const MAX_ACTIVE_FLIGHTS := 84
 const MAX_RADAR_BEAMS := 128
 const GOLDEN_BAR_COUNT := 8
-const GOLDEN_BAR_COINS := 350
+const GOLDEN_BAR_COINS := 500
 
 var _multimeshes: Array[MultiMeshInstance3D] = []
 var _type_instance_counts: PackedInt32Array = PackedInt32Array()
@@ -506,6 +506,7 @@ func try_collect_golden_near(world_pos: Vector3, radius: float = 0.90) -> bool:
 			_golden_nodes[i].visible = false
 			GameState.golden_candies_found += 1
 			GameState.add_coins(GOLDEN_BAR_COINS)
+			GameState.activate_golden_sugar_rush(45.0)
 			golden_candy_found.emit(GameState.golden_candies_found)
 			return true
 	return false

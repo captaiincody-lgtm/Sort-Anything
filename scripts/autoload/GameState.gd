@@ -214,13 +214,29 @@ func get_hand_scoop_capacity() -> int:
 	return caps[clampi(int(upgrades.get("hand_scoop", 0)), 0, caps.size() - 1)]
 
 
+var golden_rush_timer: float = 0.0
+
+
+func activate_golden_sugar_rush(duration: float = 45.0) -> void:
+	golden_rush_timer = maxf(golden_rush_timer, duration)
+
+
+func is_golden_rush_active() -> bool:
+	return golden_rush_timer > 0.0
+
+
+func get_sugar_cube_mult() -> int:
+	return 2 if golden_rush_timer > 0.0 else 1
+
+
 func get_helper_rat_count() -> int:
 	return clampi(int(upgrades.get("helper_rats", 0)), 0, 3)
 
 
 func get_rat_speed_mult() -> float:
 	var mults := [1.0, 1.38, 1.78, 2.22]
-	return mults[clampi(int(upgrades.get("rat_speed", 0)), 0, mults.size() - 1)]
+	var base: float = mults[clampi(int(upgrades.get("rat_speed", 0)), 0, mults.size() - 1)]
+	return base * (2.0 if golden_rush_timer > 0.0 else 1.0)
 
 
 func get_rat_carry_capacity() -> int:
@@ -235,7 +251,8 @@ func get_pile_radius() -> float:
 
 func get_walk_speed_mult() -> float:
 	var mults := [1.0, 1.18, 1.36, 1.55]
-	return mults[clampi(int(upgrades.get("comfy_socks", 0)), 0, mults.size() - 1)]
+	var base: float = mults[clampi(int(upgrades.get("comfy_socks", 0)), 0, mults.size() - 1)]
+	return base * (1.35 if golden_rush_timer > 0.0 else 1.0)
 
 
 # Compatibility helpers used by auxiliary systems

@@ -12,6 +12,8 @@ var _progress_bar: ProgressBar
 var _progress_label: Label
 var _coins_label: Label
 var _jars_label: Label
+var _rush_panel: PanelContainer
+var _rush_label: Label
 var _phone_notify_dot: Panel
 var _combo_panel: PanelContainer
 var _combo_label: Label
@@ -66,21 +68,25 @@ func _build_ui() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
-	# --- TOP-LEFT COMPACT PROGRESS + COINS PILL ---
+	# --- TOP-LEFT COMPACT PROGRESS + SUGAR CUBES PILL ---
+	var top_left_v := VBoxContainer.new()
+	top_left_v.anchor_left = 0.0
+	top_left_v.anchor_top = 0.0
+	top_left_v.offset_left = 12
+	top_left_v.offset_top = 10
+	top_left_v.add_theme_constant_override("separation", 5)
+	root.add_child(top_left_v)
+
 	var top_panel := PanelContainer.new()
-	top_panel.anchor_left = 0.0
-	top_panel.anchor_top = 0.0
-	top_panel.offset_left = 12
-	top_panel.offset_top = 10
-	top_panel.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.97, 0.95, 0.82), CuteUI.PINK_BORDER, 14, 10, 5))
-	root.add_child(top_panel)
+	top_panel.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.97, 0.96, 0.84), Color(1.0, 0.24, 0.62), 14, 10, 5))
+	top_left_v.add_child(top_panel)
 
 	var top_vbox := VBoxContainer.new()
 	top_vbox.add_theme_constant_override("separation", 3)
 	top_panel.add_child(top_vbox)
 
 	var top_row := HBoxContainer.new()
-	top_row.add_theme_constant_override("separation", 10)
+	top_row.add_theme_constant_override("separation", 8)
 	top_vbox.add_child(top_row)
 
 	_progress_label = Label.new()
@@ -93,19 +99,32 @@ func _build_ui() -> void:
 	CuteUI.apply_body_font(_jars_label, 11, CuteUI.INK_MID)
 	top_row.add_child(_jars_label)
 
+	var cube_row := HBoxContainer.new()
+	cube_row.add_theme_constant_override("separation", 3)
+	top_row.add_child(cube_row)
+
+	var cube_icon := TextureRect.new()
+	cube_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cube_icon.custom_minimum_size = Vector2(16, 16)
+	cube_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	cube_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if ResourceLoader.exists("res://assets/textures/ui/icon_sugar_cube.png"):
+		cube_icon.texture = load("res://assets/textures/ui/icon_sugar_cube.png")
+	cube_row.add_child(cube_icon)
+
 	_coins_label = Label.new()
-	_coins_label.text = "★ 0"
-	CuteUI.apply_display_font(_coins_label, 13, CuteUI.INK_GOLD)
-	top_row.add_child(_coins_label)
+	_coins_label.text = "0"
+	CuteUI.apply_display_font(_coins_label, 13, Color(0.56, 0.22, 0.54))
+	cube_row.add_child(_coins_label)
 
 	_progress_bar = ProgressBar.new()
 	_progress_bar.min_value = 0
 	_progress_bar.max_value = 10000
 	_progress_bar.value = 0
 	_progress_bar.show_percentage = false
-	_progress_bar.custom_minimum_size = Vector2(210, 6)
+	_progress_bar.custom_minimum_size = Vector2(225, 6)
 	var fill_sb := StyleBoxFlat.new()
-	fill_sb.bg_color = Color(1.00, 0.48, 0.72)
+	fill_sb.bg_color = Color(1.00, 0.22, 0.60)
 	fill_sb.set_corner_radius_all(4)
 	var bg_sb := StyleBoxFlat.new()
 	bg_sb.bg_color = Color(0.95, 0.87, 0.93, 0.85)
@@ -113,6 +132,18 @@ func _build_ui() -> void:
 	_progress_bar.add_theme_stylebox_override("fill", fill_sb)
 	_progress_bar.add_theme_stylebox_override("background", bg_sb)
 	top_vbox.add_child(_progress_bar)
+
+	# --- GOLDEN SUGAR RUSH BUFF BADGE (only visible while active!) ---
+	_rush_panel = PanelContainer.new()
+	_rush_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_rush_panel.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.94, 0.62, 0.92), CuteUI.GOLD_BORDER, 12, 10, 3))
+	_rush_panel.visible = false
+	top_left_v.add_child(_rush_panel)
+
+	_rush_label = Label.new()
+	_rush_label.text = "⚡ GOLDEN SUGAR RUSH! 2× Cubes + Speed (45s)"
+	CuteUI.apply_display_font(_rush_label, 11, CuteUI.INK_GOLD)
+	_rush_panel.add_child(_rush_label)
 
 	# --- TOP-RIGHT CELL PHONE SHOP ICON [T] ---
 	var phone_wrap := Control.new()
@@ -127,7 +158,7 @@ func _build_ui() -> void:
 
 	var phone_card := PanelContainer.new()
 	phone_card.set_anchors_preset(Control.PRESET_FULL_RECT)
-	phone_card.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.96, 0.98, 0.86), CuteUI.PINK_BORDER, 14, 5, 4))
+	phone_card.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.96, 0.98, 0.86), Color(1.0, 0.24, 0.62), 14, 5, 4))
 	phone_wrap.add_child(phone_card)
 
 	var phone_v := VBoxContainer.new()
@@ -147,7 +178,7 @@ func _build_ui() -> void:
 	var key_lbl := Label.new()
 	key_lbl.text = "T"
 	key_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	CuteUI.apply_display_font(key_lbl, 12, CuteUI.INK_ACCENT)
+	CuteUI.apply_display_font(key_lbl, 12, Color(0.92, 0.12, 0.52))
 	phone_v.add_child(key_lbl)
 
 	# Tiny golden dot in corner when at least one shop upgrade is affordable!
@@ -196,7 +227,7 @@ func _build_ui() -> void:
 	root.add_child(prompt_center)
 
 	_prompt_panel = PanelContainer.new()
-	_prompt_panel.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.97, 0.96, 0.82), CuteUI.PINK_BORDER, 12, 10, 3))
+	_prompt_panel.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.97, 0.96, 0.82), Color(1.0, 0.24, 0.62), 12, 10, 3))
 	_prompt_panel.visible = false
 	prompt_center.add_child(_prompt_panel)
 
@@ -224,7 +255,7 @@ func _build_ui() -> void:
 	root.add_child(toast_center)
 
 	_toast_panel = PanelContainer.new()
-	_toast_panel.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.97, 0.86, 0.86), CuteUI.PINK_BORDER, 14, 12, 4))
+	_toast_panel.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.97, 0.86, 0.86), Color(1.0, 0.24, 0.62), 14, 12, 4))
 	_toast_panel.visible = false
 	toast_center.add_child(_toast_panel)
 
@@ -240,13 +271,13 @@ func _build_ui() -> void:
 	bot_center.anchor_right = 1.0
 	bot_center.anchor_top = 1.0
 	bot_center.anchor_bottom = 1.0
-	bot_center.offset_top = -58
+	bot_center.offset_top = -62
 	bot_center.offset_bottom = -8
 	root.add_child(bot_center)
 
 	_bucket_panel = PanelContainer.new()
 	_bucket_panel.name = "BucketPanel"
-	_bucket_panel.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.97, 0.96, 0.82), CuteUI.LAVENDER_BORDER, 14, 8, 4))
+	_bucket_panel.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.97, 0.96, 0.84), Color(1.0, 0.24, 0.62), 14, 8, 4))
 	_bucket_panel.visible = false
 	bot_center.add_child(_bucket_panel)
 
@@ -258,12 +289,12 @@ func _build_ui() -> void:
 	_bucket_count_lbl = Label.new()
 	_bucket_count_lbl.text = "0/1"
 	_bucket_count_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	CuteUI.apply_display_font(_bucket_count_lbl, 12, CuteUI.INK_ACCENT)
+	CuteUI.apply_display_font(_bucket_count_lbl, 12, Color(0.90, 0.12, 0.50))
 	bot_hbox.add_child(_bucket_count_lbl)
 
 	_bucket_row = HBoxContainer.new()
 	_bucket_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_bucket_row.add_theme_constant_override("separation", 3)
+	_bucket_row.add_theme_constant_override("separation", 4)
 	bot_hbox.add_child(_bucket_row)
 
 
@@ -274,9 +305,19 @@ func set_progress(sorted: int, total: int, sets_done: int, _golden: int, _trinke
 	_jars_label.text = "%d/%d Jars" % [sets_done, CandyCatalog.get_variety_count()]
 
 
-func set_coins(coins: int) -> void:
-	_coins_label.text = "★ %d" % coins
+func set_coins(cubes: int) -> void:
+	_coins_label.text = "%d" % cubes
 	_update_phone_badge()
+
+
+func set_golden_rush(seconds_left: float) -> void:
+	if not _rush_panel:
+		return
+	if seconds_left > 0.0:
+		_rush_panel.visible = true
+		_rush_label.text = "⚡ SUGAR RUSH! 2× Cubes & Speed (%ds)" % int(ceil(seconds_left))
+	else:
+		_rush_panel.visible = false
 
 
 func _update_phone_badge() -> void:
@@ -302,20 +343,20 @@ func set_combo(combo: int, mult: int) -> void:
 func set_prompt(main_text: String, sub_text: String = "", accent: Color = CuteUI.PINK_BORDER) -> void:
 	if main_text == "" and sub_text == "":
 		_prompt_panel.visible = false
-		CuteUI.set_crosshair_accent(_crosshair, Color(1.0, 0.74, 0.88))
+		CuteUI.set_crosshair_accent(_crosshair, Color(1.0, 0.34, 0.68))
 		return
 	_prompt_panel.visible = true
 	_prompt_label.text = main_text
 	_subprompt_label.text = sub_text
 	_subprompt_label.visible = (sub_text != "")
-	var border_col := Color(clampf(accent.r, 0.35, 1.0), clampf(accent.g, 0.35, 1.0), clampf(accent.b, 0.35, 1.0), 0.90)
-	_prompt_panel.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.97, 0.96, 0.82), border_col, 12, 10, 3))
+	var border_col := Color(clampf(accent.r, 0.35, 1.0), clampf(accent.g, 0.35, 1.0), clampf(accent.b, 0.35, 1.0), 0.92)
+	_prompt_panel.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.97, 0.96, 0.84), border_col, 12, 10, 3))
 	CuteUI.set_crosshair_accent(_crosshair, border_col)
 
 
 func show_toast(msg: String, duration: float = 2.8, border_col: Color = CuteUI.PINK_BORDER) -> void:
 	_toast_label.text = "✦ %s ✦" % msg
-	_toast_panel.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.97, 0.86, 0.86), border_col, 14, 12, 4))
+	_toast_panel.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.97, 0.86, 0.88), border_col, 14, 12, 4))
 	_toast_panel.visible = true
 	_toast_timer = duration
 
@@ -343,15 +384,17 @@ func update_bucket(bucket_by_type: Dictionary, total_held: int, capacity: int, a
 		var info := CandyCatalog.get_by_index(k)
 		var cnt: int = (bucket_by_type[k] as Array).size()
 		var is_act := (k == active_type)
+		var candy_col: Color = info.get("color", Color(1.0, 0.30, 0.65))
 
+		# Color-coded hotbar chip matching the EXACT color of the sparkling Jar glitter & glow!
 		var slot := PanelContainer.new()
-		slot.custom_minimum_size = Vector2(34, 38)
-		var border := CuteUI.PINK_BORDER if is_act else Color(0.86, 0.72, 0.94, 0.82)
-		var bg := Color(1.0, 0.90, 0.95, 0.92) if is_act else Color(0.97, 0.93, 1.00, 0.86)
+		slot.custom_minimum_size = Vector2(36, 42)
+		var border := candy_col if is_act else candy_col.lerp(Color.WHITE, 0.18)
+		var bg := candy_col.lerp(Color.WHITE, 0.56) if is_act else candy_col.lerp(Color.WHITE, 0.78)
 		var chip_sb := StyleBoxFlat.new()
-		chip_sb.bg_color = bg
+		chip_sb.bg_color = Color(bg.r, bg.g, bg.b, 0.94)
 		chip_sb.border_color = border
-		chip_sb.set_border_width_all(2 if is_act else 1)
+		chip_sb.set_border_width_all(3 if is_act else 2)
 		chip_sb.set_corner_radius_all(9)
 		chip_sb.content_margin_left = 2
 		chip_sb.content_margin_right = 2
@@ -362,9 +405,16 @@ func update_bucket(bucket_by_type: Dictionary, total_held: int, capacity: int, a
 
 		var vbox := VBoxContainer.new()
 		vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-		vbox.add_theme_constant_override("separation", 0)
+		vbox.add_theme_constant_override("separation", 1)
 		vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.add_child(vbox)
+
+		# Vivid top color-code swatch bar matching the jar's glitter color!
+		var swatch := ColorRect.new()
+		swatch.color = candy_col
+		swatch.custom_minimum_size = Vector2(26, 4)
+		swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vbox.add_child(swatch)
 
 		var icon_rect := TextureRect.new()
 		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -383,7 +433,7 @@ func update_bucket(bucket_by_type: Dictionary, total_held: int, capacity: int, a
 		cnt_lbl.text = "%d" % cnt
 		cnt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cnt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		CuteUI.apply_display_font(cnt_lbl, 10, CuteUI.INK_ACCENT if is_act else CuteUI.INK_DARK)
+		CuteUI.apply_display_font(cnt_lbl, 10, CuteUI.INK_DARK)
 		vbox.add_child(cnt_lbl)
 
 		_bucket_row.add_child(slot)

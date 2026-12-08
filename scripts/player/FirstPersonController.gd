@@ -525,15 +525,21 @@ func _physics_process(delta: float) -> void:
 	_eye_y = lerpf(standing_eye_y, crouch_eye_y, _crouch_blend)
 
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
-	if is_on_floor() and horiz_speed > 0.35:
-		_bob_t += delta * horiz_speed * 2.1
-		_stride_t += delta * horiz_speed * 2.6
+	var is_moving := is_on_floor() and horiz_speed > 0.22
+	var crouch_move_blend := clampf((horiz_speed - 0.18) / 1.15, 0.0, 1.0) * _crouch_blend if is_on_floor() else 0.0
+	if is_moving:
+		# Careful deliberate cadence when crouch-walking so every step is visibly felt!
+		var cadence := lerpf(2.6, 3.8, _crouch_blend)
+		_bob_t += delta * horiz_speed * lerpf(2.1, 3.6, _crouch_blend)
+		_stride_t += delta * horiz_speed * cadence
 	else:
 		_bob_t = lerpf(_bob_t, 0.0, delta * 4.0)
 
-	var bob_y := sin(_bob_t) * 0.022 if horiz_speed > 0.35 else 0.0
-	var bob_x := cos(_bob_t * 0.5) * 0.013 if horiz_speed > 0.35 else 0.0
-	# Keep camera comfortably forward & above shoulders when kneeling so you can NEVER look inside your torso!
+	var bob_amp_y := lerpf(0.022, 0.032, _crouch_blend)
+	var bob_amp_x := lerpf(0.013, 0.022, _crouch_blend)
+	var bob_y := sin(_bob_t) * bob_amp_y if is_moving else 0.0
+	var bob_x := cos(_bob_t * 0.5) * bob_amp_x if is_moving else 0.0
+	# Keep camera comfortably forward & above shoulders when crouched so you can NEVER look inside your torso!
 	head.position = Vector3(bob_x, _eye_y + bob_y, -0.10 * _crouch_blend)
 
 	# Switch seamlessly between relaxed side arms (when not sorting) & raised sorting hands (when holding/interacting)!
@@ -548,39 +554,50 @@ func _physics_process(delta: float) -> void:
 		_shoulder_l.visible = show_side_arms
 		_shoulder_r.visible = show_side_arms
 
-	# Animate sleek sculpted PJ body, relaxed side arms & realistic ONE-KNEE KNEELING CROUCH!
+	# Animate sleek sculpted PJ body, relaxed side arms, standing walk, one-knee kneel, & careful crouch-walk steps!
 	if _body_root and _hip_l and _hip_r and _knee_l and _knee_r:
-		var walk_swing := sin(_stride_t) * minf(0.42, horiz_speed * 0.085) if horiz_speed > 0.35 else 0.0
-		var walk_knee_l := maxf(0.0, -sin(_stride_t)) * 0.45 if horiz_speed > 0.35 else 0.0
-		var walk_knee_r := maxf(0.0, sin(_stride_t)) * 0.45 if horiz_speed > 0.35 else 0.0
+		var walk_swing := sin(_stride_t) * minf(0.42, horiz_speed * 0.085) if is_moving else 0.0
+		var walk_knee_l := maxf(0.0, -sin(_stride_t)) * 0.45 if is_moving else 0.0
+		var walk_knee_r := maxf(0.0, sin(_stride_t)) * 0.45 if is_moving else 0.0
 
-		# Body lowers smoothly onto right knee & shifts back cleanly behind camera (ZERO torso clipping!)
-		_body_root.position.y = lerpf(0.0, -0.42, _crouch_blend)
+		# Careful crouch-walk step rhythm: body rises slightly off the kneeling knee as you step foot-by-foot!
+		var step_lift := absf(sin(_stride_t)) * 0.055 * crouch_move_blend
+		var crouch_y := lerpf(-0.42, -0.34, crouch_move_blend) + step_lift
+		_body_root.position.y = lerpf(0.0, crouch_y, _crouch_blend)
 		_body_root.position.z = lerpf(0.18, 0.26, _crouch_blend)
-		_torso_node.rotation.x = lerpf(0.0, -0.12, _crouch_blend)
+		_torso_node.rotation.x = lerpf(0.0, -0.12 - 0.05 * crouch_move_blend, _crouch_blend)
+		_torso_node.rotation.z = sin(_stride_t) * 0.045 * crouch_move_blend
 
-		# Relaxed side arms gently swing opposite your walking stride & rest slightly forward when kneeling!
+		# Relaxed side arms gently swing opposite your walking stride & balance carefully when crouch-walking!
 		if _shoulder_l and _shoulder_r and show_side_arms:
-			var arm_l_target := lerpf(-walk_swing * 0.65, 0.36 - walk_swing * 0.2, _crouch_blend)
-			var arm_r_target := lerpf(walk_swing * 0.65, 0.24 + walk_swing * 0.2, _crouch_blend)
+			var arm_l_target := lerpf(-walk_swing * 0.65, 0.36 - sin(_stride_t) * 0.32 * crouch_move_blend, _crouch_blend)
+			var arm_r_target := lerpf(walk_swing * 0.65, 0.24 + sin(_stride_t) * 0.32 * crouch_move_blend, _crouch_blend)
 			_shoulder_l.rotation.x = lerpf(_shoulder_l.rotation.x, arm_l_target, clampf(delta * 10.0, 0.0, 1.0))
 			_shoulder_r.rotation.x = lerpf(_shoulder_r.rotation.x, arm_r_target, clampf(delta * 10.0, 0.0, 1.0))
-			_shoulder_l.rotation.z = lerpf(-0.06, -0.14, _crouch_blend)
-			_shoulder_r.rotation.z = lerpf(0.06, 0.14, _crouch_blend)
+			_shoulder_l.rotation.z = lerpf(-0.06, -0.14 - 0.06 * crouch_move_blend, _crouch_blend)
+			_shoulder_r.rotation.z = lerpf(0.06, 0.14 + 0.06 * crouch_move_blend, _crouch_blend)
 
-		# Left leg: stays locked RIGHT inside hip socket (z=0.0, ZERO gap!) and swings thigh forward/up
-		# to ~93 deg while shin drops vertically to plant bare left foot squarely on the floor!
-		var target_hip_l := lerpf(walk_swing, 1.62 + walk_swing * 0.22, _crouch_blend)
-		var target_knee_l := lerpf(-walk_knee_l, -1.58, _crouch_blend)
-		_hip_l.rotation.x = lerpf(_hip_l.rotation.x, target_hip_l, clampf(delta * 12.0, 0.0, 1.0))
-		_knee_l.rotation.x = lerpf(_knee_l.rotation.x, target_knee_l, clampf(delta * 12.0, 0.0, 1.0))
-		_hip_l.position.z = 0.0
+		# Careful alternating crouch-walk footsteps (zero gliding, both hips strictly locked at z=0.0 in pelvis socket!)
+		var s_phase := sin(_stride_t)
+		var l_step_lift := maxf(0.0, s_phase)
+		var r_step_lift := maxf(0.0, -s_phase)
+		# Stationary kneel angles vs careful crouch-walk stepping angles
+		var crouch_hip_l := lerpf(1.62, 0.88 + s_phase * 0.56, crouch_move_blend)
+		var crouch_knee_l := lerpf(-1.58, -1.28 - l_step_lift * 0.42 + r_step_lift * 0.16, crouch_move_blend)
+		var crouch_hip_r := lerpf(-0.05, 0.88 - s_phase * 0.56, crouch_move_blend)
+		var crouch_knee_r := lerpf(-1.52, -1.28 - r_step_lift * 0.42 + l_step_lift * 0.16, crouch_move_blend)
 
-		# Right leg: stays locked in right hip socket, kneeling knee rests on floor & shin folds back!
-		var target_hip_r := lerpf(-walk_swing, -0.05 - walk_swing * 0.18, _crouch_blend)
-		var target_knee_r := lerpf(-walk_knee_r, -1.52, _crouch_blend)
-		_hip_r.rotation.x = lerpf(_hip_r.rotation.x, target_hip_r, clampf(delta * 12.0, 0.0, 1.0))
-		_knee_r.rotation.x = lerpf(_knee_r.rotation.x, target_knee_r, clampf(delta * 12.0, 0.0, 1.0))
+		var target_hip_l := lerpf(walk_swing, crouch_hip_l, _crouch_blend)
+		var target_knee_l := lerpf(-walk_knee_l, crouch_knee_l, _crouch_blend)
+		_hip_l.rotation.x = lerpf(_hip_l.rotation.x, target_hip_l, clampf(delta * 14.0, 0.0, 1.0))
+		_knee_l.rotation.x = lerpf(_knee_l.rotation.x, target_knee_l, clampf(delta * 14.0, 0.0, 1.0))
+		_hip_l.position = Vector3(-0.095, 0.84, 0.0)
+
+		var target_hip_r := lerpf(-walk_swing, crouch_hip_r, _crouch_blend)
+		var target_knee_r := lerpf(-walk_knee_r, crouch_knee_r, _crouch_blend)
+		_hip_r.rotation.x = lerpf(_hip_r.rotation.x, target_hip_r, clampf(delta * 14.0, 0.0, 1.0))
+		_knee_r.rotation.x = lerpf(_knee_r.rotation.x, target_knee_r, clampf(delta * 14.0, 0.0, 1.0))
+		_hip_r.position = Vector3(0.095, 0.84, 0.0)
 
 	# Animate sculpted first-person hands (pinch, cupped scoop, drop, head-pat!)
 	if _hands_root and _hands_root.visible:

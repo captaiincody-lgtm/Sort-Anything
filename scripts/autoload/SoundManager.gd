@@ -44,6 +44,11 @@ func _load_music() -> void:
 	var tracks := {
 		"hallway": "res://assets/audio/bgm_hallway_cozy.ogg",
 		"halloween": "res://assets/audio/bgm_halloween_upbeat.ogg",
+		"vinyl_punk_sk8r": "res://assets/audio/vinyl_punk_sk8r.ogg",
+		"vinyl_metal_crypt": "res://assets/audio/vinyl_metal_crypt.ogg",
+		"vinyl_emo_anthem": "res://assets/audio/vinyl_emo_anthem.ogg",
+		"vinyl_kawaii_pop": "res://assets/audio/vinyl_kawaii_pop.ogg",
+		"vinyl_dreamy_girl": "res://assets/audio/vinyl_dreamy_girl.ogg",
 	}
 	for key in tracks.keys():
 		var path: String = tracks[key]
@@ -79,6 +84,7 @@ func _load_streams() -> void:
 		"rat_pat",
 		"phone_dial",
 		"phone_hangup",
+		"guitar_strum",
 		"jar_clink",
 		"lid_pop",
 		"chain_jingle",

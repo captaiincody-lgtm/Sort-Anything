@@ -25,6 +25,10 @@ var _label_border_mesh: MeshInstance3D
 var _icon_sprite: Sprite3D
 var _confetti: CPUParticles3D
 var _match_sparkles: CPUParticles3D
+var _match_halo_mesh: MeshInstance3D
+var _match_base_ring: MeshInstance3D
+var _match_outline_mat: StandardMaterial3D
+var _match_color: Color = Color(1.0, 0.88, 0.42)
 var _collider: CollisionShape3D
 
 var _world_labels: WorldLabelOverlay = null
@@ -133,35 +137,75 @@ func setup(idx: int, world_labels: WorldLabelOverlay = null) -> void:
 	if _world_labels != null:
 		_label_id = _world_labels.register_label(self, Vector3(0.0, 0.61, 0.22), "Empty", 11, Color(0.92, 0.88, 0.82), 5.6, true)
 
-	# Gentle twinkling sparkles when player holds the matching candy type (QOL quick-finder!)
+	# Bold color-coded glowing outline sleeve + base ring around jar when player holds matching candy!
+	_match_outline_mat = StandardMaterial3D.new()
+	_match_outline_mat.albedo_color = Color(1.0, 0.88, 0.42, 0.34)
+	_match_outline_mat.emission_enabled = true
+	_match_outline_mat.emission = Color(1.0, 0.88, 0.42)
+	_match_outline_mat.emission_energy_multiplier = 2.4
+	_match_outline_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_match_outline_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_match_outline_mat.cull_mode = BaseMaterial3D.CULL_FRONT
+
+	_match_halo_mesh = MeshInstance3D.new()
+	_match_halo_mesh.name = "MatchHighlightSleeve"
+	var hcyl := CylinderMesh.new()
+	hcyl.top_radius = 0.255
+	hcyl.bottom_radius = 0.255
+	hcyl.height = 0.60
+	hcyl.radial_segments = 16
+	_match_halo_mesh.mesh = hcyl
+	_match_halo_mesh.material_override = _match_outline_mat
+	_match_halo_mesh.position = Vector3(0.0, 0.31, 0.0)
+	_match_halo_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_match_halo_mesh.visible = false
+	add_child(_match_halo_mesh)
+
+	_match_base_ring = MeshInstance3D.new()
+	_match_base_ring.name = "MatchBaseRing"
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.22
+	ring.outer_radius = 0.275
+	ring.rings = 20
+	ring.ring_segments = 8
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = Color(1.0, 0.88, 0.42, 0.88)
+	rmat.emission_enabled = true
+	rmat.emission = Color(1.0, 0.88, 0.42)
+	rmat.emission_energy_multiplier = 2.8
+	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_match_base_ring.mesh = ring
+	_match_base_ring.material_override = rmat
+	_match_base_ring.position = Vector3(0.0, 0.025, 0.0)
+	_match_base_ring.scale = Vector3(1.0, 0.35, 1.0)
+	_match_base_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_match_base_ring.visible = false
+	add_child(_match_base_ring)
+
+	# Bold color-coded twinkling glitter particles matching the candy's exact hotbar color!
 	_match_sparkles = CPUParticles3D.new()
 	_match_sparkles.name = "MatchSparkles"
 	_match_sparkles.emitting = false
 	_match_sparkles.one_shot = false
-	_match_sparkles.amount = 14
+	_match_sparkles.amount = 26
 	_match_sparkles.lifetime = 0.95
 	_match_sparkles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	_match_sparkles.emission_box_extents = Vector3(0.24, 0.30, 0.24)
+	_match_sparkles.emission_box_extents = Vector3(0.29, 0.34, 0.29)
 	_match_sparkles.direction = Vector3(0.0, 1.0, 0.0)
-	_match_sparkles.spread = 28.0
-	_match_sparkles.initial_velocity_min = 0.16
-	_match_sparkles.initial_velocity_max = 0.42
-	_match_sparkles.gravity = Vector3(0.0, 0.08, 0.0)
-	_match_sparkles.position = Vector3(0.0, 0.34, 0.06)
+	_match_sparkles.spread = 36.0
+	_match_sparkles.initial_velocity_min = 0.22
+	_match_sparkles.initial_velocity_max = 0.58
+	_match_sparkles.gravity = Vector3(0.0, 0.10, 0.0)
+	_match_sparkles.position = Vector3(0.0, 0.34, 0.04)
 	var sm := BoxMesh.new()
-	sm.size = Vector3(0.028, 0.028, 0.028)
+	sm.size = Vector3(0.040, 0.040, 0.040)
 	var smat := StandardMaterial3D.new()
 	smat.vertex_color_use_as_albedo = true
 	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.material = smat
 	_match_sparkles.mesh = sm
-	var sgrad := Gradient.new()
-	sgrad.colors = PackedColorArray([
-		Color(1.0, 0.98, 0.72),
-		Color(1.0, 0.86, 0.28),
-		Color(1.0, 0.68, 0.90),
-	])
-	_match_sparkles.color_initial_ramp = sgrad
+	_set_match_color(Color(1.0, 0.86, 0.28))
 	add_child(_match_sparkles)
 
 	# Celebration sparkles when lid snaps shut!
@@ -195,6 +239,23 @@ func setup(idx: int, world_labels: WorldLabelOverlay = null) -> void:
 	add_child(_confetti)
 
 
+func _set_match_color(col: Color) -> void:
+	_match_color = col
+	var bright := col.lightened(0.22)
+	var crisp := col.lightened(0.68)
+	if _match_sparkles:
+		var sgrad := Gradient.new()
+		sgrad.colors = PackedColorArray([crisp, bright, col])
+		_match_sparkles.color_initial_ramp = sgrad
+	if _match_outline_mat:
+		_match_outline_mat.albedo_color = Color(bright.r, bright.g, bright.b, 0.36)
+		_match_outline_mat.emission = bright
+	if _match_base_ring and _match_base_ring.material_override is StandardMaterial3D:
+		var rm := _match_base_ring.material_override as StandardMaterial3D
+		rm.albedo_color = Color(bright.r, bright.g, bright.b, 0.90)
+		rm.emission = bright
+
+
 func _apply_glass_recursive(node: Node) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
@@ -214,11 +275,13 @@ func assign_type(type_idx: int) -> void:
 	var ipath := CandyCatalog.get_icon_path(info["id"])
 	if ResourceLoader.exists(ipath):
 		_icon_sprite.texture = load(ipath)
+	var ccol: Color = info["color"]
+	_set_match_color(ccol)
 	if _label_border_mesh and _label_border_mesh.material_override is StandardMaterial3D:
-		(_label_border_mesh.material_override as StandardMaterial3D).albedo_color = (info["color"] as Color).lerp(Color(0.72, 0.52, 0.44), 0.35)
+		(_label_border_mesh.material_override as StandardMaterial3D).albedo_color = ccol
 	var fmat := _fill_core.material_override as StandardMaterial3D
 	if fmat:
-		fmat.albedo_color = (info["color"] as Color).darkened(0.12)
+		fmat.albedo_color = ccol.darkened(0.12)
 	_refresh_visuals()
 
 
@@ -298,6 +361,10 @@ func set_matching_highlight(active: bool) -> void:
 	_is_matching_held = should_sparkle
 	if _match_sparkles:
 		_match_sparkles.emitting = should_sparkle
+	if _match_halo_mesh:
+		_match_halo_mesh.visible = should_sparkle
+	if _match_base_ring:
+		_match_base_ring.visible = should_sparkle
 	_apply_glass_glow()
 
 
@@ -307,15 +374,22 @@ func _apply_glass_glow() -> void:
 	if is_sealed and not is_delivered:
 		_glass_mat.emission_enabled = true
 		_glass_mat.emission = Color(1.0, 0.82, 0.25)
-		_glass_mat.emission_energy_multiplier = 0.55 if _is_hovered else 0.22
+		_glass_mat.emission_energy_multiplier = 0.65 if _is_hovered else 0.28
+	elif _is_matching_held:
+		var pulse := 0.5 + 0.5 * sin(_sparkle_t * 5.6)
+		_glass_mat.emission_enabled = true
+		_glass_mat.emission = _match_color.lightened(0.20)
+		_glass_mat.emission_energy_multiplier = 0.55 + 0.45 * pulse
+		if _match_outline_mat:
+			_match_outline_mat.albedo_color.a = 0.26 + 0.20 * pulse
+			_match_outline_mat.emission_energy_multiplier = 1.8 + 1.4 * pulse
+		if _match_base_ring:
+			var sc := 1.0 + 0.08 * pulse
+			_match_base_ring.scale = Vector3(sc, 0.35, sc)
 	elif _is_hovered:
 		_glass_mat.emission_enabled = true
 		_glass_mat.emission = Color(0.85, 0.92, 1.0)
-		_glass_mat.emission_energy_multiplier = 0.38
-	elif _is_matching_held:
-		_glass_mat.emission_enabled = true
-		_glass_mat.emission = Color(1.0, 0.88, 0.42)
-		_glass_mat.emission_energy_multiplier = 0.22 + 0.20 * (0.5 + 0.5 * sin(_sparkle_t * 5.2))
+		_glass_mat.emission_energy_multiplier = 0.42
 	else:
 		_glass_mat.emission_enabled = false
 

@@ -761,6 +761,12 @@ func _process(delta: float) -> void:
 				_pet_spawn_timer = randf_range(150.0, 220.0)
 				_pet_event.trigger_visit()
 
+	if GameState.golden_rush_timer > 0.0:
+		GameState.golden_rush_timer = maxf(0.0, GameState.golden_rush_timer - delta)
+		_hud.set_golden_rush(GameState.golden_rush_timer)
+	else:
+		_hud.set_golden_rush(0.0)
+
 	if _ui_open:
 		_candy_mgr.update_pile_highlight(false)
 		_candy_mgr.set_aimed_candy_highlight(-1)
@@ -847,16 +853,22 @@ func _handle_aim_and_interactions() -> void:
 			_put_down_carried_jar()
 		return
 
-	# 2. Bedroom Helper Rat / Mouse-Hole (Pay & Pat on Head [E]!)
+	# 2. Bedroom Helper Rat / Mouse-Hole (Hire, Pat, OR Assign Held Candy [E]!)
 	if collider and collider.has_meta("bedroom_rat"):
 		var rmeta: Dictionary = collider.get_meta("bedroom_rat")
 		var r_idx: int = int(rmeta["rat_idx"])
 		var status := _decor.get_rat_status_text(r_idx)
+		var held_t := _candy_mgr.get_active_bucket_type()
 		var sub := ""
 		var prompt_col := Color(1.0, 0.72, 0.86)
 		if _decor.is_rat_hired(r_idx):
-			sub = "[E] Pat %s ♥" % _decor.get_rat_name(r_idx)
-			prompt_col = Color(0.45, 0.92, 0.72)
+			if held_t >= 0:
+				var cname: String = CandyCatalog.get_by_index(held_t).get("name", "Candy")
+				sub = "[E] Assign %s to sort %s ♥" % [_decor.get_rat_name(r_idx), cname]
+				prompt_col = CandyCatalog.get_by_index(held_t).get("color", Color(0.45, 0.92, 0.72)).lightened(0.15)
+			else:
+				sub = "[E] Pat %s ♥ (hold candy to assign!)" % _decor.get_rat_name(r_idx)
+				prompt_col = Color(0.45, 0.92, 0.72)
 		elif _decor.has_open_rat_slot():
 			sub = "[E] Pat to recruit %s ♥" % _decor.get_rat_name(r_idx)
 			prompt_col = Color(0.45, 0.95, 0.76)
@@ -868,11 +880,14 @@ func _handle_aim_and_interactions() -> void:
 			prompt_col = Color(0.84, 0.68, 1.0)
 		_hud.set_prompt(status, sub, prompt_col)
 		if Input.is_action_just_pressed("interact"):
-			var res := _decor.interact_with_rat(r_idx)
+			var res := _decor.interact_with_rat(r_idx, held_t)
 			match res.get("action", ""):
+				"assigned":
+					_player.pulse_hand("pat")
+					_hud.show_toast("♥ %s is now sorting %s! ♥" % [res["name"], res["candy_name"]], 2.8, CandyCatalog.get_by_index(int(res["type_idx"])).get("color", CuteUI.MINT_BORDER))
 				"hired":
 					_player.pulse_hand("pat")
-					_hud.show_toast("♥ %s joined your sorting crew! ♥" % res["name"], 3.2, CuteUI.MINT_BORDER)
+					_hud.show_toast("♥ %s joined your sorting crew! ♥" % res["name"], 3.0, CuteUI.MINT_BORDER)
 					_refresh_progress_hud()
 				"patted":
 					_player.pulse_hand("pat")
@@ -881,11 +896,11 @@ func _handle_aim_and_interactions() -> void:
 					_player.pulse_hand("pat")
 					var nc: int = int(res.get("next_cost", -1))
 					if nc > 0:
-						_hud.show_toast("Rat Crew full (%d/%d) — press [T] to unlock another slot (%d★)" % [int(res["active"]), int(res["allowed"]), nc], 3.4, CuteUI.LAVENDER_BORDER)
+						_hud.show_toast("Rat Crew full (%d/%d) — press [T] to unlock slot (%d Sugar Cubes)" % [int(res["active"]), int(res["allowed"]), nc], 3.2, CuteUI.LAVENDER_BORDER)
 					else:
 						_hud.show_toast("♥ %s squeaks happily! ♥" % res["name"], 2.0, CuteUI.PINK_BORDER)
 				"need_coins":
-					_hud.show_toast("Need %d★ to hire %s" % [int(res["cost"]), res["name"]], 2.4, CuteUI.PEACH_BORDER)
+					_hud.show_toast("Need %d Sugar Cubes to hire %s" % [int(res["cost"]), res["name"]], 2.4, CuteUI.PEACH_BORDER)
 		return
 
 	# 3. Old Retro CRT TV (Volume Dial — silent unless turned up!)
@@ -1183,19 +1198,20 @@ func _on_candy_jarred(_type_idx: int, _jar: CandyJar) -> void:
 	if _combo_count > GameState.best_combo:
 		GameState.best_combo = _combo_count
 
-	# Generous coin earning tuned for tactile finger + pure pile sorting!
+	# Sugar Cubes earning (doubled during Golden Sugar Rush!)
 	var mult := clampi(1 + (_combo_count / 12), 1, 8)
-	GameState.add_coins(2 * mult)
+	var rush_mult := GameState.get_sugar_cube_mult()
+	GameState.add_coins(2 * mult * rush_mult)
 	if _jar_sfx_cd <= 0.0:
 		_jar_sfx_cd = 0.035
 		SoundManager.play_jar_combo(_combo_count - 1)
-	_hud.set_combo(_combo_count, mult)
+	_hud.set_combo(_combo_count, mult * rush_mult)
 	_refresh_progress_hud()
 
 	if not _victory_celebrated and GameState.halloween_sorted >= _candy_mgr.total_candies:
 		_victory_celebrated = true
 		SoundManager.play_sfx("set_complete", 1.0, 0.0)
-		_hud.show_toast("★ AMAZING!! ALL 10,000 CANDIES SORTED INTO JARS!! Deliver any sealed jars at the Window! ★", 8.0, Color(1.0, 0.90, 0.22))
+		_hud.show_toast("★ ALL 10,000 CANDIES SORTED! Deliver sealed jars at the Left Window! ★", 6.0, CuteUI.GOLD_BORDER)
 		_save_room_progress()
 
 
@@ -1203,23 +1219,23 @@ func _on_jar_sealed(_jar: CandyJar, type_idx: int) -> void:
 	var info := CandyCatalog.get_by_index(type_idx)
 	GameState.add_coins(400)
 	SoundManager.play_sfx("set_complete", 1.0, -1.0)
-	_hud.show_toast("★ %s JAR SEALED (100%%)! Press [E] to carry it to the Left Window! (+400 Coins) ★" % info["name"], 4.8, Color(1.0, 0.90, 0.25))
+	_hud.show_toast("★ %s Jar Sealed! (+400 Sugar Cubes) Deliver at Left Window! ★" % info["name"], 4.0, CuteUI.GOLD_BORDER)
 	_refresh_progress_hud()
 	_save_room_progress()
 
 
 func _on_delivery_started(_type_idx: int, kid_name: String, _quote: String) -> void:
-	_hud.show_toast("%s spotted their favorite candy jar at the window!" % kid_name, 3.2, Color(0.75, 0.92, 1.0))
+	_hud.show_toast("%s spotted their candy jar at the window!" % kid_name, 2.8, CuteUI.SKY_BORDER)
 
 
 func _on_trinket_left(trinket: Dictionary) -> void:
-	_hud.show_toast("★ %s left you a %s on the Window Sill! Pick it up [E]! ★" % [trinket.get("kid", "Kid"), trinket.get("name", "Trinket")], 4.8, Color(1.0, 0.88, 0.28))
+	_hud.show_toast("★ %s left a %s on the sill! [E] ★" % [trinket.get("kid", "Kid"), trinket.get("name", "Trinket")], 4.0, CuteUI.GOLD_BORDER)
 
 
 func _on_trinket_picked_up(trinket: Dictionary) -> void:
 	GameState.collect_trinket(str(trinket.get("id", "")))
 	GameState.add_coins(250)
-	_hud.show_toast("★ Added %s to your Trinket Binder! (+250 Coins) Press [Tab] to inspect & swing it! ★" % trinket.get("name", "Trinket"), 4.6, Color(0.65, 1.0, 0.72))
+	_hud.show_toast("★ %s added to Binder! (+250 Sugar Cubes) ★" % trinket.get("name", "Trinket"), 3.6, CuteUI.MINT_BORDER)
 	_refresh_progress_hud()
 
 
@@ -1232,7 +1248,8 @@ func _on_rat_hired(_rat_idx: int, _rat_name: String) -> void:
 
 
 func _on_golden_found(total_found: int) -> void:
-	_hud.show_toast("★ Golden Bar! (%d/8) +350★ ★" % total_found, 3.2, CuteUI.GOLD_BORDER)
+	_hud.show_toast("⚡ GOLDEN BAR (%d/8)! +500 Sugar Cubes + 45s 2× SUGAR RUSH! ⚡" % total_found, 4.2, CuteUI.GOLD_BORDER)
+	_hud.set_golden_rush(GameState.golden_rush_timer)
 	_refresh_progress_hud()
 	_save_room_progress()
 
@@ -1243,7 +1260,7 @@ func _on_pet_arrived(pname: String, is_dog: bool) -> void:
 
 
 func _on_pet_calmed(pname: String, bonus: int) -> void:
-	_hud.show_toast("♥ Calmed %s! (+%d★) ♥" % [pname, bonus], 2.6, CuteUI.MINT_BORDER)
+	_hud.show_toast("♥ Calmed %s! (+%d Sugar Cubes) ♥" % [pname, bonus], 2.6, CuteUI.MINT_BORDER)
 
 
 func _on_pet_left(pname: String) -> void:

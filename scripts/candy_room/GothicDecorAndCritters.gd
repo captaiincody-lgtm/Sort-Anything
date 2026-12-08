@@ -422,33 +422,69 @@ func get_rat_status_text(rat_idx: int) -> String:
 		var t_idx: int = int(r["target_type"])
 		if t_idx >= 0:
 			var cname: String = CandyCatalog.get_by_index(t_idx).get("name", "Candy")
-			return "Helper Rat %s (Sorting %s into a floor pile!)" % [r["name"], cname]
-		return "Helper Rat %s (Looking for candies to sort!)" % r["name"]
+			return "Helper %s (Sorting %s)" % [r["name"], cname]
+		return "Helper %s" % r["name"]
 
 	var allowed := GameState.get_helper_rat_count()
 	var active := get_active_hired_rat_count()
 	if active < allowed:
-		return "%s — Pat on Head [E] to Recruit! (%d / %d Rat Slots Used)" % [r["name"], active, allowed]
+		return "%s — Pat to Recruit (%d/%d)" % [r["name"], active, allowed]
 	if allowed == 0:
 		var cost := GameState.get_upgrade_cost("helper_rats")
-		return "%s the Curious Rat — Pay %d Coins & Pat on Head to Hire!" % [r["name"], cost]
+		return "%s — Hire (%d Sugar Cubes)" % [r["name"], cost]
 	var next_cost := GameState.get_upgrade_cost("helper_rats")
 	if next_cost > 0:
-		return "%s (Rat Crew Full %d/%d — Unlock Slot #%d on 555-SORT Phone for %d★!)" % [r["name"], active, allowed, allowed + 1, next_cost]
+		return "%s (Crew %d/%d • [T] Unlock Slot %d)" % [r["name"], active, allowed, allowed + 1]
 	return "%s (Bedroom Rat)" % r["name"]
 
 
-func interact_with_rat(rat_idx: int) -> Dictionary:
+func assign_rat_candy_type(rat_idx: int, candy_type_idx: int) -> String:
+	"""Assigns a hired Helper Rat to sort a specific candy variety requested by the player!"""
+	if rat_idx < 0 or rat_idx >= _rats.size() or candy_type_idx < 0:
+		return ""
+	var r: Dictionary = _rats[rat_idx]
+	if not r["hired"]:
+		return ""
+	# Release any non-matching candy the rat was currently carrying
+	var kept: Array = []
+	for cid in r["carried_cids"]:
+		if _candy_mgr.c_type[cid] == candy_type_idx:
+			kept.append(cid)
+		else:
+			_candy_mgr.rat_release_candy(cid, (r["node"] as Node3D).position)
+	r["carried_cids"] = kept
+	r["target_type"] = candy_type_idx
+	if r["state"] != "hopping":
+		r["state"] = "inspecting"
+		r["timer"] = 0.65
+	# Tint rat's cute bandana collar to match its newly assigned candy!
+	var info := CandyCatalog.get_by_index(candy_type_idx)
+	var bnode: MeshInstance3D = r["bandana"]
+	if bnode and bnode.mesh and bnode.mesh.material is StandardMaterial3D:
+		var bmat := bnode.mesh.material as StandardMaterial3D
+		var ccol: Color = info.get("color", Color(1.0, 0.25, 0.65))
+		bmat.albedo_color = ccol
+		bmat.emission = ccol
+	_play_rat_pat_effect(r)
+	_update_rat_label(r)
+	return str(info.get("name", "Candy"))
+
+
+func interact_with_rat(rat_idx: int, held_candy_type: int = -1) -> Dictionary:
 	"""Called when player presses [E] on a rat or its mouse-hole!
-	- Already hired -> affectionate head pat & heart burst!
+	- Already hired + player holding candy -> assigns THIS rat to sort that exact candy type!
+	- Already hired + empty hands -> affectionate head pat & heart burst!
 	- Open Helper Rat slot available (active < allowed) -> recruits THIS exact rat on head-pat!
-	- allowed == 0 (first rat!) -> pays 80★ to unlock Lv.1 & recruits ONLY THIS rat!
+	- allowed == 0 (first rat!) -> pays 80 Sugar Cubes to unlock Lv.1 & recruits ONLY THIS rat!
 	- Crew full (active >= allowed, allowed >= 1) -> affectionate pat ONLY; tells player to unlock
-	  another Helper Rat slot on the 555-SORT Wall Phone! (NEVER hires a 2nd rat without the upgrade!)"""
+	  another Helper Rat slot on [T]!"""
 	if rat_idx < 0 or rat_idx >= _rats.size():
 		return {"action": "none"}
 	var r: Dictionary = _rats[rat_idx]
 	if r["hired"]:
+		if held_candy_type >= 0:
+			var cname := assign_rat_candy_type(rat_idx, held_candy_type)
+			return {"action": "assigned", "name": r["name"], "candy_name": cname, "type_idx": held_candy_type}
 		_play_rat_pat_effect(r)
 		rat_patted.emit(r["name"])
 		return {"action": "patted", "name": r["name"]}
@@ -460,17 +496,18 @@ func interact_with_rat(rat_idx: int) -> Dictionary:
 	if active < allowed:
 		GameState.register_hired_rat_index(rat_idx)
 		_activate_helper_rat(r, true)
+		if held_candy_type >= 0:
+			assign_rat_candy_type(rat_idx, held_candy_type)
 		rat_hired.emit(rat_idx, r["name"])
 		for other in _rats:
 			_update_rat_label(other)
 		return {"action": "hired", "name": r["name"], "cost": 0}
 
-	# Case 2: First rat ever (allowed == 0) -> pay 80★ & pat right here to unlock Lv.1 and hire ONLY this rat!
+	# Case 2: First rat ever (allowed == 0) -> pay 80 Sugar Cubes & pat right here to unlock Lv.1 and hire ONLY this rat!
 	if allowed == 0:
 		var cost := GameState.get_upgrade_cost("helper_rats")
 		if not GameState.can_buy_upgrade("helper_rats"):
 			return {"action": "need_coins", "name": r["name"], "cost": cost}
-		# Register this exact rat BEFORE buy_upgrade emits upgrades_changed so sync NEVER hires another rat!
 		if not GameState.hired_rat_indices.has(rat_idx):
 			GameState.hired_rat_indices.append(rat_idx)
 		if GameState.buy_upgrade("helper_rats"):
@@ -478,6 +515,8 @@ func interact_with_rat(rat_idx: int) -> Dictionary:
 				_activate_helper_rat(r, true)
 			else:
 				_play_rat_pat_effect(r)
+			if held_candy_type >= 0:
+				assign_rat_candy_type(rat_idx, held_candy_type)
 			rat_hired.emit(rat_idx, r["name"])
 			for other in _rats:
 				_update_rat_label(other)

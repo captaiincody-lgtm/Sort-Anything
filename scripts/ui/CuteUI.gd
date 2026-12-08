@@ -16,17 +16,17 @@ const LAVENDER_CARD := Color(0.96, 0.92, 1.00, 0.96)
 const MINT_CARD := Color(0.90, 0.99, 0.95, 0.96)
 const PEACH_CARD := Color(1.00, 0.94, 0.90, 0.96)
 
-const PINK_BORDER := Color(1.00, 0.56, 0.76, 1.0)
-const PINK_DARK := Color(0.88, 0.34, 0.58, 1.0)
+const PINK_BORDER := Color(1.00, 0.22, 0.62, 1.0)
+const PINK_DARK := Color(0.86, 0.10, 0.48, 1.0)
 const PEACH_BORDER := Color(1.00, 0.66, 0.44, 1.0)
 const MINT_BORDER := Color(0.36, 0.82, 0.64, 1.0)
 const SKY_BORDER := Color(0.46, 0.74, 0.98, 1.0)
 const LAVENDER_BORDER := Color(0.72, 0.54, 0.96, 1.0)
 const GOLD_BORDER := Color(0.98, 0.74, 0.24, 1.0)
 
-const INK_DARK := Color(0.30, 0.14, 0.28, 1.0)     # Rich cozy berry-cocoa text
-const INK_MID := Color(0.48, 0.30, 0.48, 1.0)      # Soft plum secondary text
-const INK_ACCENT := Color(0.86, 0.24, 0.54, 1.0)   # Sweet strawberry highlight text
+const INK_DARK := Color(0.28, 0.12, 0.26, 1.0)     # Rich cozy berry-cocoa text
+const INK_MID := Color(0.48, 0.28, 0.48, 1.0)      # Soft plum secondary text
+const INK_ACCENT := Color(0.92, 0.14, 0.54, 1.0)   # Hot-pink highlight text
 const INK_GOLD := Color(0.72, 0.44, 0.04, 1.0)     # Warm honey-gold text on cream
 const SHADOW_SOFT := Color(0.32, 0.14, 0.28, 0.24)
 

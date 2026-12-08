@@ -59,20 +59,33 @@ func _build_ui() -> void:
 	header.add_child(title)
 
 	var coin_pill := PanelContainer.new()
-	coin_pill.add_theme_stylebox_override("panel", CuteUI.make_pill_box(Color(1.0, 0.93, 0.62), CuteUI.GOLD_BORDER, 16, 2, 12, 4))
+	coin_pill.add_theme_stylebox_override("panel", CuteUI.make_pill_box(Color(1.0, 0.94, 0.98), Color(1.0, 0.24, 0.62), 16, 2, 12, 4))
 	header.add_child(coin_pill)
 
+	var coin_row := HBoxContainer.new()
+	coin_row.add_theme_constant_override("separation", 6)
+	coin_pill.add_child(coin_row)
+
+	var sc_tex := TextureRect.new()
+	sc_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sc_tex.custom_minimum_size = Vector2(20, 20)
+	sc_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	sc_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if ResourceLoader.exists("res://assets/textures/ui/icon_sugar_cube.png"):
+		sc_tex.texture = load("res://assets/textures/ui/icon_sugar_cube.png")
+	coin_row.add_child(sc_tex)
+
 	_coins_lbl = Label.new()
-	CuteUI.apply_display_font(_coins_lbl, 17, CuteUI.INK_GOLD)
-	coin_pill.add_child(_coins_lbl)
+	CuteUI.apply_display_font(_coins_lbl, 16, Color(0.56, 0.16, 0.48))
+	coin_row.add_child(_coins_lbl)
 
 	# Cute Operator Speech Bubble!
 	var op_bubble := PanelContainer.new()
-	op_bubble.add_theme_stylebox_override("panel", CuteUI.make_pill_box(Color(1.0, 0.92, 0.97), Color(1.0, 0.72, 0.86), 14, 2, 12, 6))
+	op_bubble.add_theme_stylebox_override("panel", CuteUI.make_pill_box(Color(1.0, 0.92, 0.97), Color(1.0, 0.42, 0.72), 14, 2, 12, 6))
 	vbox.add_child(op_bubble)
 
 	_operator_lbl = Label.new()
-	_operator_lbl.text = "\"Hiya! Thanks for calling 555-SORT! Tell us what cozy upgrade you'd like to order! ♥\""
+	_operator_lbl.text = "\"Hiya Alice! Thanks for calling 555-SORT! Spend your Sugar Cubes on cozy upgrades! ♥\""
 	_operator_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	CuteUI.apply_body_font(_operator_lbl, 13, CuteUI.INK_DARK)
 	op_bubble.add_child(_operator_lbl)
@@ -89,7 +102,7 @@ func _build_ui() -> void:
 		[CuteUI.MINT_CARD, CuteUI.MINT_BORDER],
 		[CuteUI.LAVENDER_CARD, CuteUI.LAVENDER_BORDER],
 		[CuteUI.BUTTER_BG, CuteUI.GOLD_BORDER],
-		[CuteUI.CREAM_SOFT, CuteUI.PINK_BORDER],
+		[CuteUI.CREAM_SOFT, Color(1.0, 0.28, 0.64)],
 		[Color(0.92, 0.96, 1.00, 0.96), CuteUI.SKY_BORDER],
 	]
 	var keys := ["finger_pull", "hand_scoop", "helper_rats", "rat_speed", "tidy_aura", "comfy_socks"]
@@ -132,7 +145,7 @@ func _build_ui() -> void:
 		_status_labels[key] = st_lbl
 
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(130, 34)
+		btn.custom_minimum_size = Vector2(142, 34)
 		CuteUI.style_jelly_button(btn, Color(0.66, 0.96, 0.80), CuteUI.MINT_BORDER, 13, true, 14)
 		btn.pressed.connect(func(): _on_buy(key))
 		foot.add_child(btn)
@@ -141,7 +154,7 @@ func _build_ui() -> void:
 	var close_btn := Button.new()
 	close_btn.text = "☎  Hang Up Phone  [T / Esc]"
 	close_btn.custom_minimum_size = Vector2(250, 40)
-	CuteUI.style_jelly_button(close_btn, Color(1.00, 0.78, 0.88), CuteUI.PINK_BORDER, 16, true, 18)
+	CuteUI.style_jelly_button(close_btn, Color(1.00, 0.44, 0.76), Color(0.92, 0.14, 0.52), 16, true, 18)
 	close_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	close_btn.pressed.connect(close_shop)
 	vbox.add_child(close_btn)
@@ -150,7 +163,7 @@ func _build_ui() -> void:
 func open_shop() -> void:
 	visible = true
 	if _operator_lbl:
-		_operator_lbl.text = "\"Hiya! Thanks for calling 555-SORT! Tell us what cozy upgrade you'd like to order! ♥\""
+		_operator_lbl.text = "\"Hiya Alice! Thanks for calling 555-SORT! Spend your Sugar Cubes on cozy upgrades! ♥\""
 	refresh()
 
 
@@ -162,7 +175,7 @@ func close_shop() -> void:
 func refresh() -> void:
 	if not _coins_lbl:
 		return
-	_coins_lbl.text = "★ %d Coins" % GameState.sugar_coins
+	_coins_lbl.text = "%d Sugar Cubes" % GameState.sugar_coins
 	for key in _buttons.keys():
 		var def: Dictionary = GameState.UPGRADE_DEFS[key]
 		var lvl: int = int(GameState.upgrades.get(key, 0))
@@ -178,7 +191,7 @@ func refresh() -> void:
 		else:
 			st_lbl.text = "%s → %s" % [vals[lvl], vals[lvl + 1]]
 			var cost := GameState.get_upgrade_cost(key)
-			btn.text = "Order (%d ★)" % cost
+			btn.text = "%d Cubes" % cost
 			btn.disabled = not GameState.can_buy_upgrade(key)
 
 
