@@ -44,6 +44,7 @@ func _load_music() -> void:
 	var tracks := {
 		"hallway": "res://assets/audio/bgm_hallway_cozy.ogg",
 		"halloween": "res://assets/audio/bgm_halloween_upbeat.ogg",
+		"potion_pantry": "res://assets/audio/bgm_potion_pantry.ogg",
 		"vinyl_punk_sk8r": "res://assets/audio/vinyl_punk_sk8r.ogg",
 		"vinyl_metal_crypt": "res://assets/audio/vinyl_metal_crypt.ogg",
 		"vinyl_emo_anthem": "res://assets/audio/vinyl_emo_anthem.ogg",
@@ -102,6 +103,13 @@ func _load_streams() -> void:
 		"upgrade_buy",
 		"door_open",
 		"door_knock",
+		"sleep_snore",
+		"mxn_chime",
+		"paper_rustle",
+		"closet_creak",
+		"puzzle_snap",
+		"potion_pour",
+		"potion_purify",
 	]
 	for n in names:
 		var path := "res://assets/audio/%s.wav" % n

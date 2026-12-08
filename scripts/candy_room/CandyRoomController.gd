@@ -554,6 +554,7 @@ func _build_shop_cart_and_exit_door() -> void:
 func _setup_player() -> void:
 	_player = FirstPersonController.new()
 	_player.show_bucket = true
+	_player.initial_outfit = "halloween" # Auto-don Alice's Halloween Goth Corset Costume in Room 1!
 	_player.position = Vector3(-0.3, 0.1, 4.7)
 	add_child(_player)
 
@@ -1284,6 +1285,10 @@ func _refresh_progress_hud() -> void:
 		if j.is_sealed:
 			sealed_cnt += 1
 	GameState.halloween_sets_completed = sealed_cnt
+	if sealed_cnt >= CandyCatalog.get_variety_count() and not GameState.completed_rooms.has("halloween"):
+		var unlocked := GameState.complete_room("halloween")
+		if unlocked != "":
+			_hud.show_toast("★ ROOM COMPLETE! Permanently unlocked '%s' in Alice's Bedroom Closet! ★" % unlocked, 5.5)
 	_hud.set_progress(GameState.halloween_sorted, _candy_mgr.total_candies, sealed_cnt, GameState.golden_candies_found, GameState.trinkets_collected.size())
 
 

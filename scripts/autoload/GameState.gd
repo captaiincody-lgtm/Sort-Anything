@@ -3,23 +3,60 @@ extends Node
 ## Global GameState autoload: tactile bedroom-sorting progression, upgrades, trinket binder, settings, and persistence.
 
 signal coins_changed(new_coins: int)
+signal moon_drops_changed(new_drops: int)
 signal upgrades_changed()
 signal settings_changed()
 signal progress_updated(sorted_count: int, total_count: int)
+signal potion_progress_updated(filled_count: int, total_count: int)
 signal trinkets_changed()
+signal outfit_changed(outfit_id: String)
 
 const SAVE_PATH := "user://sort_anything_save.json"
 
+const OUTFIT_DEFS: Dictionary = {
+	"pajamas": {
+		"name": "Plaid Goth Pajamas",
+		"room_req": "",
+		"room_label": "",
+		"desc": "Alice's cozy red & black plaid PJs",
+	},
+	"casual_goth": {
+		"name": "Goth Band Tee & Plaid Skirt",
+		"room_req": "",
+		"room_label": "",
+		"desc": "Off-shoulder skull-kitty tee, plaid skirt & goth boots",
+	},
+	"halloween": {
+		"name": "Halloween Goth Corset Costume",
+		"room_req": "halloween",
+		"room_label": "Halloween Candy Room",
+		"desc": "Lace-up hot-pink corset, plaid mini-skirt, thigh-highs & devil horns",
+	},
+	"potion_witch": {
+		"name": "Midnight Velvet Witch Dress",
+		"room_req": "potion_pantry",
+		"room_label": "Potion Pantry",
+		"desc": "Velvet gothic witch dress, lace collar & crooked witch hat",
+	},
+}
+
 var sugar_coins: int = 0
+var moon_drops: int = 0
 var halloween_sorted: int = 0
 var halloween_total: int = 10000
 var halloween_sets_completed: int = 0
+var potions_purified: int = 0
+var potions_total: int = 32
 var golden_candies_found: int = 0
 var best_combo: int = 0
 
 var trinkets_collected: Array[String] = []
 var delivered_types: Array[int] = []
 var hired_rat_indices: Array[int] = []
+var completed_rooms: Array[String] = []
+var unlocked_outfits: Array[String] = ["pajamas", "casual_goth"]
+var equipped_bedroom_outfit: String = "pajamas"
+var kitty_puzzle_completed: bool = false
 
 # Streamlined tactile bedroom-sorting upgrades!
 var upgrades: Dictionary = {
@@ -295,16 +332,61 @@ func register_hired_rat_index(rat_idx: int) -> void:
 	save_game()
 
 
+func add_moon_drops(amount: int) -> void:
+	if amount <= 0:
+		return
+	moon_drops += amount
+	moon_drops_changed.emit(moon_drops)
+
+
+func is_outfit_unlocked(outfit_id: String) -> bool:
+	return unlocked_outfits.has(outfit_id)
+
+
+func equip_bedroom_outfit(outfit_id: String) -> bool:
+	if not OUTFIT_DEFS.has(outfit_id) or not is_outfit_unlocked(outfit_id):
+		return false
+	equipped_bedroom_outfit = outfit_id
+	outfit_changed.emit(outfit_id)
+	save_game()
+	return true
+
+
+func complete_room(room_id: String) -> String:
+	if not completed_rooms.has(room_id):
+		completed_rooms.append(room_id)
+	var unlocked_name := ""
+	for oid in OUTFIT_DEFS.keys():
+		var def: Dictionary = OUTFIT_DEFS[oid]
+		if str(def.get("room_req", "")) == room_id and not unlocked_outfits.has(oid):
+			unlocked_outfits.append(oid)
+			unlocked_name = str(def.get("name", oid))
+	save_game()
+	return unlocked_name
+
+
+func mark_kitty_puzzle_completed() -> void:
+	if not kitty_puzzle_completed:
+		kitty_puzzle_completed = true
+		save_game()
+
+
 func save_game() -> void:
 	var data := {
 		"sugar_coins": sugar_coins,
+		"moon_drops": moon_drops,
 		"halloween_sorted": halloween_sorted,
 		"halloween_sets_completed": halloween_sets_completed,
+		"potions_purified": potions_purified,
 		"golden_candies_found": golden_candies_found,
 		"best_combo": best_combo,
 		"trinkets_collected": trinkets_collected,
 		"delivered_types": delivered_types,
 		"hired_rat_indices": hired_rat_indices,
+		"completed_rooms": completed_rooms,
+		"unlocked_outfits": unlocked_outfits,
+		"equipped_bedroom_outfit": equipped_bedroom_outfit,
+		"kitty_puzzle_completed": kitty_puzzle_completed,
 		"upgrades": upgrades,
 		"settings": {
 			"pet_chaos_enabled": pet_chaos_enabled,
@@ -334,8 +416,10 @@ func load_game() -> void:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
 	sugar_coins = int(parsed.get("sugar_coins", 0))
+	moon_drops = int(parsed.get("moon_drops", 0))
 	halloween_sorted = int(parsed.get("halloween_sorted", 0))
 	halloween_sets_completed = int(parsed.get("halloween_sets_completed", 0))
+	potions_purified = int(parsed.get("potions_purified", 0))
 	golden_candies_found = int(parsed.get("golden_candies_found", 0))
 	best_combo = int(parsed.get("best_combo", 0))
 	trinkets_collected.clear()
@@ -348,6 +432,21 @@ func load_game() -> void:
 	if typeof(dt) == TYPE_ARRAY:
 		for item in dt:
 			delivered_types.append(int(item))
+	completed_rooms.clear()
+	var cr = parsed.get("completed_rooms", [])
+	if typeof(cr) == TYPE_ARRAY:
+		for item in cr:
+			completed_rooms.append(str(item))
+	unlocked_outfits = ["pajamas", "casual_goth"]
+	var uo = parsed.get("unlocked_outfits", [])
+	if typeof(uo) == TYPE_ARRAY:
+		for item in uo:
+			var oid := str(item)
+			if OUTFIT_DEFS.has(oid) and not unlocked_outfits.has(oid):
+				unlocked_outfits.append(oid)
+	var eq := str(parsed.get("equipped_bedroom_outfit", "pajamas"))
+	equipped_bedroom_outfit = eq if is_outfit_unlocked(eq) else "pajamas"
+	kitty_puzzle_completed = bool(parsed.get("kitty_puzzle_completed", false))
 	var u = parsed.get("upgrades", {})
 	if typeof(u) == TYPE_DICTIONARY:
 		for k in upgrades.keys():
@@ -379,20 +478,29 @@ func has_save_file() -> bool:
 
 func reset_all_progress() -> void:
 	sugar_coins = 0
+	moon_drops = 0
 	halloween_sorted = 0
 	halloween_sets_completed = 0
+	potions_purified = 0
 	golden_candies_found = 0
 	best_combo = 0
 	trinkets_collected.clear()
 	delivered_types.clear()
 	hired_rat_indices.clear()
+	completed_rooms.clear()
+	unlocked_outfits = ["pajamas", "casual_goth"]
+	equipped_bedroom_outfit = "pajamas"
+	kitty_puzzle_completed = false
 	for k in upgrades.keys():
 		upgrades[k] = 0
 	saved_room_state = {}
 	coins_changed.emit(0)
+	moon_drops_changed.emit(0)
 	upgrades_changed.emit()
 	progress_updated.emit(0, halloween_total)
+	potion_progress_updated.emit(0, potions_total)
 	trinkets_changed.emit()
+	outfit_changed.emit("pajamas")
 	save_game()
 
 

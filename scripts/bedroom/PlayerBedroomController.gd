@@ -61,6 +61,10 @@ var _player: FirstPersonController
 var _start_menu: StartMenuUI
 var _pause_ui: PauseSettingsUI
 var _binder_ui: TrinketBinderUI
+var _computer_ui: AliceComputerUI
+var _dad_letter_ui: DadLetterUI
+var _puzzle_ui: KittyPuzzleUI
+var _sleep_fade: ColorRect
 var _pixel_overlay: ColorRect
 var _hud_layer: CanvasLayer
 var _prompt_panel: PanelContainer
@@ -78,13 +82,24 @@ var _displayed_trinkets: Array[Dictionary] = []
 var _fan_blades: Node3D
 var _dream_catcher: Node3D
 var _fan_speed_idx: int = 1 # 0=Off, 1=Cozy Slow, 2=Breezy Fast
+var _gamer_chair_body: StaticBody3D
 var _gamer_chair: Node3D
 var _chair_spin_vel: float = 0.0
 var _guitar_node: Node3D
 var _guitar_shake_t: float = 0.0
 var _fairy_bulbs: Array[StandardMaterial3D] = []
 var _fairy_mode: int = 0 # 0=Hot Pink, 1=Twinkle, 2=Dim Goth
-var _pc_msg_idx: int = 0
+
+# Closet + Working Full-Body Mirror + Floor/Wall Puzzle + Randomized Laundry
+var _closet_door_pivot: Node3D
+var _closet_open: bool = false
+var _mirror_viewport: SubViewport
+var _mirror_cam: Camera3D
+var _floor_puzzle_node: StaticBody3D
+var _wall_puzzle_frame: Node3D
+var _laundry_root: Node3D
+var _saved_stand_pos: Vector3 = Vector3(0.15, 0.1, 1.55)
+var _sleeping: bool = false
 
 # Vinyl Record Player & Shelf state
 var _held_vinyl_idx: int = -1
@@ -108,6 +123,9 @@ func _ready() -> void:
 	_build_bedroom_architecture()
 	_build_ceiling_fan_and_dream_catcher()
 	_build_personal_bedroom_furniture()
+	_build_closet_and_working_mirror()
+	_build_floor_and_wall_puzzle()
+	_spawn_random_floor_laundry()
 	_build_vinyl_shelf_and_record_player()
 	_setup_trinket_display_spots()
 	_refresh_room_trinkets()
@@ -316,10 +334,18 @@ func _build_personal_bedroom_furniture() -> void:
 	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.70)
 	var red_plaid := AssetHelper.make_pixel_material("res://assets/textures/props/red_black_plaid.png", 0.90, Vector3(2.2, 2.6, 1.0))
 
-	# 1. CUTE-GOTH BED (West-North corner: solid red & black punk plaid mattress so plushies rest naturally on top!)
+	# 1. CUTE-GOTH BED (West-North corner: solid interactive red & black punk plaid mattress!)
 	_make_static_box(Vector3(1.75, 0.30, 2.25), Vector3(-2.35, 0.22, -1.85), dark_wood)
 	_make_static_box(Vector3(1.85, 1.18, 0.14), Vector3(-2.35, 0.62, -3.02), dark_wood)
-	_make_static_box(Vector3(1.62, 0.26, 2.08), Vector3(-2.35, 0.48, -1.85), red_plaid)
+	var bed_mattress := _make_static_box(Vector3(1.62, 0.26, 2.08), Vector3(-2.35, 0.48, -1.85), red_plaid)
+	bed_mattress.collision_layer = 1 | 4
+	bed_mattress.set_meta("bed_interact", true)
+
+	# Gothic bedside nightstand + glowing skull lamp!
+	_make_static_box(Vector3(0.54, 0.56, 0.50), Vector3(-1.12, 0.28, -2.85), dark_wood)
+	var ns_lamp := AssetHelper.instantiate_glb("res://assets/models/props/nightstand_lamp.glb", Vector3(1.05, 1.05, 1.05))
+	ns_lamp.position = Vector3(-1.12, 0.56, -2.85)
+	add_child(ns_lamp)
 
 	# Hot-pink & gothic charcoal pillows
 	var p_hotpink := StandardMaterial3D.new()
@@ -331,7 +357,7 @@ func _build_personal_bedroom_furniture() -> void:
 	_make_decor_box(Vector3(0.62, 0.16, 0.42), Vector3(-2.68, 0.68, -2.68), p_hotpink, Vector3(14.0, 8.0, 0.0))
 	_make_decor_box(Vector3(0.62, 0.16, 0.42), Vector3(-2.00, 0.68, -2.65), p_dark, Vector3(12.0, -10.0, 0.0))
 
-	# 3 Interactive Gravity-Affected Floppy Cute-Goth Plushies with limp limbs & woven "ALICE ♥" tags!
+	# 5 Interactive Gravity-Affected Floppy Cute-Goth Plushies with limp limbs & woven "ALICE ♥" tags!
 	_spawn_floppy_plush(
 		"Goth Bow Kitty Plush",
 		"res://assets/models/props/plushies/kitty_bow_body.glb",
@@ -354,8 +380,24 @@ func _build_personal_bedroom_furniture() -> void:
 		"res://assets/models/props/plushies/horned_kitty_leg.glb",
 		Vector3(-1.86, 0.86, -2.10), -26.0, 1.06
 	)
+	# NEW Stitched Black-and-White Goth Button-Eye Bear (1 hot-pink button eye, 1 missing stitched socket!)
+	_spawn_floppy_plush(
+		"Stitched Goth Bear Plush",
+		"res://assets/models/props/plushies/stitched_bear_body.glb",
+		"res://assets/models/props/plushies/stitched_bear_arm.glb",
+		"res://assets/models/props/plushies/stitched_bear_leg.glb",
+		Vector3(3.10, 1.16, -0.82), -80.0, 1.12
+	)
+	# NEW Velvet Goth Bat Plush with floppy wing arms!
+	_spawn_floppy_plush(
+		"Velvet Goth Bat Plush",
+		"res://assets/models/props/plushies/velvet_bat_body.glb",
+		"res://assets/models/props/plushies/velvet_bat_arm.glb",
+		"res://assets/models/props/plushies/velvet_bat_leg.glb",
+		Vector3(-3.04, 1.06, 2.24), 85.0, 1.08
+	)
 
-	# 2. COMPUTER DESK WITH INTERACTIVE CRT PC & HOT-PINK CAT-EAR GAMER-GIRL CHAIR!
+	# 2. COMPUTER DESK WITH INTERACTIVE CRT PC, DAD'S HANDWRITTEN LETTER, MUG & SCOOTABLE GAMER CHAIR!
 	_make_static_box(Vector3(1.85, 0.08, 0.92), Vector3(2.15, 0.76, -2.55), dark_wood)
 	for lx in [1.30, 3.00]:
 		for lz in [-2.95, -2.15]:
@@ -364,36 +406,57 @@ func _build_personal_bedroom_furniture() -> void:
 	var pc_body := StaticBody3D.new()
 	pc_body.name = "RetroCRTPC"
 	pc_body.collision_layer = 4
-	pc_body.position = Vector3(2.05, 0.80, -2.58)
+	pc_body.position = Vector3(2.02, 0.80, -2.58)
 	pc_body.rotation_degrees.y = 180.0
 	pc_body.set_meta("crt_pc", true)
 	var pccol := CollisionShape3D.new()
 	var pcbox := BoxShape3D.new()
-	pcbox.size = Vector3(1.1, 0.65, 0.65)
+	pcbox.size = Vector3(1.05, 0.65, 0.62)
 	pccol.shape = pcbox
 	pccol.position = Vector3(0.0, 0.30, 0.0)
 	pc_body.add_child(pccol)
 	pc_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/pc_crt_setup.glb", Vector3(1.18, 1.18, 1.18)))
 	add_child(pc_body)
 
-	# Hot-Pink & Matte-Black Cat-Ear Gamer-Girl Racing Chair ([E] spin!)
-	var chair_body := StaticBody3D.new()
-	chair_body.name = "GamerGirlChair"
-	chair_body.collision_layer = 1 | 4
-	chair_body.position = Vector3(2.05, 0.0, -1.62)
-	chair_body.rotation_degrees.y = 165.0
-	chair_body.set_meta("gamer_chair", true)
+	# Physical Handwritten Letter from Alice's Dad resting right on her desk!
+	var letter_body := StaticBody3D.new()
+	letter_body.name = "DadLetter"
+	letter_body.collision_layer = 4
+	letter_body.position = Vector3(2.74, 0.802, -2.36)
+	letter_body.rotation_degrees.y = -18.0
+	letter_body.set_meta("dad_letter", true)
+	var lcol := CollisionShape3D.new()
+	var lbox := BoxShape3D.new()
+	lbox.size = Vector3(0.32, 0.14, 0.32)
+	lcol.shape = lbox
+	lcol.position = Vector3(0.0, 0.05, 0.0)
+	letter_body.add_child(lcol)
+	letter_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/dad_letter.glb", Vector3(1.08, 1.08, 1.08)))
+	add_child(letter_body)
+
+	# Lived-in black ceramic goth coffee mug on left edge of desk
+	var mug := AssetHelper.instantiate_glb("res://assets/models/props/desk_mug.glb", Vector3(1.05, 1.05, 1.05))
+	mug.position = Vector3(1.44, 0.80, -2.28)
+	add_child(mug)
+
+	# Hot-Pink & Matte-Black Cat-Ear Gamer-Girl Racing Chair ([E] Sit & Scoot around room, [R] Spin!)
+	_gamer_chair_body = StaticBody3D.new()
+	_gamer_chair_body.name = "GamerGirlChair"
+	_gamer_chair_body.collision_layer = 1 | 4
+	_gamer_chair_body.position = Vector3(2.05, 0.0, -1.62)
+	_gamer_chair_body.rotation_degrees.y = 165.0
+	_gamer_chair_body.set_meta("gamer_chair", true)
 	var chcol := CollisionShape3D.new()
 	var chbox := BoxShape3D.new()
-	chbox.size = Vector3(0.68, 1.32, 0.68)
+	chbox.size = Vector3(0.66, 1.28, 0.66)
 	chcol.shape = chbox
-	chcol.position = Vector3(0.0, 0.66, 0.0)
-	chair_body.add_child(chcol)
+	chcol.position = Vector3(0.0, 0.64, 0.0)
+	_gamer_chair_body.add_child(chcol)
 	_gamer_chair = AssetHelper.instantiate_glb("res://assets/models/props/gamer_chair.glb", Vector3(1.06, 1.06, 1.06))
-	chair_body.add_child(_gamer_chair)
-	add_child(chair_body)
+	_gamer_chair_body.add_child(_gamer_chair)
+	add_child(_gamer_chair_body)
 
-	# 3. OPEN TRINKET DISPLAY SHELVES & DRESSER (ready to showcase earned Trinkets!)
+	# 3. OPEN TRINKET DISPLAY SHELVES & COMPACT EAST DRESSER (leaves clean space for Mirror + Closet!)
 	_make_static_box(Vector3(2.10, 0.07, 0.36), Vector3(-0.08, 1.56, -3.14), dark_wood)
 	_make_static_box(Vector3(2.10, 0.07, 0.36), Vector3(-0.08, 2.08, -3.14), dark_wood)
 
@@ -408,8 +471,8 @@ func _build_personal_bedroom_furniture() -> void:
 	shelf_sign.shaded = false
 	add_child(shelf_sign)
 
-	# Clean open dresser on East wall
-	_make_static_box(Vector3(0.68, 0.88, 1.85), Vector3(3.15, 0.44, 0.65), dark_wood)
+	# Compact open dresser on East-North wall (z = -0.60 so Mirror & Closet shine cleanly along East-South!)
+	_make_static_box(Vector3(0.68, 0.88, 1.26), Vector3(3.15, 0.44, -0.60), dark_wood)
 
 	# 4. RAZOR-SHARP SPIKY GOTHIC ELECTRIC GUITAR ([E] strum distorted power chord!)
 	var guitar_body := StaticBody3D.new()
@@ -433,8 +496,8 @@ func _build_personal_bedroom_furniture() -> void:
 		["poster_avril", Vector3(-3.46, 2.15, -1.65), Vector3(0.0, 90.0, -2.0), Vector2(0.98, 1.32)],
 		["poster_crypt", Vector3(-3.46, 2.12, 0.25), Vector3(0.0, 90.0, 2.6), Vector2(0.94, 1.26)],
 		["poster_kitty_goth", Vector3(3.46, 2.18, -1.85), Vector3(0.0, -90.0, -2.2), Vector2(0.96, 1.28)],
-		["poster_vampire", Vector3(3.46, 2.10, 0.65), Vector3(0.0, -90.0, 2.4), Vector2(0.94, 1.26)],
-		["poster_skull", Vector3(1.85, 2.22, 3.26), Vector3(0.0, 180.0, -2.0), Vector2(0.92, 1.24)],
+		["poster_vampire", Vector3(3.46, 2.10, -0.58), Vector3(0.0, -90.0, 2.4), Vector2(0.92, 1.22)],
+		["poster_skull", Vector3(1.75, 2.22, 3.26), Vector3(0.0, 180.0, -2.0), Vector2(0.92, 1.24)],
 	]
 	for p in posters:
 		var pmat := AssetHelper.make_pixel_material("res://assets/textures/posters/%s.png" % p[0], 0.72)
@@ -492,6 +555,225 @@ func _build_personal_bedroom_furniture() -> void:
 	plate.mesh = pbm
 	sw.add_child(plate)
 	add_child(sw)
+
+
+func _build_closet_and_working_mirror() -> void:
+	"""Builds Alice's Closet (shut by default, hinged door revealing hanging outfits!) right next to a
+	real-time WORKING FULL-BODY MIRROR on the East wall where Alice blinks & smiles back at herself!"""
+	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.68)
+
+	# --- 1. WORKING FULL-BODY GOTHIC MIRROR (East wall, z = 0.72, directly beside the closet door!) ---
+	var mirror_pos := Vector3(3.43, 1.05, 0.72)
+	var m_frame := AssetHelper.instantiate_glb("res://assets/models/props/goth_mirror_frame.glb", Vector3.ONE)
+	m_frame.name = "FullBodyMirrorFrame"
+	m_frame.position = mirror_pos
+	m_frame.rotation_degrees.y = -90.0
+	add_child(m_frame)
+
+	_mirror_viewport = SubViewport.new()
+	_mirror_viewport.name = "MirrorViewport"
+	_mirror_viewport.size = Vector2i(320, 640)
+	_mirror_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_mirror_viewport.msaa_3d = Viewport.MSAA_2X
+	add_child(_mirror_viewport)
+
+	_mirror_cam = Camera3D.new()
+	_mirror_cam.name = "MirrorCamera"
+	_mirror_cam.fov = 56.0
+	_mirror_cam.far = 25.0
+	_mirror_cam.cull_mask = 3 # Sees world + Alice's body (Layer 1) AND Alice's anime head/hair/eyes/smile/hat (Layer 2)!
+	_mirror_viewport.add_child(_mirror_cam)
+
+	var mirror_glass := MeshInstance3D.new()
+	mirror_glass.name = "MirrorGlassSurface"
+	var mq := QuadMesh.new()
+	mq.size = Vector2(0.84, 1.76)
+	var mmat := StandardMaterial3D.new()
+	mmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mmat.albedo_texture = _mirror_viewport.get_texture()
+	mmat.uv1_scale = Vector3(-1.0, 1.0, 1.0) # True optical mirror horizontal reflection!
+	mmat.uv1_offset = Vector3(1.0, 0.0, 0.0)
+	mq.material = mmat
+	mirror_glass.mesh = mq
+	mirror_glass.position = mirror_pos + Vector3(-0.02, 0.0, 0.0)
+	mirror_glass.rotation_degrees.y = -90.0
+	mirror_glass.layers = 1 # Invisible to its own reflection camera so there's zero infinite feedback!
+	add_child(mirror_glass)
+
+	# --- 2. ALICE'S INTERACTIVE CLOSET (East-South corner, z = 2.08, door SHUT by default!) ---
+	# Closet cabinet box (depth 0.72m from x=2.78..3.50, width 1.24m z=1.46..2.70, height 2.44m)
+	_make_static_box(Vector3(0.72, 2.46, 0.08), Vector3(3.14, 1.23, 1.46), dark_wood) # North side
+	_make_static_box(Vector3(0.72, 2.46, 0.08), Vector3(3.14, 1.23, 2.70), dark_wood) # South side
+	_make_static_box(Vector3(0.72, 0.10, 1.32), Vector3(3.14, 2.44, 2.08), dark_wood) # Top cap
+
+	# Interior warm closet light + metal clothes rod
+	var rod := MeshInstance3D.new()
+	var rcyl := CylinderMesh.new()
+	rcyl.top_radius = 0.016
+	rcyl.bottom_radius = 0.016
+	rcyl.height = 1.18
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = Color(0.82, 0.84, 0.90)
+	rmat.metallic = 0.85
+	rmat.roughness = 0.25
+	rcyl.material = rmat
+	rod.mesh = rcyl
+	rod.position = Vector3(3.14, 1.98, 2.08)
+	rod.rotation_degrees.x = 90.0
+	add_child(rod)
+
+	var cl_light := OmniLight3D.new()
+	cl_light.position = Vector3(3.08, 2.22, 2.08)
+	cl_light.light_color = Color(1.0, 0.84, 0.94)
+	cl_light.light_energy = 0.85
+	cl_light.omni_range = 2.4
+	add_child(cl_light)
+
+	# 4 Hanging Modeled 3D Outfits on the closet rod!
+	var outfit_order := ["pajamas", "casual_goth", "halloween", "potion_witch"]
+	for i in range(outfit_order.size()):
+		var oid: String = outfit_order[i]
+		var oz := 1.66 + float(i) * 0.27
+		var h_body := StaticBody3D.new()
+		h_body.name = "ClosetOutfit_%s" % oid
+		h_body.collision_layer = 4
+		h_body.position = Vector3(3.14, 1.98, oz)
+		h_body.rotation_degrees.y = -90.0
+		h_body.set_meta("closet_outfit", oid)
+		var hcol := CollisionShape3D.new()
+		var hbox := BoxShape3D.new()
+		hbox.size = Vector3(0.24, 0.95, 0.34)
+		hcol.shape = hbox
+		hcol.position = Vector3(0.0, -0.48, 0.0)
+		h_body.add_child(hcol)
+		h_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/hanger_%s.glb" % oid, Vector3.ONE))
+		add_child(h_body)
+
+	# Hinged Closet Door (hinged at South edge z=2.66, x=2.76; SHUT by default, swings outward when opened!)
+	_closet_door_pivot = Node3D.new()
+	_closet_door_pivot.name = "ClosetDoorPivot"
+	_closet_door_pivot.position = Vector3(2.76, 0.0, 2.66)
+	_closet_door_pivot.rotation_degrees.y = 90.0 # Closed flush across z=1.50..2.66!
+	add_child(_closet_door_pivot)
+
+	var door_body := StaticBody3D.new()
+	door_body.name = "ClosetDoor"
+	door_body.collision_layer = 1 | 4
+	door_body.set_meta("closet_door", true)
+	var dcol := CollisionShape3D.new()
+	var dbox := BoxShape3D.new()
+	dbox.size = Vector3(1.16, 2.36, 0.09)
+	dcol.shape = dbox
+	dcol.position = Vector3(0.58, 1.18, 0.0)
+	door_body.add_child(dcol)
+	door_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/closet_door.glb", Vector3.ONE))
+	_closet_door_pivot.add_child(door_body)
+
+
+func _build_floor_and_wall_puzzle() -> void:
+	"""Small Goth Hello Kitty Jigsaw Puzzle on the center rug -> once completed, hangs framed on Alice's wall!"""
+	var puz_mat := AssetHelper.make_pixel_material("res://assets/textures/props/puzzle_goth_kitty.png", 0.76)
+
+	# Floor puzzle board sitting on the hot-pink checkered rug
+	_floor_puzzle_node = StaticBody3D.new()
+	_floor_puzzle_node.name = "FloorKittyPuzzle"
+	_floor_puzzle_node.collision_layer = 4
+	_floor_puzzle_node.position = Vector3(-0.12, 0.016, 0.32)
+	_floor_puzzle_node.set_meta("floor_puzzle", true)
+	var fcol := CollisionShape3D.new()
+	var fbox := BoxShape3D.new()
+	fbox.size = Vector3(0.68, 0.14, 0.68)
+	fcol.shape = fbox
+	fcol.position = Vector3(0.0, 0.05, 0.0)
+	_floor_puzzle_node.add_child(fcol)
+
+	var board := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.56, 0.014, 0.56)
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color(0.18, 0.10, 0.24)
+	bm.material = bmat
+	board.mesh = bm
+	_floor_puzzle_node.add_child(board)
+
+	# Scattered little preview puzzle tiles resting on the mat
+	var tile_cols := [HOT_PINK, Color(0.95, 0.92, 0.98), Color(0.16, 0.12, 0.22), Color(1.0, 0.56, 0.80)]
+	for ti in range(6):
+		var tmi := MeshInstance3D.new()
+		var tbm := BoxMesh.new()
+		tbm.size = Vector3(0.11, 0.008, 0.11)
+		var tm := StandardMaterial3D.new()
+		tm.albedo_color = tile_cols[ti % tile_cols.size()]
+		tbm.material = tm
+		tmi.mesh = tbm
+		var ang := float(ti) * 1.1
+		tmi.position = Vector3(cos(ang) * 0.16, 0.012, sin(ang) * 0.16)
+		tmi.rotation_degrees.y = float(ti) * 24.0
+		_floor_puzzle_node.add_child(tmi)
+	add_child(_floor_puzzle_node)
+
+	# Finished Framed Goth Hello Kitty Puzzle hanging proudly on the South-West wall!
+	_wall_puzzle_frame = Node3D.new()
+	_wall_puzzle_frame.name = "WallCompletedKittyPuzzle"
+	_wall_puzzle_frame.position = Vector3(-1.95, 2.15, 3.26)
+	_wall_puzzle_frame.rotation_degrees.y = 180.0
+	var wf_back := MeshInstance3D.new()
+	var wfbm := BoxMesh.new()
+	wfbm.size = Vector3(0.96, 0.96, 0.04)
+	var wfmat := StandardMaterial3D.new()
+	wfmat.albedo_color = Color(0.08, 0.05, 0.12)
+	wfbm.material = wfmat
+	wf_back.mesh = wfbm
+	_wall_puzzle_frame.add_child(wf_back)
+
+	var wf_art := MeshInstance3D.new()
+	var wfq := QuadMesh.new()
+	wfq.size = Vector2(0.84, 0.84)
+	wfq.material = puz_mat
+	wf_art.mesh = wfq
+	wf_art.position = Vector3(0.0, 0.0, 0.024)
+	_wall_puzzle_frame.add_child(wf_art)
+	add_child(_wall_puzzle_frame)
+
+	_sync_puzzle_visibility()
+
+
+func _sync_puzzle_visibility() -> void:
+	if _floor_puzzle_node:
+		_floor_puzzle_node.visible = not GameState.kitty_puzzle_completed
+		_floor_puzzle_node.collision_layer = 0 if GameState.kitty_puzzle_completed else 4
+	if _wall_puzzle_frame:
+		_wall_puzzle_frame.visible = GameState.kitty_puzzle_completed
+
+
+func _spawn_random_floor_laundry() -> void:
+	"""Lived-in realism: spawns 2-3 casual tossed clothing items on the floor, randomized each visit/morning!"""
+	if _laundry_root:
+		_laundry_root.queue_free()
+	_laundry_root = Node3D.new()
+	_laundry_root.name = "RandomFloorLaundry"
+	add_child(_laundry_root)
+
+	var items := [
+		"res://assets/models/props/laundry_shirt.glb",
+		"res://assets/models/props/laundry_pants.glb",
+		"res://assets/models/props/laundry_socks.glb",
+	]
+	var spots: Array[Vector3] = [
+		Vector3(-1.12, 0.0, -1.05),
+		Vector3(1.85, 0.0, 1.55),
+		Vector3(1.42, 0.0, -0.45),
+		Vector3(-1.62, 0.0, 1.85),
+		Vector3(0.85, 0.0, -2.15),
+	]
+	spots.shuffle()
+	var count := randi_range(2, 3)
+	for i in range(count):
+		var glb_p: String = items[i % items.size()]
+		var node := AssetHelper.instantiate_glb(glb_p, Vector3(1.05, 1.05, 1.05))
+		node.position = spots[i]
+		node.rotation_degrees.y = randf_range(0.0, 360.0)
+		_laundry_root.add_child(node)
 
 
 func _build_vinyl_shelf_and_record_player() -> void:
@@ -617,7 +899,7 @@ func _setup_trinket_display_spots() -> void:
 	for i in range(6):
 		_trinket_spots.append(Vector3(-0.92 + float(i) * 0.34, 1.60, -3.10))
 	for i in range(6):
-		_trinket_spots.append(Vector3(3.12, 0.89, -0.08 + float(i) * 0.29))
+		_trinket_spots.append(Vector3(3.12, 0.89, -1.08 + float(i) * 0.19))
 
 
 func _refresh_room_trinkets() -> void:
@@ -823,6 +1105,29 @@ func _setup_ui() -> void:
 	_binder_ui.binder_closed.connect(_close_modals)
 	add_child(_binder_ui)
 
+	_computer_ui = AliceComputerUI.new()
+	_computer_ui.closed_computer.connect(_on_computer_closed)
+	add_child(_computer_ui)
+
+	_dad_letter_ui = DadLetterUI.new()
+	_dad_letter_ui.closed_letter.connect(_close_modals)
+	add_child(_dad_letter_ui)
+
+	_puzzle_ui = KittyPuzzleUI.new()
+	_puzzle_ui.puzzle_closed.connect(_on_puzzle_closed)
+	_puzzle_ui.puzzle_completed.connect(_on_puzzle_completed)
+	add_child(_puzzle_ui)
+
+	# Fullscreen sleep fade overlay (for cozy bed sleeping + gentle snore!)
+	var sleep_layer := CanvasLayer.new()
+	sleep_layer.layer = 50
+	add_child(sleep_layer)
+	_sleep_fade = ColorRect.new()
+	_sleep_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_sleep_fade.color = Color(0.03, 0.01, 0.06, 0.0)
+	_sleep_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sleep_layer.add_child(_sleep_fade)
+
 
 func _enter_title_mode() -> void:
 	_in_title_menu = true
@@ -837,21 +1142,25 @@ func _enter_gameplay_mode() -> void:
 	_start_menu.visible = false
 	_hud_layer.visible = true
 	_player.set_title_screen_mode(false)
+	_player.set_outfit(GameState.equipped_bedroom_outfit)
+	_sync_puzzle_visibility()
 
 
 func _on_start_new_game() -> void:
 	SoundManager.play_sfx("upgrade_buy", 1.12, -3.0)
 	GameState.reset_all_progress()
 	_refresh_room_trinkets()
+	_sync_puzzle_visibility()
 	await _start_menu.fade_out_and_hide()
 	_enter_gameplay_mode()
-	_show_toast("Welcome to Alice's room! Try the record player, plushies, guitar, or head out to the Hallway!", 4.0)
+	_show_toast("Welcome to Alice's room! Check your PC, Dad's letter, closet & mirror, or head to the Hallway!", 4.2)
 
 
 func _on_start_load_game() -> void:
 	SoundManager.play_sfx("upgrade_buy", 1.0, -3.0)
 	GameState.load_game()
 	_refresh_room_trinkets()
+	_sync_puzzle_visibility()
 	await _start_menu.fade_out_and_hide()
 	_enter_gameplay_mode()
 	_show_toast("Welcome back, Alice! Head out your door to The Sorting Hallway!", 3.2)
@@ -865,12 +1174,159 @@ func _on_title_settings() -> void:
 func _close_modals() -> void:
 	_pause_ui.visible = false
 	_binder_ui.visible = false
+	_computer_ui.visible = false
+	_dad_letter_ui.visible = false
+	_puzzle_ui.visible = false
 	_ui_open = false
 	if _in_title_menu:
 		_player.set_mouse_captured(false)
 	else:
 		_player.input_locked = false
 		_player.set_mouse_captured(true)
+
+
+# ---------------- Interactive Bedroom Activities (PC, Letter, Bed, Chair, Puzzle, Mirror!) ----------------
+
+func _open_computer() -> void:
+	# Seat Alice cleanly in front of her CRT monitor, then bring the desktop into full view!
+	if _player.posture_mode == "normal":
+		_saved_stand_pos = _player.global_position
+	_gamer_chair_body.global_position = Vector3(2.02, 0.0, -1.64)
+	_gamer_chair_body.rotation_degrees.y = 180.0
+	_gamer_chair_body.collision_layer = 0
+	_player.global_position = Vector3(2.02, 0.02, -1.64)
+	_player.rotation_degrees.y = 0.0
+	_player.set_posture("chair_scoot")
+	_ui_open = true
+	_player.input_locked = true
+	_player.set_mouse_captured(false)
+	_computer_ui.open_computer()
+
+
+func _on_computer_closed() -> void:
+	_gamer_chair_body.collision_layer = 1 | 4
+	_player.set_posture("normal")
+	_player.global_position = Vector3(2.02, 0.05, -0.95)
+	_close_modals()
+
+
+func _open_dad_letter() -> void:
+	_ui_open = true
+	_player.input_locked = true
+	_player.set_mouse_captured(false)
+	_dad_letter_ui.open_letter()
+
+
+func _sit_on_bed() -> void:
+	_saved_stand_pos = _player.global_position
+	_player.global_position = Vector3(-1.85, 0.56, -1.85)
+	_player.rotation_degrees.y = -90.0
+	_player.set_posture("bed_sit")
+	SoundManager.play_sfx("candy_drop", 0.85, -7.0)
+	_show_toast("Cozy knees-to-chest sit! [R] Lay Down & Sleep  •  [E / Space] Stand Up", 3.5)
+
+
+func _lay_and_sleep() -> void:
+	if _sleeping:
+		return
+	_sleeping = true
+	if _player.posture_mode == "normal":
+		_saved_stand_pos = _player.global_position
+	_player.global_position = Vector3(-2.32, 0.52, -2.25)
+	_player.rotation_degrees.y = 180.0
+	_player.set_posture("bed_lay")
+	_player.input_locked = true
+
+	var tw := create_tween()
+	tw.tween_property(_sleep_fade, "color:a", 1.0, 1.1)
+	await tw.finished
+	SoundManager.play_sfx("sleep_snore", 1.0, -3.5)
+	await get_tree().create_timer(2.0).timeout
+	# Fresh morning: subtly randomize floor laundry!
+	_spawn_random_floor_laundry()
+	var tw2 := create_tween()
+	tw2.tween_property(_sleep_fade, "color:a", 0.0, 1.2)
+	await tw2.finished
+
+	_player.set_posture("bed_sit")
+	_player.global_position = Vector3(-1.85, 0.56, -1.85)
+	_player.rotation_degrees.y = -90.0
+	_player.input_locked = false
+	_player.set_mouse_captured(true)
+	_sleeping = false
+	SoundManager.play_sfx("happy_sigh", 1.04, -5.0)
+	_show_toast("Alice feels well-rested! ♥", 2.6)
+
+
+func _sit_in_gamer_chair() -> void:
+	_saved_stand_pos = _player.global_position
+	_gamer_chair_body.collision_layer = 0
+	_player.global_position = Vector3(_gamer_chair_body.global_position.x, 0.05, _gamer_chair_body.global_position.z)
+	_player.set_posture("chair_scoot")
+	SoundManager.play_sfx("hand_scoop", 1.12, -6.0)
+	_show_toast("Scooting in Gamer Chair! [WASD] Roll Around  •  [E / Space] Stand Up", 3.2)
+
+
+func _open_floor_puzzle() -> void:
+	if GameState.kitty_puzzle_completed:
+		return
+	_saved_stand_pos = _player.global_position
+	_player.global_position = Vector3(-0.12, 0.05, 1.02)
+	_player.rotation_degrees.y = 0.0
+	_player.set_posture("tummy_puzzle")
+	_ui_open = true
+	_player.input_locked = true
+	_player.set_mouse_captured(false)
+	_puzzle_ui.open_puzzle()
+
+
+func _on_puzzle_closed() -> void:
+	_player.set_posture("normal")
+	_player.global_position = _saved_stand_pos
+	_close_modals()
+
+
+func _on_puzzle_completed() -> void:
+	_sync_puzzle_visibility()
+	_player.set_posture("normal")
+	_player.global_position = _saved_stand_pos
+	_close_modals()
+	_show_toast("♥ Finished the Goth Kitty puzzle & hung it proudly on your wall! ♥", 4.0)
+
+
+func _stand_up_from_posture() -> void:
+	if _player.posture_mode == "chair_scoot":
+		_gamer_chair_body.collision_layer = 1 | 4
+		var side_off := _player.global_transform.basis.x * 0.72
+		var dest := _player.global_position + side_off
+		dest.x = clampf(dest.x, -2.9, 2.5)
+		dest.z = clampf(dest.z, -2.5, 2.7)
+		_player.global_position = Vector3(dest.x, 0.08, dest.z)
+	elif _player.posture_mode == "bed_sit" or _player.posture_mode == "bed_lay":
+		_player.global_position = Vector3(-1.12, 0.08, -1.65)
+	_player.set_posture("normal")
+	SoundManager.play_sfx("candy_pickup", 0.92, -7.0)
+
+
+func _update_working_mirror() -> void:
+	if not _mirror_cam or not _player or not _player.camera:
+		return
+	const MIRROR_X := 3.43
+	const MIRROR_CENTER := Vector3(3.43, 1.08, 0.72)
+	var p := _player.camera.global_position
+	var pm_x := maxf(MIRROR_X + 0.65, 2.0 * MIRROR_X - p.x)
+	var pm := Vector3(pm_x, clampf(p.y, 0.85, 1.85), clampf(p.z, -0.5, 2.0))
+	_mirror_cam.global_position = pm
+	_mirror_cam.look_at(Vector3(MIRROR_X - 0.8, 1.02, clampf(p.z * 0.55 + MIRROR_CENTER.z * 0.45, 0.1, 1.4)), Vector3.UP)
+	# Clip away the East wall behind the mirror plane so the reflection is 100% clear!
+	_mirror_cam.near = maxf(0.12, (pm.x - MIRROR_X) + 0.04)
+
+	# Detect when Alice is standing in front of & looking toward her full-body mirror -> warm smile!
+	var to_mirror := (MIRROR_CENTER - p)
+	var dist := to_mirror.length()
+	var cam_fwd := -_player.camera.global_transform.basis.z
+	var looking := (dist < 3.4) and (cam_fwd.dot(to_mirror.normalized()) > 0.58)
+	_player.set_looking_in_mirror(looking)
 
 
 func _show_toast(msg: String, dur: float = 2.8) -> void:
@@ -997,12 +1453,20 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _held_plush != null:
+	if _held_plush != null or _sleeping:
 		return
 
 	if event.is_action_pressed("ui_cancel"):
-		if _pause_ui.visible or _binder_ui.visible:
+		if _computer_ui.visible:
+			_computer_ui.close_computer()
+		elif _dad_letter_ui.visible:
+			_dad_letter_ui.close_letter()
+		elif _puzzle_ui.visible:
+			_puzzle_ui.close_puzzle()
+		elif _pause_ui.visible or _binder_ui.visible:
 			_close_modals()
+		elif _player.posture_mode != "normal":
+			_stand_up_from_posture()
 		elif not _in_title_menu:
 			_ui_open = true
 			_player.input_locked = true
@@ -1011,7 +1475,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
-	if _in_title_menu:
+	if _in_title_menu or _ui_open:
 		return
 
 	if event.is_action_pressed("toggle_binder"):
@@ -1027,6 +1491,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	_plush_interact_cd = maxf(0.0, _plush_interact_cd - delta)
+	_update_working_mirror()
 
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
@@ -1034,6 +1499,16 @@ func _process(delta: float) -> void:
 			_toast_panel.visible = false
 
 	var t := Time.get_ticks_msec() * 0.003
+
+	# Smoothly swing Alice's Closet Door open/closed on its hinges!
+	if _closet_door_pivot:
+		var target_deg := -15.0 if _closet_open else 90.0
+		_closet_door_pivot.rotation_degrees.y = lerpf(_closet_door_pivot.rotation_degrees.y, target_deg, clampf(delta * 8.0, 0.0, 1.0))
+
+	# Keep Gamer Chair rolling right underneath Alice while scooting around her bedroom!
+	if _player.posture_mode == "chair_scoot" and not _ui_open and _gamer_chair_body:
+		_gamer_chair_body.global_position = Vector3(_player.global_position.x, 0.0, _player.global_position.z)
+		_gamer_chair_body.rotation.y = _player.rotation.y + PI
 
 	# Animate ceiling fan blades + gently swaying dream catcher!
 	if _fan_blades:
@@ -1080,8 +1555,28 @@ func _process(delta: float) -> void:
 		_prompt_panel.visible = false
 		return
 
-	if _in_title_menu or _ui_open:
+	if _in_title_menu or _ui_open or _sleeping:
 		_prompt_panel.visible = false
+		return
+
+	# Active seated/bed posture controls!
+	if _player.posture_mode == "bed_sit":
+		_prompt_panel.visible = true
+		_hud_sub.visible = true
+		_hud_prompt.text = "Sitting on Bed"
+		_hud_sub.text = "[R] Lay Down & Sleep  •  [E / Space] Stand Up"
+		if Input.is_action_just_pressed("scoop_pile"):
+			_lay_and_sleep()
+		elif Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("jump"):
+			_stand_up_from_posture()
+		return
+	elif _player.posture_mode == "chair_scoot":
+		_prompt_panel.visible = true
+		_hud_sub.visible = true
+		_hud_prompt.text = "Gamer Chair"
+		_hud_sub.text = "[WASD] Scoot Around  •  [E / Space] Stand Up"
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("jump"):
+			_stand_up_from_posture()
 		return
 
 	var hit := _player.get_aim_ray(4.5)
@@ -1107,6 +1602,71 @@ func _process(delta: float) -> void:
 			_hud_sub.visible = false
 			if _plush_interact_cd <= 0.0 and (Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action")):
 				_start_inspect_plush(plush)
+	elif col.has_meta("crt_pc"):
+		_prompt_panel.visible = true
+		_hud_prompt.text = "Alice's Retro CRT PC"
+		_hud_sub.text = "[E] Sit & Use Computer (MXN / GothMail)"
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			_open_computer()
+	elif col.has_meta("dad_letter"):
+		_prompt_panel.visible = true
+		_hud_prompt.text = "Handwritten Letter From Dad"
+		_hud_sub.text = "[E] Read Letter"
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			_open_dad_letter()
+	elif col.has_meta("closet_door"):
+		_prompt_panel.visible = true
+		_hud_prompt.text = "Alice's Closet"
+		_hud_sub.text = "[E] Close Closet" if _closet_open else "[E] Open Closet"
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			_closet_open = not _closet_open
+			SoundManager.play_sfx("closet_creak", 1.05 if _closet_open else 0.90, -3.0)
+	elif col.has_meta("closet_outfit"):
+		var oid: String = str(col.get_meta("closet_outfit"))
+		var def: Dictionary = GameState.OUTFIT_DEFS.get(oid, {})
+		var oname: String = str(def.get("name", oid))
+		var unlocked := GameState.is_outfit_unlocked(oid)
+		_prompt_panel.visible = true
+		_hud_prompt.text = oname
+		if unlocked:
+			if GameState.equipped_bedroom_outfit == oid:
+				_hud_sub.text = "♥ Currently Wearing (Check the Mirror!)"
+			else:
+				_hud_sub.text = "[E] Wear Outfit"
+		else:
+			_hud_sub.text = "🔒 Complete %s to Unlock" % str(def.get("room_label", "Room"))
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			if unlocked:
+				GameState.equip_bedroom_outfit(oid)
+				_player.set_outfit(oid)
+				SoundManager.play_sfx("paper_rustle", 1.12, -3.0)
+				_show_toast("Wearing: %s! Check yourself out in the mirror ♥" % oname, 2.8)
+			else:
+				SoundManager.play_sfx("door_knock", 0.85, -5.0)
+				_show_toast("Finish %s to permanently unlock %s!" % [str(def.get("room_label", "the room")), oname], 3.0)
+	elif col.has_meta("bed_interact"):
+		_prompt_panel.visible = true
+		_hud_prompt.text = "Alice's Plaid Bed"
+		_hud_sub.text = "[E] Sit (Knees to Chest)  •  [R] Lay Down & Sleep"
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			_sit_on_bed()
+		elif Input.is_action_just_pressed("scoop_pile"):
+			_lay_and_sleep()
+	elif col.has_meta("gamer_chair"):
+		_prompt_panel.visible = true
+		_hud_prompt.text = "Hot-Pink Cat-Ear Gamer Chair"
+		_hud_sub.text = "[E] Sit & Scoot Around  •  [R] Spin Chair"
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			_sit_in_gamer_chair()
+		elif Input.is_action_just_pressed("scoop_pile"):
+			_chair_spin_vel = 11.5
+			SoundManager.play_sfx("hand_scoop", 1.25, -6.0)
+	elif col.has_meta("floor_puzzle"):
+		_prompt_panel.visible = true
+		_hud_prompt.text = "Goth Kitty Floor Puzzle"
+		_hud_sub.text = "[E] Lay on Tummy & Work on Puzzle"
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			_open_floor_puzzle()
 	elif col.has_meta("vinyl_record"):
 		var vidx: int = int(col.get_meta("vinyl_record"))
 		var vinfo: Dictionary = VINYL_TRACKS[vidx]
@@ -1137,13 +1697,6 @@ func _process(delta: float) -> void:
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
 			_guitar_shake_t = 1.0
 			SoundManager.play_sfx("guitar_strum", randf_range(0.92, 1.12), -3.0)
-	elif col.has_meta("gamer_chair"):
-		_prompt_panel.visible = true
-		_hud_prompt.text = "Hot-Pink Cat-Ear Gamer Chair"
-		_hud_sub.text = "[E] Spin Chair!"
-		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
-			_chair_spin_vel = 11.5
-			SoundManager.play_sfx("hand_scoop", 1.25, -6.0)
 	elif col.has_meta("ceiling_fan"):
 		var f_names := ["Off", "Cozy Slow", "Breezy Fast"]
 		_prompt_panel.visible = true
@@ -1164,19 +1717,6 @@ func _process(delta: float) -> void:
 				fm.emission_energy_multiplier = 3.2 if _fairy_mode == 0 else (0.55 if _fairy_mode == 2 else 2.6)
 			SoundManager.play_sfx("jar_clink", 1.25, -6.0)
 			_show_toast("Fairy Lights: %s" % m_names[_fairy_mode], 1.8)
-	elif col.has_meta("crt_pc"):
-		_prompt_panel.visible = true
-		_hud_prompt.text = "Alice's Retro CRT PC"
-		_hud_sub.text = "[E] Check Desktop"
-		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
-			var msgs := [
-				"AIM Away Message: ~*xX_Alice_Xx sorting candy brb*~ ♥",
-				"Burning Mix CD: 'Punk, Metal & Plushies Vol. 2'",
-				"Desktop Wallpaper: Hot-Pink Plaid Skull Kitty ★",
-			]
-			SoundManager.play_sfx("phone_dial", 1.25, -6.0)
-			_show_toast(msgs[_pc_msg_idx % msgs.size()], 2.8)
-			_pc_msg_idx += 1
 	elif col.has_meta("room_trinket"):
 		var info: Dictionary = col.get_meta("room_trinket")
 		_prompt_panel.visible = true

@@ -150,6 +150,26 @@ static func style_jelly_button(
 	attach_bouncy_hover(btn)
 
 
+static func style_pill_button(
+	btn: Button,
+	bg: Color,
+	border: Color,
+	text_col: Color = INK_DARK,
+	font_size: int = 13
+) -> void:
+	apply_body_font(btn, font_size, text_col)
+	btn.add_theme_color_override("font_hover_color", text_col)
+	btn.add_theme_color_override("font_pressed_color", text_col)
+	var normal := make_pill_box(bg, border, 12, 2, 10, 5)
+	var hover := make_pill_box(bg.lightened(0.08), border.lightened(0.15), 12, 2, 10, 5)
+	var pressed := make_pill_box(bg.darkened(0.08), border, 12, 2, 10, 6)
+	btn.add_theme_stylebox_override("normal", normal)
+	btn.add_theme_stylebox_override("hover", hover)
+	btn.add_theme_stylebox_override("pressed", pressed)
+	btn.add_theme_stylebox_override("focus", hover)
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+
 static func style_cozy_check(chk: CheckButton, font_size: int = 15) -> void:
 	apply_body_font(chk, font_size, INK_DARK)
 	chk.add_theme_color_override("font_hover_color", INK_ACCENT)

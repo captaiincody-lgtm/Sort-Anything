@@ -29,22 +29,22 @@ const DOOR_DEFS: Array[Dictionary] = [
 		"accent": Color(1.0, 0.52, 0.12),
 	},
 	{
-		"id": "retro_toys",
-		"title": "DOOR 2: RETRO TOY BOX",
-		"subtitle": "Coming Soon — Pixel Blocks & Ducks!",
-		"playable": false,
+		"id": "potion_pantry",
+		"title": "DOOR 2: POTION PANTRY",
+		"subtitle": "Un-Mix Layered Potions & Fill 8 Giant Vessels!",
+		"playable": true,
 		"side": 1,
 		"z": -1.5,
-		"accent": Color(0.24, 0.82, 0.98),
+		"accent": Color(0.68, 0.32, 0.98),
 	},
 	{
-		"id": "potion_pantry",
-		"title": "DOOR 3: POTION PANTRY",
-		"subtitle": "Coming Soon — Glowing Vials & Crystals!",
+		"id": "retro_toys",
+		"title": "DOOR 3: RETRO TOY BOX",
+		"subtitle": "Coming Soon — Pixel Blocks & Ducks!",
 		"playable": false,
 		"side": -1,
 		"z": -6.0,
-		"accent": Color(0.68, 0.32, 0.98),
+		"accent": Color(0.24, 0.82, 0.98),
 	},
 	{
 		"id": "button_tin",
@@ -226,11 +226,12 @@ func _build_doors() -> void:
 		door_root.add_child(col)
 
 		var is_halloween: bool = (d["id"] == "halloween_candy")
-		var door_glb := "res://assets/models/props/halloween_candy_door.glb" if is_halloween else "res://assets/models/props/hallway_door.glb"
+		var is_potion: bool = (d["id"] == "potion_pantry")
+		var door_glb := "res://assets/models/props/halloween_candy_door.glb" if is_halloween else ("res://assets/models/props/potion_pantry_door.glb" if is_potion else "res://assets/models/props/hallway_door.glb")
 		var model := AssetHelper.instantiate_glb(door_glb, Vector3.ONE)
 		door_root.add_child(model)
 
-		if not is_halloween:
+		if not is_halloween and not is_potion:
 			var trim_mat := StandardMaterial3D.new()
 			trim_mat.albedo_color = accent
 			trim_mat.roughness = 0.55
@@ -244,6 +245,13 @@ func _build_doors() -> void:
 
 		if is_halloween:
 			_decorate_halloween_candy_door(door_root)
+		elif is_potion:
+			var pl := OmniLight3D.new()
+			pl.position = Vector3(0.0, 2.2, 0.85)
+			pl.light_color = Color(0.76, 0.40, 1.0)
+			pl.light_energy = 1.9
+			pl.omni_range = 4.6
+			door_root.add_child(pl)
 
 		add_child(door_root)
 
@@ -251,11 +259,13 @@ func _build_doors() -> void:
 		var sign_txt: String = str(d["title"]).replace("DOOR ", "#")
 		if is_halloween:
 			sign_txt += "\n%d / %d" % [GameState.halloween_sorted, GameState.halloween_total]
+		elif is_potion:
+			sign_txt += "\n%d / %d PURIFIED" % [GameState.potions_purified, GameState.potions_total]
 		else:
 			sign_txt += "\nCOMING SOON"
 		_make_3d_plaque(
 			door_root,
-			Vector3(0.0, 2.92 if is_halloween else 2.80, 0.14),
+			Vector3(0.0, 2.92 if (is_halloween or is_potion) else 2.80, 0.14),
 			Vector2(1.48, 0.40),
 			sign_txt,
 			Color(1.0, 0.90, 0.45) if d["playable"] else Color(0.88, 0.84, 0.92),
@@ -557,7 +567,9 @@ func _process(delta: float) -> void:
 		_prompt_panel.visible = true
 		_hud_prompt.text = aimed_door["title"]
 		if aimed_door["id"] == "player_bedroom":
-			_hud_sub.text = "[E] or [Left-Click] Go Back Inside Your Bedroom (View Earned Trinkets!)"
+			_hud_sub.text = "[E] or [Left-Click] Go Back Inside Alice's Bedroom"
+		elif aimed_door["id"] == "potion_pantry":
+			_hud_sub.text = "[E] or [Left-Click] Enter the Potion Pantry (Un-Mix & Purify Potions!)"
 		elif aimed_door["playable"]:
 			_hud_sub.text = "[E] or [Left-Click] Step Inside to Sort 10,000 Halloween Candies!"
 		else:

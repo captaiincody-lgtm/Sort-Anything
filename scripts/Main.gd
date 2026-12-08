@@ -35,6 +35,10 @@ func _load_candy_room() -> void:
 	_transition_to("res://scenes/CandyRoom.tscn", "candy_room", false)
 
 
+func _load_potion_room() -> void:
+	_transition_to("res://scenes/PotionRoom.tscn", "potion_room", false)
+
+
 func _transition_to(scene_path: String, mode: String, with_start_menu: bool) -> void:
 	if _transitioning:
 		return
@@ -61,10 +65,12 @@ func _transition_to(scene_path: String, mode: String, with_start_menu: bool) -> 
 			_current_scene.connect("enter_room_requested", func(room_id: String):
 				if room_id == "player_bedroom":
 					_load_player_bedroom(false)
+				elif room_id == "potion_pantry":
+					_load_potion_room()
 				else:
 					_load_candy_room()
 			)
-		elif mode == "candy_room":
+		elif mode == "candy_room" or mode == "potion_room":
 			_current_scene.connect("exit_to_hallway_requested", _load_hallway)
 
 	var tw2 := create_tween()
