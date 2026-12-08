@@ -1,6 +1,7 @@
 extends Node
 
-## Main scene coordinator handling smooth fade transitions between The Sorting Hallway and Rooms.
+## Main scene coordinator handling seamless startup in Player's Bedroom (with cozy Start Menu)
+## and smooth fade transitions between Player's Bedroom <-> The Sorting Hallway <-> Sorting Rooms.
 
 var _current_scene: Node = null
 var _fade_rect: ColorRect
@@ -14,22 +15,27 @@ func _ready() -> void:
 
 	_fade_rect = ColorRect.new()
 	_fade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_fade_rect.color = Color(0.08, 0.03, 0.14, 1.0)
+	_fade_rect.color = Color(0.10, 0.06, 0.16, 1.0)
 	_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fade_layer.add_child(_fade_rect)
 
-	_load_hallway()
+	# Boot directly into Player's Personal Bedroom with the cozy Start Menu overlaid!
+	_load_player_bedroom(true)
+
+
+func _load_player_bedroom(with_start_menu: bool = false) -> void:
+	_transition_to("res://scenes/PlayerBedroom.tscn", "bedroom", with_start_menu)
 
 
 func _load_hallway() -> void:
-	_transition_to("res://scenes/Hallway.tscn", true)
+	_transition_to("res://scenes/Hallway.tscn", "hallway", false)
 
 
 func _load_candy_room() -> void:
-	_transition_to("res://scenes/CandyRoom.tscn", false)
+	_transition_to("res://scenes/CandyRoom.tscn", "candy_room", false)
 
 
-func _transition_to(scene_path: String, is_hallway: bool) -> void:
+func _transition_to(scene_path: String, mode: String, with_start_menu: bool) -> void:
 	if _transitioning:
 		return
 	_transitioning = true
@@ -45,10 +51,20 @@ func _transition_to(scene_path: String, is_hallway: bool) -> void:
 	var packed := load(scene_path) as PackedScene
 	if packed:
 		_current_scene = packed.instantiate()
+		if mode == "bedroom" and _current_scene is PlayerBedroomController:
+			(_current_scene as PlayerBedroomController).show_start_menu_on_ready = with_start_menu
 		add_child(_current_scene)
-		if is_hallway and _current_scene.has_signal("enter_room_requested"):
-			_current_scene.connect("enter_room_requested", func(_room_id: String): _load_candy_room())
-		elif (not is_hallway) and _current_scene.has_signal("exit_to_hallway_requested"):
+
+		if mode == "bedroom":
+			_current_scene.connect("exit_to_hallway_requested", _load_hallway)
+		elif mode == "hallway":
+			_current_scene.connect("enter_room_requested", func(room_id: String):
+				if room_id == "player_bedroom":
+					_load_player_bedroom(false)
+				else:
+					_load_candy_room()
+			)
+		elif mode == "candy_room":
 			_current_scene.connect("exit_to_hallway_requested", _load_hallway)
 
 	var tw2 := create_tween()

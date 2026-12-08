@@ -177,7 +177,7 @@ func _build_ui() -> void:
 	ctrl_body.text = (
 		"MOVEMENT\n"
 		+ "  [W A S D] — Walk    [Shift] — Sprint\n"
-		+ "  [Space] — Hop    [C / Ctrl] — Crouch\n\n"
+		+ "  [Space] — Hop    [C / Ctrl] — Kneel / Crouch\n\n"
 		+ "FINGER SORTING & PILES\n"
 		+ "  [Left-Click] — Pick up candy with fingers\n"
 		+ "    (Hold to pull 2–5 matching pcs once upgraded!)\n"
@@ -186,10 +186,10 @@ func _build_ui() -> void:
 		+ "  [R / Right-Click] — Scoop PURE same-type pile\n"
 		+ "    (Up to 12 pcs, upgradable to 24 pcs!)\n\n"
 		+ "BEDROOM & INTERACTIONS\n"
-		+ "  [E] — Pay & Pat Rat to help sort / Carry Full Jar /\n"
-		+ "        Window Delivery / Shake Bag / CRT TV / Frank\n"
+		+ "  [E] — Wall Phone (555-SORT) / Pay & Pat Rat /\n"
+		+ "        Carry Full Jar / Window Delivery / CRT TV / Frank\n"
 		+ "  [Tab] — Interactive Trinket Binder\n"
-		+ "  [U] — Upgrade Shop    [Q] — Candy Radar Ping\n"
+		+ "  [U] — Dial Sorting Hotline    [Q] — Candy Radar\n"
 		+ "  [Esc] — Pause & Controls"
 	)
 	ctrl_body.add_theme_font_size_override("font_size", 13)

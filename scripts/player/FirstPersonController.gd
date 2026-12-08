@@ -2,28 +2,33 @@ class_name FirstPersonController
 extends CharacterBody3D
 
 ## Cozy First-Person Controller with:
-##  - Visible androgynous character body in comfy plaid PJs, barefoot with glossy black toenails!
-##  - Visible first-person PJ sleeves & hands holding pinched candies / cupped-hand piles / sealed jars
-##  - Tactile animations for finger-pinch, drop, two-hand scoop, head-patting helper rats, and
+##  - Smooth sculpted Blender androgynous character body in comfy plaid PJs, barefoot w/ glossy black toenails!
+##  - Articulated hip + knee joints with realistic ONE-KNEE PULLED-UP KNEELING crouch animation!
+##  - Smooth sculpted Blender forearms & rounded hands with black fingernails holding pinched/scooped candies
+##  - Tactile animations for finger-pinch, drop, two-hand scoop, rat head-patting, and
 ##    a 3-bite Golden King-Size Bar eating animation + warm androgynous happy sigh!
+##  - Seamless Title-Screen breathing camera mode -> instant control handoff on New/Load Game!
 
 @export var base_walk_speed: float = 4.6
 @export var sprint_multiplier: float = 1.55
 @export var jump_velocity: float = 4.5
 @export var gravity: float = 13.5
 @export var standing_eye_y: float = 1.58
-@export var crouch_eye_y: float = 0.92
-@export var show_bucket: bool = false # Controls showing interactive sorting hands in Candy Room!
+@export var crouch_eye_y: float = 0.94
+@export var show_bucket: bool = false # Shows tactile first-person sorting hands
 
 var input_locked: bool = false
+var title_screen_mode: bool = false
 
 var head: Node3D
 var camera: Camera3D
 
 var _body_root: Node3D
 var _torso_node: Node3D
-var _leg_l: Node3D
-var _leg_r: Node3D
+var _hip_l: Node3D
+var _hip_r: Node3D
+var _knee_l: Node3D
+var _knee_r: Node3D
 
 var _hands_root: Node3D
 var _hand_r: Node3D
@@ -45,6 +50,8 @@ var _eat_sigh_played: bool = false
 var _pitch: float = 0.0
 var _bob_t: float = 0.0
 var _stride_t: float = 0.0
+var _crouch_blend: float = 0.0
+var _title_t: float = 0.0
 var _hand_anim_t: float = 0.0
 var _hand_anim_mode: String = ""
 var _eye_y: float = 1.58
@@ -75,250 +82,101 @@ func _ready() -> void:
 	camera.current = true
 	head.add_child(camera)
 
-	_build_visible_pj_body()
-	_build_first_person_hands()
+	_build_sculpted_pj_body()
+	_build_sculpted_hands()
 	_build_carried_jar_viewmodel()
 	_build_golden_bar_eat_rig()
 
-	call_deferred("set_mouse_captured", true)
+	if not title_screen_mode and not input_locked:
+		call_deferred("set_mouse_captured", true)
 
 
-func _make_skin_mat() -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.90, 0.74, 0.64)
-	m.roughness = 0.62
-	return m
+func _disable_shadows_recursive(node: Node) -> void:
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for c in node.get_children():
+		_disable_shadows_recursive(c)
 
 
-func _make_pj_mat(uv_scale: Vector3 = Vector3(2.0, 2.0, 1.0)) -> StandardMaterial3D:
-	return AssetHelper.make_pixel_material("res://assets/textures/props/pajama_plaid.png", 0.85, uv_scale)
-
-
-func _build_visible_pj_body() -> void:
-	"""Visible androgynous character body: comfy flannel plaid PJs, barefoot with glossy black toenails!"""
-	var pj_top_mat := _make_pj_mat(Vector3(2.2, 2.2, 1.0))
-	var pj_pants_mat := _make_pj_mat(Vector3(1.8, 2.8, 1.0))
-	var trim_mat := StandardMaterial3D.new()
-	trim_mat.albedo_color = Color(0.82, 0.70, 0.96)
-	trim_mat.roughness = 0.82
-	var skin_mat := _make_skin_mat()
-	var black_nail_mat := StandardMaterial3D.new()
-	black_nail_mat.albedo_color = Color(0.03, 0.02, 0.05)
-	black_nail_mat.roughness = 0.12
-	black_nail_mat.metallic = 0.18
-
+func _build_sculpted_pj_body() -> void:
+	"""Smooth, rounded sculpted Blender body in comfy plaid PJs + barefoot with black-painted toenails!
+	Jointed at hips and knees so crouching pulls the left knee UP in front of you naturally!"""
 	_body_root = Node3D.new()
 	_body_root.name = "PlayerBody"
-	# Slight backward offset so looking down reveals chest, comfy PJs & bare feet cleanly!
-	_body_root.position = Vector3(0.0, 0.0, 0.15)
+	_body_root.position = Vector3(0.0, 0.0, 0.14)
 	add_child(_body_root)
 
-	# Cozy oversized PJ shirt torso (androgynous relaxed fit!)
+	# Smooth slim androgynous PJ torso (origin at hip/waist y = 0.84)
 	_torso_node = Node3D.new()
-	_torso_node.position = Vector3(0.0, 1.06, 0.0)
+	_torso_node.position = Vector3(0.0, 0.84, 0.0)
+	var torso_mesh := AssetHelper.instantiate_glb("res://assets/models/player/player_torso.glb", Vector3.ONE)
+	_disable_shadows_recursive(torso_mesh)
+	_torso_node.add_child(torso_mesh)
 	_body_root.add_child(_torso_node)
 
-	var shirt := MeshInstance3D.new()
-	var sm := BoxMesh.new()
-	sm.size = Vector3(0.38, 0.54, 0.24)
-	sm.material = pj_top_mat
-	shirt.mesh = sm
-	shirt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_torso_node.add_child(shirt)
+	# LEFT LEG (hip -> thigh -> knee -> shin + bare left foot w/ black nails)
+	_hip_l = Node3D.new()
+	_hip_l.name = "HipL"
+	_hip_l.position = Vector3(-0.098, 0.84, 0.0)
+	var thigh_l := AssetHelper.instantiate_glb("res://assets/models/player/player_thigh.glb", Vector3.ONE)
+	_disable_shadows_recursive(thigh_l)
+	_hip_l.add_child(thigh_l)
 
-	# Soft pajama shirt placket & cute button line down the front
-	var placket := MeshInstance3D.new()
-	var plm := BoxMesh.new()
-	plm.size = Vector3(0.045, 0.50, 0.02)
-	plm.material = trim_mat
-	placket.mesh = plm
-	placket.position = Vector3(0.0, 0.0, -0.122)
-	placket.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_torso_node.add_child(placket)
+	_knee_l = Node3D.new()
+	_knee_l.name = "KneeL"
+	_knee_l.position = Vector3(0.0, -0.42, 0.0)
+	var shin_l := AssetHelper.instantiate_glb("res://assets/models/player/player_shin_foot_l.glb", Vector3.ONE)
+	_disable_shadows_recursive(shin_l)
+	_knee_l.add_child(shin_l)
+	_hip_l.add_child(_knee_l)
+	_body_root.add_child(_hip_l)
 
-	for bi in range(4):
-		var btn := MeshInstance3D.new()
-		var btm := BoxMesh.new()
-		btm.size = Vector3(0.022, 0.022, 0.025)
-		btm.material = black_nail_mat
-		btn.mesh = btm
-		btn.position = Vector3(0.0, 0.14 - float(bi) * 0.11, -0.13)
-		btn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_torso_node.add_child(btn)
+	# RIGHT LEG (hip -> thigh -> knee -> shin + bare right foot w/ black nails)
+	_hip_r = Node3D.new()
+	_hip_r.name = "HipR"
+	_hip_r.position = Vector3(0.098, 0.84, 0.0)
+	var thigh_r := AssetHelper.instantiate_glb("res://assets/models/player/player_thigh.glb", Vector3.ONE)
+	_disable_shadows_recursive(thigh_r)
+	_hip_r.add_child(thigh_r)
 
-	# Left & Right loose plaid PJ pants legs + bare feet with 5 black-painted toenails each!
-	_leg_l = _build_pj_leg_and_foot(-0.11, pj_pants_mat, trim_mat, skin_mat, black_nail_mat, true)
-	_leg_r = _build_pj_leg_and_foot(0.11, pj_pants_mat, trim_mat, skin_mat, black_nail_mat, false)
-	_body_root.add_child(_leg_l)
-	_body_root.add_child(_leg_r)
-
-
-func _build_pj_leg_and_foot(hip_x: float, pj_mat: Material, cuff_mat: Material, skin_mat: Material, nail_mat: Material, is_left: bool) -> Node3D:
-	var hip := Node3D.new()
-	hip.position = Vector3(hip_x, 0.80, 0.0)
-
-	# Loose comfy pajama trouser leg
-	var pant := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(0.165, 0.68, 0.18)
-	pm.material = pj_mat
-	pant.mesh = pm
-	pant.position = Vector3(0.0, -0.35, 0.0)
-	pant.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	hip.add_child(pant)
-
-	# Cozy turned-up PJ cuff just above ankle
-	var cuff := MeshInstance3D.new()
-	var cm := BoxMesh.new()
-	cm.size = Vector3(0.175, 0.045, 0.19)
-	cm.material = cuff_mat
-	cuff.mesh = cm
-	cuff.position = Vector3(0.0, -0.68, 0.0)
-	cuff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	hip.add_child(cuff)
-
-	# Bare ankle
-	var ankle := MeshInstance3D.new()
-	var am := BoxMesh.new()
-	am.size = Vector3(0.085, 0.09, 0.09)
-	am.material = skin_mat
-	ankle.mesh = am
-	ankle.position = Vector3(0.0, -0.73, 0.0)
-	ankle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	hip.add_child(ankle)
-
-	# Bare foot extending forward (-Z is forward!)
-	var foot := MeshInstance3D.new()
-	var fm := BoxMesh.new()
-	fm.size = Vector3(0.105, 0.048, 0.21)
-	fm.material = skin_mat
-	foot.mesh = fm
-	foot.position = Vector3(0.0, -0.775, -0.075)
-	foot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	hip.add_child(foot)
-
-	# 5 cute distinct bare toes with glossy BLACK painted toenails!
-	# Big toe sits on the inner edge of each foot!
-	var dir_sign := 1.0 if is_left else -1.0 # inner side toward x=0
-	var toe_specs := [
-		[0.036 * dir_sign, 0.025, 0.046],   # big toe
-		[0.013 * dir_sign, 0.019, 0.044],   # 2nd toe
-		[-0.008 * dir_sign, 0.017, 0.039],  # 3rd toe
-		[-0.026 * dir_sign, 0.015, 0.033],  # 4th toe
-		[-0.042 * dir_sign, 0.014, 0.026],  # pinky toe
-	]
-	for spec in toe_specs:
-		var tx: float = spec[0]
-		var tw: float = spec[1]
-		var tl: float = spec[2]
-
-		var toe := MeshInstance3D.new()
-		var tm := BoxMesh.new()
-		tm.size = Vector3(tw, 0.026, tl)
-		tm.material = skin_mat
-		toe.mesh = tm
-		toe.position = Vector3(tx, -0.785, -0.180 - tl * 0.35)
-		toe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		hip.add_child(toe)
-
-		# Glossy jet-black toenail right on top of each toe tip!
-		var nail := MeshInstance3D.new()
-		var nm := BoxMesh.new()
-		nm.size = Vector3(tw * 0.78, 0.009, tl * 0.55)
-		nm.material = nail_mat
-		nail.mesh = nm
-		nail.position = Vector3(tx, -0.768, -0.184 - tl * 0.45)
-		nail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		hip.add_child(nail)
-
-	return hip
+	_knee_r = Node3D.new()
+	_knee_r.name = "KneeR"
+	_knee_r.position = Vector3(0.0, -0.42, 0.0)
+	var shin_r := AssetHelper.instantiate_glb("res://assets/models/player/player_shin_foot_r.glb", Vector3.ONE)
+	_disable_shadows_recursive(shin_r)
+	_knee_r.add_child(shin_r)
+	_hip_r.add_child(_knee_r)
+	_body_root.add_child(_hip_r)
 
 
-func _build_first_person_hands() -> void:
-	"""Androgynous first-person arms in rolled-up comfy PJ sleeves + tactile pinching/cupping hands!"""
-	var pj_mat := _make_pj_mat(Vector3(1.6, 1.6, 1.0))
-	var skin_mat := _make_skin_mat()
-	var black_nail_mat := StandardMaterial3D.new()
-	black_nail_mat.albedo_color = Color(0.04, 0.03, 0.06)
-	black_nail_mat.roughness = 0.15
-
+func _build_sculpted_hands() -> void:
+	"""Smooth, rounded sculpted Blender forearms in rolled PJ sleeves + anatomical hands w/ black nails!"""
 	_hands_root = Node3D.new()
 	_hands_root.name = "FirstPersonHands"
 	_hands_root.visible = show_bucket
 	camera.add_child(_hands_root)
 
-	_hand_r = _make_hand_arm(1.0, pj_mat, skin_mat, black_nail_mat)
-	_hand_r.position = Vector3(0.28, -0.26, -0.42)
+	_hand_r = Node3D.new()
+	_hand_r.name = "RightHand"
+	_hand_r.position = Vector3(0.24, -0.24, -0.38)
+	var hr_mesh := AssetHelper.instantiate_glb("res://assets/models/player/player_hand_r.glb", Vector3.ONE)
+	_disable_shadows_recursive(hr_mesh)
+	_hand_r.add_child(hr_mesh)
 	_hands_root.add_child(_hand_r)
 
-	_hand_l = _make_hand_arm(-1.0, pj_mat, skin_mat, black_nail_mat)
-	_hand_l.position = Vector3(-0.30, -0.32, -0.44)
+	_hand_l = Node3D.new()
+	_hand_l.name = "LeftHand"
+	_hand_l.position = Vector3(-0.26, -0.30, -0.42)
+	var hl_mesh := AssetHelper.instantiate_glb("res://assets/models/player/player_hand_l.glb", Vector3.ONE)
+	_disable_shadows_recursive(hl_mesh)
+	_hand_l.add_child(hl_mesh)
 	_hands_root.add_child(_hand_l)
 
-	# Visual cluster of currently held candies right in your fingertips / cupped hands!
+	# Visual cluster of currently held candies right in your sculpted fingertips / cupped hands!
 	_held_candy_root = Node3D.new()
 	_held_candy_root.name = "HeldCandyCluster"
-	_held_candy_root.position = Vector3(-0.04, 0.04, -0.09)
+	_held_candy_root.position = Vector3(-0.025, 0.025, -0.075)
 	_hand_r.add_child(_held_candy_root)
-
-
-func _make_hand_arm(side: float, pj_mat: Material, skin_mat: Material, nail_mat: Material) -> Node3D:
-	var root := Node3D.new()
-
-	# Rolled-up PJ sleeve forearm
-	var sleeve := MeshInstance3D.new()
-	var sm := BoxMesh.new()
-	sm.size = Vector3(0.11, 0.11, 0.30)
-	sm.material = pj_mat
-	sleeve.mesh = sm
-	sleeve.position = Vector3(side * 0.05, -0.05, 0.22)
-	sleeve.rotation_degrees = Vector3(12.0, -side * 10.0, 0.0)
-	sleeve.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(sleeve)
-
-	# Wrist & palm
-	var palm := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(0.088, 0.042, 0.11)
-	pm.material = skin_mat
-	palm.mesh = pm
-	palm.position = Vector3(0.0, 0.0, 0.01)
-	palm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(palm)
-
-	# 4 articulated stylized pixel fingers + thumb
-	for fi in range(4):
-		var fx := (-0.032 + float(fi) * 0.021) * side
-		var f := MeshInstance3D.new()
-		var fm := BoxMesh.new()
-		fm.size = Vector3(0.017, 0.022, 0.068)
-		fm.material = skin_mat
-		f.mesh = fm
-		f.position = Vector3(fx, 0.004, -0.072)
-		f.rotation_degrees.x = -12.0
-		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(f)
-
-		var fn := MeshInstance3D.new()
-		var fnm := BoxMesh.new()
-		fnm.size = Vector3(0.013, 0.007, 0.018)
-		fnm.material = nail_mat
-		fn.mesh = fnm
-		fn.position = Vector3(fx, 0.018, -0.102)
-		fn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(fn)
-
-	var thumb := MeshInstance3D.new()
-	var tm := BoxMesh.new()
-	tm.size = Vector3(0.022, 0.024, 0.058)
-	tm.material = skin_mat
-	thumb.mesh = tm
-	thumb.position = Vector3(-0.048 * side, 0.012, -0.024)
-	thumb.rotation_degrees = Vector3(-10.0, side * 26.0, 0.0)
-	thumb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(thumb)
-
-	return root
 
 
 func _build_carried_jar_viewmodel() -> void:
@@ -355,7 +213,6 @@ func _build_carried_jar_viewmodel() -> void:
 
 
 func _build_golden_bar_eat_rig() -> void:
-	"""First-person Golden King-Size Bar eating animation rig + chocolate-gold crumb particles!"""
 	_eat_pivot = Node3D.new()
 	_eat_pivot.name = "GoldenBarEatPivot"
 	_eat_pivot.position = Vector3(0.0, -0.35, -0.45)
@@ -392,8 +249,19 @@ func _apply_mat_recursive(node: Node, mat: Material) -> void:
 		_apply_mat_recursive(c, mat)
 
 
+func set_title_screen_mode(active: bool) -> void:
+	title_screen_mode = active
+	input_locked = active
+	if active:
+		set_mouse_captured(false)
+	else:
+		_pitch = 0.0
+		if head:
+			head.rotation = Vector3.ZERO
+		set_mouse_captured(true)
+
+
 func play_eat_golden_bar() -> void:
-	"""Triggers the joyful 3-bite Golden Bar eating animation + crunch + warm androgynous happy sigh!"""
 	_eat_timer = 0.0
 	_eat_sigh_played = false
 	if _eat_pivot:
@@ -427,6 +295,7 @@ func update_held_candy_visual(type_idx: int, count: int, is_scooped: bool = fals
 	var vis_n := mini(count, 10)
 	for i in range(vis_n):
 		var cnode := AssetHelper.instantiate_glb(mpath, Vector3(0.75, 0.75, 0.75))
+		_disable_shadows_recursive(cnode)
 		if vis_n == 1:
 			cnode.position = Vector3(0.0, 0.015, 0.0)
 			cnode.rotation_degrees = Vector3(14.0, 24.0, -8.0)
@@ -470,12 +339,12 @@ func set_mouse_captured(captured: bool) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_WINDOW_FOCUS_IN and not input_locked:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_IN and not input_locked and not title_screen_mode:
 		call_deferred("set_mouse_captured", true)
 
 
 func _input(event: InputEvent) -> void:
-	if input_locked:
+	if input_locked or title_screen_mode:
 		return
 
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
@@ -492,6 +361,13 @@ func _input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if title_screen_mode:
+		# Gentle cozy breathing camera sway inside player's bedroom while Start Menu is visible!
+		_title_t += delta
+		head.position = Vector3(sin(_title_t * 0.45) * 0.04, standing_eye_y + sin(_title_t * 0.8) * 0.02, 0.0)
+		head.rotation = Vector3(-0.08 + sin(_title_t * 0.5) * 0.02, sin(_title_t * 0.32) * 0.14, 0.0)
+		return
+
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 
@@ -510,7 +386,7 @@ func _physics_process(delta: float) -> void:
 		if Input.is_action_pressed("sprint") and not is_crouching:
 			speed *= sprint_multiplier
 		elif is_crouching:
-			speed *= 0.62
+			speed *= 0.58
 
 		velocity.x = lerpf(velocity.x, move_dir.x * speed, clampf(delta * 14.0, 0.0, 1.0))
 		velocity.z = lerpf(velocity.z, move_dir.z * speed, clampf(delta * 14.0, 0.0, 1.0))
@@ -520,9 +396,10 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	# Smooth crouch & gentle cozy headbob
-	var target_eye := crouch_eye_y if is_crouching else standing_eye_y
-	_eye_y = lerpf(_eye_y, target_eye, clampf(delta * 10.0, 0.0, 1.0))
+	# Smooth crouch blend (0 = standing, 1 = one-knee pulled-up kneeling crouch!)
+	_crouch_blend = lerpf(_crouch_blend, 1.0 if is_crouching else 0.0, clampf(delta * 10.0, 0.0, 1.0))
+	_eye_y = lerpf(standing_eye_y, crouch_eye_y, _crouch_blend)
+
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
 	if is_on_floor() and horiz_speed > 0.35:
 		_bob_t += delta * horiz_speed * 2.1
@@ -532,29 +409,46 @@ func _physics_process(delta: float) -> void:
 
 	var bob_y := sin(_bob_t) * 0.022 if horiz_speed > 0.35 else 0.0
 	var bob_x := cos(_bob_t * 0.5) * 0.013 if horiz_speed > 0.35 else 0.0
-	head.position = Vector3(bob_x, _eye_y + bob_y, 0.0)
+	# Slight forward lean on camera when kneeling so your pulled-up knee is right in view!
+	head.position = Vector3(bob_x, _eye_y + bob_y, -0.06 * _crouch_blend)
 
-	# Animate visible comfy PJ legs & barefoot stride!
-	if _body_root:
-		var crouch_drop := -0.34 if is_crouching else 0.0
-		_body_root.position.y = lerpf(_body_root.position.y, crouch_drop, clampf(delta * 10.0, 0.0, 1.0))
-		var swing := sin(_stride_t) * minf(0.42, horiz_speed * 0.085) if horiz_speed > 0.35 else 0.0
-		_leg_l.rotation.x = lerpf(_leg_l.rotation.x, swing, clampf(delta * 12.0, 0.0, 1.0))
-		_leg_r.rotation.x = lerpf(_leg_r.rotation.x, -swing, clampf(delta * 12.0, 0.0, 1.0))
+	# Animate smooth sculpted PJ body & realistic ONE-KNEE KNEELING CROUCH (matching reference pose!)
+	if _body_root and _hip_l and _hip_r and _knee_l and _knee_r:
+		var walk_swing := sin(_stride_t) * minf(0.42, horiz_speed * 0.085) if horiz_speed > 0.35 else 0.0
+		var walk_knee_l := maxf(0.0, -sin(_stride_t)) * 0.45 if horiz_speed > 0.35 else 0.0
+		var walk_knee_r := maxf(0.0, sin(_stride_t)) * 0.45 if horiz_speed > 0.35 else 0.0
 
-	# Animate first-person tactile hands (pinch, cupped-hand scoop, head-pat!)
+		# Standing -> Kneeling transitions:
+		# - Body lowers smoothly onto right knee while left thigh pulls UP forward (~+76 deg) & left shin drops down (-82 deg)!
+		_body_root.position.y = lerpf(0.0, -0.37, _crouch_blend)
+		_torso_node.rotation.x = lerpf(0.0, -0.22, _crouch_blend) # Subtle natural forward crouch lean
+
+		# Left leg: pulls knee UP prominently in front of player (planted bare foot forward!)
+		var target_hip_l := lerpf(walk_swing, 1.34 + walk_swing * 0.25, _crouch_blend)
+		var target_knee_l := lerpf(-walk_knee_l, -1.42, _crouch_blend)
+		_hip_l.rotation.x = lerpf(_hip_l.rotation.x, target_hip_l, clampf(delta * 12.0, 0.0, 1.0))
+		_knee_l.rotation.x = lerpf(_knee_l.rotation.x, target_knee_l, clampf(delta * 12.0, 0.0, 1.0))
+		_hip_l.position.z = lerpf(0.0, -0.06, _crouch_blend)
+
+		# Right leg: kneels down & folds back cleanly!
+		var target_hip_r := lerpf(-walk_swing, -0.24 - walk_swing * 0.2, _crouch_blend)
+		var target_knee_r := lerpf(-walk_knee_r, -1.50, _crouch_blend)
+		_hip_r.rotation.x = lerpf(_hip_r.rotation.x, target_hip_r, clampf(delta * 12.0, 0.0, 1.0))
+		_knee_r.rotation.x = lerpf(_knee_r.rotation.x, target_knee_r, clampf(delta * 12.0, 0.0, 1.0))
+
+	# Animate sculpted first-person hands (pinch, cupped scoop, drop, head-pat!)
 	if _hands_root and _hands_root.visible:
 		_hand_anim_t = maxf(0.0, _hand_anim_t - delta * 4.8)
 		var anim_s := sin(_hand_anim_t * PI)
 
 		var cupping := (_held_is_scooped or _held_candy_count >= 6)
-		var base_r := Vector3(0.11, -0.22, -0.38) if cupping else Vector3(0.24, -0.24, -0.40)
-		var base_l := Vector3(-0.11, -0.22, -0.38) if cupping else Vector3(-0.28, -0.32, -0.44)
+		var base_r := Vector3(0.11, -0.21, -0.36) if cupping else Vector3(0.24, -0.23, -0.38)
+		var base_l := Vector3(-0.11, -0.21, -0.36) if cupping else Vector3(-0.26, -0.30, -0.42)
 
 		var off_r := Vector3(-bob_x * 0.6, -absf(bob_y) * 0.5, 0.0)
 		var off_l := Vector3(-bob_x * 0.6, -absf(bob_y) * 0.5, 0.0)
-		var rot_r := Vector3(0.0, 0.0, 0.22 if cupping else 0.0)
-		var rot_l := Vector3(0.0, 0.0, -0.22 if cupping else 0.0)
+		var rot_r := Vector3(0.0, 0.0, 0.24 if cupping else 0.05)
+		var rot_l := Vector3(0.0, 0.0, -0.24 if cupping else -0.05)
 
 		if _hand_anim_t > 0.0:
 			match _hand_anim_mode:
@@ -570,7 +464,6 @@ func _physics_process(delta: float) -> void:
 					rot_r.z += 0.35 * anim_s
 					rot_l.z -= 0.35 * anim_s
 				"pat":
-					# Gentle double-pat forward on the helper rat's head!
 					var pat_bounce := absf(sin(_hand_anim_t * PI * 2.5))
 					off_r += Vector3(-0.10 * anim_s, -0.05 * pat_bounce, -0.16 * anim_s)
 					rot_r.x += 0.38 * pat_bounce
@@ -580,11 +473,10 @@ func _physics_process(delta: float) -> void:
 		_hand_r.rotation = _hand_r.rotation.lerp(rot_r, clampf(delta * 16.0, 0.0, 1.0))
 		_hand_l.rotation = _hand_l.rotation.lerp(rot_l, clampf(delta * 16.0, 0.0, 1.0))
 
-	# Animate Golden King-Size Bar eating sequence!
+	# Animate Golden King-Size Bar 3-bite eating sequence + warm androgynous happy sigh!
 	if _eat_timer >= 0.0:
 		_eat_timer += delta
 		if _eat_timer < 1.15:
-			# Raise bar to mouth and take 3 crunchy bites!
 			var raise_u := clampf(_eat_timer / 0.22, 0.0, 1.0)
 			var bite_phase := maxf(0.0, _eat_timer - 0.20)
 			var bite_chomps := absf(sin(bite_phase * PI * 3.2))
@@ -597,7 +489,6 @@ func _physics_process(delta: float) -> void:
 			_eat_bar_node.scale = Vector3(shrink, shrink, shrink)
 			_eat_bar_node.rotation_degrees = Vector3(18.0 + bite_chomps * 14.0, -24.0, 12.0 - bite_chomps * 10.0)
 		elif _eat_timer < 1.95:
-			# Finished eating! Hide bar, stop crumbs, play cozy androgynous happy sigh!
 			if not _eat_sigh_played:
 				_eat_sigh_played = true
 				_eat_crumbs.emitting = false

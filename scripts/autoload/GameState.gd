@@ -325,6 +325,28 @@ func load_game() -> void:
 		saved_room_state = rs
 
 
+func has_save_file() -> bool:
+	return FileAccess.file_exists(SAVE_PATH)
+
+
+func reset_all_progress() -> void:
+	sugar_coins = 0
+	halloween_sorted = 0
+	halloween_sets_completed = 0
+	golden_candies_found = 0
+	best_combo = 0
+	trinkets_collected.clear()
+	delivered_types.clear()
+	for k in upgrades.keys():
+		upgrades[k] = 0
+	saved_room_state = {}
+	coins_changed.emit(0)
+	upgrades_changed.emit()
+	progress_updated.emit(0, halloween_total)
+	trinkets_changed.emit()
+	save_game()
+
+
 func reset_halloween_room() -> void:
 	halloween_sorted = 0
 	halloween_sets_completed = 0

@@ -28,6 +28,8 @@ var _jars: Array[CandyJar] = []
 var _bags: Array[CandyBag] = []
 var _hovered_jar: CandyJar = null
 var _carried_jar: CandyJar = null
+var _phone_handset: Node3D = null
+var _on_phone: bool = false
 
 var _combo_count: int = 0
 var _combo_timer: float = 0.0
@@ -284,27 +286,26 @@ func _build_teen_bedroom_furniture_and_posters() -> void:
 	# Mattress + Halloween patchwork quilt
 	_make_decor_box(Vector3(2.15, 0.28, 1.62), Vector3(5.62, 0.50, 0.65), quilt_mat)
 
-	# Rumpled lavender & charcoal pillows
+	# Rumpled pink & charcoal throw pillows
 	var pillow_mat := StandardMaterial3D.new()
-	pillow_mat.albedo_color = Color(0.66, 0.52, 0.82)
+	pillow_mat.albedo_color = Color(0.98, 0.56, 0.78)
 	pillow_mat.roughness = 0.92
+	var pillow_dark := StandardMaterial3D.new()
+	pillow_dark.albedo_color = Color(0.22, 0.16, 0.30)
+	pillow_dark.roughness = 0.92
 	_make_decor_box(Vector3(0.46, 0.18, 0.68), Vector3(6.48, 0.70, 0.28), pillow_mat, Vector3(0.0, 6.0, 14.0))
-	_make_decor_box(Vector3(0.46, 0.18, 0.68), Vector3(6.48, 0.70, 1.02), pillow_mat, Vector3(0.0, -8.0, 12.0))
+	_make_decor_box(Vector3(0.46, 0.18, 0.68), Vector3(6.48, 0.70, 1.02), pillow_dark, Vector3(0.0, -8.0, 12.0))
 
-	# Cute plushie toy & retro game controller tossed on the bed!
-	var plush_mat := StandardMaterial3D.new()
-	plush_mat.albedo_color = Color(0.20, 0.16, 0.28)
-	plush_mat.roughness = 0.95
-	var eye_mat := StandardMaterial3D.new()
-	eye_mat.albedo_color = Color(1.0, 0.78, 0.22)
-	eye_mat.emission_enabled = true
-	eye_mat.emission = Color(1.0, 0.72, 0.18)
-	eye_mat.emission_energy_multiplier = 1.2
-	_make_decor_box(Vector3(0.24, 0.28, 0.22), Vector3(5.85, 0.78, 1.08), plush_mat, Vector3(-8.0, -24.0, 6.0)) # plush bat body
-	_make_decor_box(Vector3(0.10, 0.14, 0.06), Vector3(5.80, 0.95, 1.02), plush_mat, Vector3(0.0, -24.0, 18.0)) # ear L
-	_make_decor_box(Vector3(0.10, 0.14, 0.06), Vector3(5.86, 0.95, 1.15), plush_mat, Vector3(0.0, -24.0, -18.0)) # ear R
-	_make_decor_box(Vector3(0.03, 0.03, 0.03), Vector3(5.73, 0.83, 1.04), eye_mat)
-	_make_decor_box(Vector3(0.03, 0.03, 0.03), Vector3(5.76, 0.83, 1.12), eye_mat)
+	# Two sculpted Blender edgy-cute teen plushies (spiked pink bunny + horned goth kitty!) on the bed!
+	var bunny := AssetHelper.instantiate_glb("res://assets/models/props/edgy_plush_bunny.glb", Vector3(1.15, 1.15, 1.15))
+	bunny.position = Vector3(5.90, 0.64, 1.12)
+	bunny.rotation_degrees.y = -68.0
+	add_child(bunny)
+
+	var kitty := AssetHelper.instantiate_glb("res://assets/models/props/edgy_plush_kitty.glb", Vector3(1.12, 1.12, 1.12))
+	kitty.position = Vector3(5.95, 0.64, 0.25)
+	kitty.rotation_degrees.y = -112.0
+	add_child(kitty)
 
 	var ctrl_mat := StandardMaterial3D.new()
 	ctrl_mat.albedo_color = Color(0.18, 0.18, 0.24)
@@ -387,9 +388,10 @@ func _build_teen_bedroom_furniture_and_posters() -> void:
 
 	# 6. WARM DRAPED TEEN BEDROOM FAIRY STRING LIGHTS along East & West upper walls!
 	var fairy_colors := [
-		Color(1.0, 0.74, 0.30),
+		Color(1.0, 0.44, 0.78),
 		Color(0.88, 0.42, 1.0),
-		Color(1.0, 0.46, 0.22),
+		Color(1.0, 0.72, 0.86),
+		Color(1.0, 0.50, 0.24),
 		Color(0.45, 0.95, 0.72),
 	]
 	for wall_side in [-1.0, 1.0]:
@@ -509,20 +511,26 @@ func _build_overflowing_bags() -> void:
 
 
 func _build_shop_cart_and_exit_door() -> void:
-	var cart := StaticBody3D.new()
-	cart.collision_layer = 1 | 4
-	cart.position = Vector3(-4.0, 0.0, 5.75)
-	cart.rotation.y = PI
-	cart.set_meta("upgrade_cart", true)
-	var ccol := CollisionShape3D.new()
-	var cbox := BoxShape3D.new()
-	cbox.size = Vector3(1.7, 2.2, 1.0)
-	ccol.shape = cbox
-	ccol.position = Vector3(0.0, 1.1, 0.0)
-	cart.add_child(ccol)
-	cart.add_child(AssetHelper.instantiate_glb("res://assets/models/props/candy_cart.glb", Vector3.ONE))
-	add_child(cart)
-	_world_labels.register_label(cart, Vector3(0.0, 2.65, 0.0), "★ UPGRADE CART ★\n[E] or [U] Spend Sugar Coins", 14, Color(1.0, 0.88, 0.35), 8.5, true)
+	# Retro Wall-Mounted Corded Telephone on the South wall (replaces the old Upgrade Cart!)
+	var phone := StaticBody3D.new()
+	phone.name = "WallTelephone"
+	phone.collision_layer = 1 | 4
+	phone.position = Vector3(-2.65, 1.48, 6.68)
+	phone.set_meta("wall_phone", true)
+	var pcol := CollisionShape3D.new()
+	var pbox := BoxShape3D.new()
+	pbox.size = Vector3(0.55, 0.72, 0.38)
+	pcol.shape = pbox
+	pcol.position = Vector3(0.0, 0.04, -0.14)
+	phone.add_child(pcol)
+	var phone_base := AssetHelper.instantiate_glb("res://assets/models/props/wall_phone.glb", Vector3(1.55, 1.55, 1.55))
+	phone.add_child(phone_base)
+	_phone_handset = AssetHelper.instantiate_glb("res://assets/models/props/wall_phone_handset.glb", Vector3(1.55, 1.55, 1.55))
+	_phone_handset.name = "PhoneHandset"
+	_phone_handset.position = Vector3(0.0, 0.22, -0.20)
+	phone.add_child(_phone_handset)
+	add_child(phone)
+	_world_labels.register_label(phone, Vector3(0.0, 0.48, -0.18), "☎ SORTING HOTLINE (555-SORT)\n[E] or [U] Pick Up & Dial Order", 14, Color(1.0, 0.68, 0.88), 8.5, true)
 
 	var door := StaticBody3D.new()
 	door.collision_layer = 1 | 4
@@ -634,6 +642,11 @@ func _open_binder() -> void:
 
 func _open_shop() -> void:
 	_ui_open = true
+	_on_phone = true
+	if _phone_handset != null:
+		_phone_handset.visible = false
+	SoundManager.play_sfx("phone_dial", 1.0, -2.0)
+	_player.pulse_hand("pickup")
 	_player.input_locked = true
 	_player.set_mouse_captured(false)
 	_shop_ui.open_shop()
@@ -648,6 +661,11 @@ func _open_pause() -> void:
 
 
 func _close_all_modals() -> void:
+	if _on_phone:
+		_on_phone = false
+		if _phone_handset != null:
+			_phone_handset.visible = true
+		SoundManager.play_sfx("phone_hangup", 1.0, -2.0)
 	_binder_ui.visible = false
 	_shop_ui.visible = false
 	_pause_ui.visible = false
@@ -776,9 +794,9 @@ func _handle_aim_and_interactions() -> void:
 			pet.pet_and_calm()
 		return
 
-	# 6. Upgrade Cart!
-	if collider and collider.has_meta("upgrade_cart"):
-		_hud.set_prompt("Candy Shop Upgrade Cart", "[E] or [U] Open Upgrades (★ %d Coins)" % GameState.sugar_coins, Color(1.0, 0.88, 0.35))
+	# 6. Wall Telephone (Sorting Hotline 555-SORT)!
+	if collider and collider.has_meta("wall_phone"):
+		_hud.set_prompt("Wall Telephone (555-SORT)", "[E] or [U] Pick up & dial to order upgrades (★ %d Coins)" % GameState.sugar_coins, Color(1.0, 0.68, 0.88))
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
 			_open_shop()
 		return

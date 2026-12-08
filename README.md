@@ -2,20 +2,25 @@
 
 A spooky-cozy, first-person **3D pixelated-style sorting game** built with **Godot 4**, **Blender 4**, and **FluidSynth**!
 
-Start in **The Sorting Hallway** — a whimsical room-select corridor with physical 3D wooden signs and lighthearted music — and step through the gothic **Door 1: Halloween Candy** into a **lived-in Halloween teenager's bedroom** overflowing with **10,000 pieces** of candy across **18 colorful varieties**!
+Start on a cozy, colorful **Start Menu (`Sort Anything!`)** overlaid live on **Your Personal Bedroom** — click **New Game** or **Load Game** and seamlessly step straight into control! Walk out your bedroom door into **The Sorting Hallway** and through **Door 1: Halloween Candy** into a **lived-in Halloween teenager's bedroom** overflowing with **10,000 pieces** of candy across **18 colorful varieties**!
 
 ---
 
 ## Features
 
+- **Cozy Live Start Menu & Your Personal Bedroom (`PlayerBedroom.tscn`)**:
+  - Colorful, non-Halloween **Sort Anything!** title screen (`New Game`, `Load Game`, `Settings`, `Exit`) seamlessly handing off straight into first-person control in your bedroom!
+  - Expressive angsty androgynous teen bedroom with pink quilt/rug/fairy lights, **unmistakable spiky death-metal band posters**, **two sculpted edgy plushies** (pastel-pink spiked bunny & horned goth kitty), and a **retro CRT Computer + PC Tower**.
+  - **18 open shelf & dresser spots** where every Trinket you earn from sorting rooms automatically pops up as a physical 3D decorative keepsake!
 - **Clean Hallway Hub (`Hallway.tscn`)**:
-  - **Door 1: Halloween Candy** — Gothic dark-oak & wrought-iron door featuring a pastel-rainbow wrapped candy emblem.
-  - Physical 3D wooden door plaques (no floating popup clutter!) and 5 future themed teaser doors you can knock on.
-  - Cheerful non-Halloween hallway music (`bgm_hallway_cozy.ogg`).
-- **Lived-In Gothic Teenager's Bedroom (`CandyRoom.tscn`)**:
-  - Cozy bed with patchwork quilt, pillows, stuffed bat plushie & retro controller; glowing lava lamp nightstand; skateboard, vinyl crate, comic stack, toy blocks, shaggy bedroom rug, **6 edgy band & horror posters**, and warm fairy string lights!
+  - **MY BEDROOM** door directly at the south end of the hall leading back to your room.
+  - **Door 1: Halloween Candy** — Gothic dark-oak & wrought-iron door featuring a clean **2D wrapped pastel-rainbow candy emblem**, flanked by a glowing Jack-o'-Lantern on the left and a decorative **Glass Candy Jar on a wooden pedestal** on the right.
+  - Physical 3D wooden door plaques (no floating popup clutter!) and 5 future themed teaser doors you can knock on, with cheerful non-Halloween hallway music (`bgm_hallway_cozy.ogg`).
+- **Lived-In Gothic Teenager's Halloween Room (`CandyRoom.tscn`)**:
+  - Cozy bed with patchwork quilt, pink throw pillow & sculpted edgy plushies; lava lamp nightstand, skateboard, vinyl crate, comic stack, toy blocks, shaggy rug, **6 jagged death-metal & horror posters**, and pink/purple/amber fairy lights.
   - Detailed coffered dark-wood plank ceiling with vintage chandelier, glow-in-the-dark ceiling stars, and **3 cute Jumping Spiders** safely exploring the recessed ceiling bays.
-  - **Visible First-Person Character Body** in comfy plaid PJs, **barefoot with glossy black toenails**, and articulated first-person hands!
+  - **Sculpted Blender First-Person Character Model**: Smooth, rounded, non-blocky slim androgynous body in comfy plaid PJs, **barefoot with glossy black toenails**, smooth rounded hands with black nails, and a **one-knee kneeling crouch** (`C` / `Ctrl`) that pulls your knee up into first-person view!
+  - **Retro Wall Telephone (`555-SORT`)**: Pick up the corded handset on the South wall (`[E]` / `[U]`) with DTMF dialing tones to phone in your upgrade orders!
   - **Old Retro CRT Static TV** (**strictly MUTED at 0% by default**; `[E]` turns volume dial) and **Animatronic Frankenstein** (`[E]` Try-Me button).
 - **Tactile Finger-Sorting, Pure Piles & Hireable Helper Rats**:
   - **7 overflowing bags** stuffed solidly from base to brim + **14 messy candy mounds** strewn across the bedroom floor!
@@ -25,7 +30,7 @@ Start in **The Sorting Hallway** — a whimsical room-select corridor with physi
   - **Edible Golden King-Size Bars**: Find & eat all 8 hidden Golden Bars with a 3-bite crunching animation & cozy androgynous happy sigh (`+350 Coins` each!).
 - **Rainy Moonlit 3D Delivery Window & Interactive Trinket Binder (`Tab`)**:
   - Look outside onto a full 3D rainy Halloween night: wooden front porch extending from the window, moonlit grassy yard, crooked fence, gnarled trees, glowing full moon, falling 3D rain, occasional lightning flashes & thunder, and an eagerly **peeking Trick-or-Treater kid**!
-  - Carry any 100% sealed Glass Candy Jar to the window sill → a Trick-or-Treater takes their favorite candy with a *"Thank you!"* and leaves one of **18 unique Halloween Trinkets** to hang on physics-driven metal chains in your **Two-Page Trinket Binder (`Tab`)**!
+  - Carry any 100% sealed Glass Candy Jar to the window sill → a Trick-or-Treater takes their favorite candy with a *"Thank you!"* and leaves one of **18 unique Halloween Trinkets** — added both to your **Two-Page Trinket Binder (`Tab`)** AND as a **3D decoration in your Personal Bedroom**!
 
 ---
 
@@ -34,13 +39,13 @@ Start in **The Sorting Hallway** — a whimsical room-select corridor with physi
 | Input | Action |
 | :--- | :--- |
 | `W A S D` / Arrows | Walk around |
-| `Shift` / `Space` / `C` | Sprint / Hop / Crouch close to floor piles |
+| `Shift` / `Space` / `C` | Sprint / Hop / **Kneel & Crouch** close to floor piles |
 | `Left-Click` | Pick up candy with fingers (hold to Finger-Pull `2–5` matching once upgraded!) / Deposit into Shelf Jar |
 | `Right-Click` / `F` | Put down held candy onto the floor to build a pure sorting pile |
 | `R` / `Right-Click` (empty hands) | **Scoop Pure Pile** (2+ candies of the exact same type, up to `12–24` pcs!) |
-| `E` | Pay & Pat Bedroom Rat / Carry Sealed Jar / Window Delivery / Pick up Trinket / Shake Bag / CRT TV / Frankenstein / Doors |
+| `E` | Wall Phone (`555-SORT`) / Pay & Pat Bedroom Rat / Carry Sealed Jar / Window Delivery / Pick up Trinket / Shake Bag / CRT TV / Frankenstein / Doors |
 | `Tab` | Open **Interactive Two-Page Trinket Binder** |
-| `U` | Open **Upgrade Shop** |
+| `U` | Dial **Sorting Hotline (`555-SORT`)** |
 | `Q` | **Candy Radar Ping** |
 | `Esc` | Pause, Settings & Controls Guide |
 

@@ -261,18 +261,92 @@ func _build_doors() -> void:
 			20
 		)
 
+	_build_player_bedroom_door()
+
+
+func _build_player_bedroom_door() -> void:
+	"""The player's own bedroom door mounted on the South end-wall right behind spawn (Picture 2 location)!"""
+	var door_root := StaticBody3D.new()
+	door_root.collision_layer = 1 | 4
+	door_root.position = Vector3(0.0, 0.0, 3.54)
+	door_root.rotation.y = PI
+	door_root.set_meta("hall_door", {
+		"id": "player_bedroom",
+		"title": "MY BEDROOM",
+		"subtitle": "Your Cozy Room & Trinket Display Shelves",
+		"playable": true,
+	})
+
+	var col := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(1.6, 2.6, 0.42)
+	col.shape = bs
+	col.position = Vector3(0.0, 1.28, 0.05)
+	door_root.add_child(col)
+
+	door_root.add_child(AssetHelper.instantiate_glb("res://assets/models/props/hallway_door.glb", Vector3.ONE))
+
+	# Cute pastel-pink trim bar matching the player's room personality!
+	var trim_mat := StandardMaterial3D.new()
+	trim_mat.albedo_color = Color(0.98, 0.56, 0.78)
+	trim_mat.roughness = 0.55
+	var top_bar := MeshInstance3D.new()
+	var tb_m := BoxMesh.new()
+	tb_m.size = Vector3(1.56, 0.14, 0.20)
+	tb_m.material = trim_mat
+	top_bar.mesh = tb_m
+	top_bar.position = Vector3(0.0, 2.52, 0.04)
+	door_root.add_child(top_bar)
+
+	add_child(door_root)
+	_make_3d_plaque(
+		door_root,
+		Vector3(0.0, 2.82, 0.14),
+		Vector2(1.42, 0.36),
+		"MY BEDROOM\n★ TRINKET ROOM ★",
+		Color(1.0, 0.82, 0.94),
+		20
+	)
+
 
 func _decorate_halloween_candy_door(door_root: Node3D) -> void:
-	# Sleek, gothic, uncluttered door featuring the iconic wrapped pastel-rainbow candy (taffy_squish)!
-	# A crisp 3D wrapped rainbow candy sits centered in the gothic upper arch, flanked by warm sconce glow.
-	var candy_icon := AssetHelper.instantiate_glb(CandyCatalog.get_model_path("taffy_squish"), Vector3(2.8, 2.8, 2.8))
-	candy_icon.position = Vector3(0.0, 1.62, 0.16)
-	candy_icon.rotation_degrees = Vector3(12.0, 0.0, -8.0)
-	door_root.add_child(candy_icon)
+	# Clean 2D wrapped pastel-rainbow candy emblem baked right onto the gothic door panel (NO 3D protrusion!),
+	# balanced symmetrically by the decorative Glass Candy Jar pedestal on the RIGHT and Jack-o'-Lantern on the LEFT!
+	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.72)
 
-	# Single glowing Jack-o'-Lantern beside the doorframe for moody gothic ambiance
-	var jack := AssetHelper.instantiate_glb("res://assets/models/props/jack_o_lantern.glb", Vector3(0.75, 0.75, 0.75))
-	jack.position = Vector3(-0.98, 0.0, 0.28)
+	# Decorative dark-wood pedestal + clear Glass Candy Jar filled with colorful candies on the RIGHT side!
+	var ped := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.42, 0.62, 0.42)
+	pm.material = dark_wood
+	ped.mesh = pm
+	ped.position = Vector3(0.98, 0.31, 0.30)
+	door_root.add_child(ped)
+
+	var disp_jar := AssetHelper.instantiate_glb("res://assets/models/props/candy_jar.glb", Vector3(0.75, 0.75, 0.75))
+	disp_jar.position = Vector3(0.98, 0.62, 0.30)
+	var gmat := StandardMaterial3D.new()
+	gmat.albedo_color = Color(0.84, 0.94, 1.0, 0.28)
+	gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gmat.roughness = 0.08
+	_apply_mat_rec(disp_jar, gmat)
+	door_root.add_child(disp_jar)
+
+	var disp_lid := AssetHelper.instantiate_glb("res://assets/models/props/jar_lid.glb", Vector3(0.75, 0.75, 0.75))
+	disp_lid.position = Vector3(0.98, 1.02, 0.30)
+	door_root.add_child(disp_lid)
+
+	var showcase := ["candy_corn", "lollipop", "pb_cup", "gummy_worm", "snockers", "eyeball_gum"]
+	for i in range(showcase.size()):
+		var ang := (float(i) / float(showcase.size())) * TAU
+		var cnode := AssetHelper.instantiate_glb(CandyCatalog.get_model_path(showcase[i]), Vector3(0.78, 0.78, 0.78))
+		cnode.position = Vector3(0.98 + cos(ang) * 0.08, 0.70 + float(i) * 0.045, 0.30 + sin(ang) * 0.08)
+		cnode.rotation = Vector3(0.3, ang, 0.2)
+		door_root.add_child(cnode)
+
+	# Glowing Jack-o'-Lantern on the LEFT side balancing the display jar!
+	var jack := AssetHelper.instantiate_glb("res://assets/models/props/jack_o_lantern.glb", Vector3(0.78, 0.78, 0.78))
+	jack.position = Vector3(-0.98, 0.0, 0.30)
 	door_root.add_child(jack)
 
 	# Moody amber-violet gothic sconce glow
@@ -491,7 +565,9 @@ func _process(delta: float) -> void:
 
 	if not aimed_door.is_empty():
 		_hud_prompt.text = aimed_door["title"]
-		if aimed_door["playable"]:
+		if aimed_door["id"] == "player_bedroom":
+			_hud_sub.text = "[E] or [Left-Click] Go Back Inside Your Bedroom (View Earned Trinkets!)"
+		elif aimed_door["playable"]:
 			_hud_sub.text = "[E] or [Left-Click] Step Inside to Sort 10,000 Halloween Candies!"
 		else:
 			_hud_sub.text = "%s — [E / Click] Knock" % aimed_door["subtitle"]

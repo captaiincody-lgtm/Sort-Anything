@@ -77,6 +77,8 @@ func _load_streams() -> void:
 		"happy_sigh",
 		"thunder_rumble",
 		"rat_pat",
+		"phone_dial",
+		"phone_hangup",
 		"jar_clink",
 		"lid_pop",
 		"chain_jingle",
