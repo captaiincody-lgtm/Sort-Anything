@@ -1153,3 +1153,11 @@ func _refresh_bucket_ui() -> void:
 	var cap := GameState.get_hand_scoop_capacity() if _candy_mgr.held_is_scooped else GameState.get_finger_pull_limit()
 	_hud.update_bucket(_candy_mgr.bucket_by_type, _candy_mgr.bucket_total, cap, _candy_mgr.active_bucket_type)
 	_player.update_held_candy_visual(_candy_mgr.active_bucket_type, _candy_mgr.bucket_total, _candy_mgr.held_is_scooped)
+
+	# QOL: Sparkle any jar on the shelves that already holds the candy type we just picked up!
+	for jar in _jars:
+		var matches_held := false
+		if jar.assigned_type >= 0 and _candy_mgr.bucket_by_type.has(jar.assigned_type):
+			if not (_candy_mgr.bucket_by_type[jar.assigned_type] as Array).is_empty():
+				matches_held = true
+		jar.set_matching_highlight(matches_held)

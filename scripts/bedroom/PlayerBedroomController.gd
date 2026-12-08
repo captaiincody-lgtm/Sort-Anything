@@ -256,6 +256,28 @@ func _build_personal_bedroom_furniture() -> void:
 	# Clean open dresser on the East wall (ready to hold more earned trinkets!)
 	_make_static_box(Vector3(0.68, 0.88, 1.85), Vector3(3.15, 0.44, 0.65), dark_wood)
 
+	# Boyish / androgynous teen touches balancing the pink & plushies:
+	# - Matte-black & cobalt metal electric guitar leaning by the posters!
+	var guitar := AssetHelper.instantiate_glb("res://assets/models/props/bedroom_guitar.glb", Vector3(1.12, 1.12, 1.12))
+	guitar.name = "BedroomGuitar"
+	guitar.position = Vector3(-3.20, 0.0, 0.35)
+	guitar.rotation_degrees = Vector3(-11.0, 78.0, 0.0)
+	add_child(guitar)
+
+	# - Beat-up graphic skateboard leaning casually by the bedroom door!
+	var skate := AssetHelper.instantiate_glb("res://assets/models/props/bedroom_skateboard.glb", Vector3(1.08, 1.08, 1.08))
+	skate.name = "BedroomSkateboard"
+	skate.position = Vector3(3.24, 0.0, 2.25)
+	skate.rotation_degrees = Vector3(-12.0, -76.0, 0.0)
+	add_child(skate)
+
+	# - Classic basketball resting on the floor beside the skateboard!
+	var bball := AssetHelper.instantiate_glb("res://assets/models/props/bedroom_basketball.glb", Vector3(1.15, 1.15, 1.15))
+	bball.name = "BedroomBasketball"
+	bball.position = Vector3(2.74, 0.0, 2.52)
+	bball.rotation_degrees = Vector3(14.0, 32.0, -18.0)
+	add_child(bball)
+
 	# 4. UNMISTAKABLE DEATH METAL / HEAVY METAL WALL POSTERS (wild spiky metal fonts!)
 	var posters := [
 		["poster_crypt", Vector3(-3.46, 2.05, -1.65), Vector3(0.0, 90.0, -2.5), Vector2(0.95, 1.28)],

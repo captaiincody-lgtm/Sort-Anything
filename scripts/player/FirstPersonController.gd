@@ -14,8 +14,8 @@ extends CharacterBody3D
 @export var jump_velocity: float = 4.5
 @export var gravity: float = 13.5
 @export var standing_eye_y: float = 1.58
-@export var crouch_eye_y: float = 0.94
-@export var show_bucket: bool = false # Shows tactile first-person sorting hands
+@export var crouch_eye_y: float = 1.06
+@export var show_bucket: bool = false # Enables raised sorting hands when holding/interacting with candy
 
 var input_locked: bool = false
 var title_screen_mode: bool = false
@@ -25,6 +25,8 @@ var camera: Camera3D
 
 var _body_root: Node3D
 var _torso_node: Node3D
+var _shoulder_l: Node3D
+var _shoulder_r: Node3D
 var _hip_l: Node3D
 var _hip_r: Node3D
 var _knee_l: Node3D
@@ -54,6 +56,7 @@ var _crouch_blend: float = 0.0
 var _title_t: float = 0.0
 var _hand_anim_t: float = 0.0
 var _hand_anim_mode: String = ""
+var _hands_raised_timer: float = 0.0
 var _eye_y: float = 1.58
 
 
@@ -99,11 +102,11 @@ func _disable_shadows_recursive(node: Node) -> void:
 
 
 func _build_sculpted_pj_body() -> void:
-	"""Smooth, rounded sculpted Blender body in comfy plaid PJs + barefoot with black-painted toenails!
-	Jointed at hips and knees so crouching pulls the left knee UP in front of you naturally!"""
+	"""Smooth, realistic sculpted Blender body in comfy plaid PJs + barefoot with black-painted toenails!
+	Includes relaxed hanging side arms (visible whenever not actively sorting!) and articulated hips/knees."""
 	_body_root = Node3D.new()
 	_body_root.name = "PlayerBody"
-	_body_root.position = Vector3(0.0, 0.0, 0.14)
+	_body_root.position = Vector3(0.0, 0.0, 0.18)
 	add_child(_body_root)
 
 	# Smooth slim androgynous PJ torso (origin at hip/waist y = 0.84)
@@ -114,10 +117,27 @@ func _build_sculpted_pj_body() -> void:
 	_torso_node.add_child(torso_mesh)
 	_body_root.add_child(_torso_node)
 
+	# Relaxed hanging arms at the sides (visible in Bedroom, Hallway, and Candy Room when idle!)
+	_shoulder_l = Node3D.new()
+	_shoulder_l.name = "ShoulderL"
+	_shoulder_l.position = Vector3(-0.168, 0.452, 0.0)
+	var arm_l := AssetHelper.instantiate_glb("res://assets/models/player/player_arm_l.glb", Vector3.ONE)
+	_disable_shadows_recursive(arm_l)
+	_shoulder_l.add_child(arm_l)
+	_torso_node.add_child(_shoulder_l)
+
+	_shoulder_r = Node3D.new()
+	_shoulder_r.name = "ShoulderR"
+	_shoulder_r.position = Vector3(0.168, 0.452, 0.0)
+	var arm_r := AssetHelper.instantiate_glb("res://assets/models/player/player_arm_r.glb", Vector3.ONE)
+	_disable_shadows_recursive(arm_r)
+	_shoulder_r.add_child(arm_r)
+	_torso_node.add_child(_shoulder_r)
+
 	# LEFT LEG (hip -> thigh -> knee -> shin + bare left foot w/ black nails)
 	_hip_l = Node3D.new()
 	_hip_l.name = "HipL"
-	_hip_l.position = Vector3(-0.098, 0.84, 0.0)
+	_hip_l.position = Vector3(-0.095, 0.84, 0.0)
 	var thigh_l := AssetHelper.instantiate_glb("res://assets/models/player/player_thigh.glb", Vector3.ONE)
 	_disable_shadows_recursive(thigh_l)
 	_hip_l.add_child(thigh_l)
@@ -134,7 +154,7 @@ func _build_sculpted_pj_body() -> void:
 	# RIGHT LEG (hip -> thigh -> knee -> shin + bare right foot w/ black nails)
 	_hip_r = Node3D.new()
 	_hip_r.name = "HipR"
-	_hip_r.position = Vector3(0.098, 0.84, 0.0)
+	_hip_r.position = Vector3(0.095, 0.84, 0.0)
 	var thigh_r := AssetHelper.instantiate_glb("res://assets/models/player/player_thigh.glb", Vector3.ONE)
 	_disable_shadows_recursive(thigh_r)
 	_hip_r.add_child(thigh_r)
@@ -310,6 +330,7 @@ func update_held_candy_visual(type_idx: int, count: int, is_scooped: bool = fals
 func pulse_hand(mode: String = "pinch") -> void:
 	_hand_anim_mode = mode
 	_hand_anim_t = 1.0
+	_hands_raised_timer = 1.8
 
 
 func pulse_bucket(amount: float = 1.0) -> void:
@@ -328,7 +349,7 @@ func set_carried_jar_visual(carrying: bool, candy_color: Color = Color.WHITE) ->
 			if m:
 				m.albedo_color = candy_color
 	if _hands_root:
-		_hands_root.visible = show_bucket and not carrying
+		_hands_root.visible = show_bucket and not carrying and (_held_candy_count > 0 or _hands_raised_timer > 0.0)
 
 
 func set_mouse_captured(captured: bool) -> void:
@@ -358,7 +379,7 @@ func _input(event: InputEvent) -> void:
 		var mm := event as InputEventMouseMotion
 		var sens := GameState.mouse_sensitivity
 		rotate_y(-mm.relative.x * sens)
-		_pitch = clampf(_pitch - mm.relative.y * sens, deg_to_rad(-84.0), deg_to_rad(82.0))
+		_pitch = clampf(_pitch - mm.relative.y * sens, deg_to_rad(-80.0), deg_to_rad(82.0))
 		head.rotation.x = _pitch
 
 
@@ -416,26 +437,47 @@ func _physics_process(delta: float) -> void:
 
 	var bob_y := sin(_bob_t) * 0.022 if horiz_speed > 0.35 else 0.0
 	var bob_x := cos(_bob_t * 0.5) * 0.013 if horiz_speed > 0.35 else 0.0
-	# Slight forward lean on camera when kneeling so your pulled-up knee is right in view!
-	head.position = Vector3(bob_x, _eye_y + bob_y, -0.06 * _crouch_blend)
+	# Keep camera comfortably forward & above shoulders when kneeling so you can NEVER look inside your torso!
+	head.position = Vector3(bob_x, _eye_y + bob_y, -0.10 * _crouch_blend)
 
-	# Animate smooth sculpted PJ body & realistic ONE-KNEE KNEELING CROUCH (matching reference pose!)
+	# Switch seamlessly between relaxed side arms (when not sorting) & raised sorting hands (when holding/interacting)!
+	_hands_raised_timer = maxf(0.0, _hands_raised_timer - delta)
+	var carrying_jar := (_carried_jar_pivot != null and _carried_jar_pivot.visible)
+	var eating_bar := is_eating_golden_bar()
+	var actively_sorting := show_bucket and (_held_candy_count > 0 or _hands_raised_timer > 0.0)
+	if _hands_root:
+		_hands_root.visible = actively_sorting and not carrying_jar and not eating_bar
+	var show_side_arms := (not actively_sorting) and (not carrying_jar) and (not eating_bar)
+	if _shoulder_l and _shoulder_r:
+		_shoulder_l.visible = show_side_arms
+		_shoulder_r.visible = show_side_arms
+
+	# Animate sleek sculpted PJ body, relaxed side arms & realistic ONE-KNEE KNEELING CROUCH!
 	if _body_root and _hip_l and _hip_r and _knee_l and _knee_r:
 		var walk_swing := sin(_stride_t) * minf(0.42, horiz_speed * 0.085) if horiz_speed > 0.35 else 0.0
 		var walk_knee_l := maxf(0.0, -sin(_stride_t)) * 0.45 if horiz_speed > 0.35 else 0.0
 		var walk_knee_r := maxf(0.0, sin(_stride_t)) * 0.45 if horiz_speed > 0.35 else 0.0
 
-		# Standing -> Kneeling transitions:
-		# - Body lowers smoothly onto right knee while left thigh pulls UP forward (~+76 deg) & left shin drops down (-82 deg)!
-		_body_root.position.y = lerpf(0.0, -0.37, _crouch_blend)
-		_torso_node.rotation.x = lerpf(0.0, -0.22, _crouch_blend) # Subtle natural forward crouch lean
+		# Body lowers smoothly onto right knee & shifts back cleanly behind camera (ZERO torso clipping!)
+		_body_root.position.y = lerpf(0.0, -0.40, _crouch_blend)
+		_body_root.position.z = lerpf(0.18, 0.28, _crouch_blend)
+		_torso_node.rotation.x = lerpf(0.0, -0.14, _crouch_blend)
+
+		# Relaxed side arms gently swing opposite your walking stride & rest slightly forward when kneeling!
+		if _shoulder_l and _shoulder_r and show_side_arms:
+			var arm_l_target := lerpf(-walk_swing * 0.65, 0.36 - walk_swing * 0.2, _crouch_blend)
+			var arm_r_target := lerpf(walk_swing * 0.65, 0.24 + walk_swing * 0.2, _crouch_blend)
+			_shoulder_l.rotation.x = lerpf(_shoulder_l.rotation.x, arm_l_target, clampf(delta * 10.0, 0.0, 1.0))
+			_shoulder_r.rotation.x = lerpf(_shoulder_r.rotation.x, arm_r_target, clampf(delta * 10.0, 0.0, 1.0))
+			_shoulder_l.rotation.z = lerpf(-0.06, -0.14, _crouch_blend)
+			_shoulder_r.rotation.z = lerpf(0.06, 0.14, _crouch_blend)
 
 		# Left leg: pulls knee UP prominently in front of player (planted bare foot forward!)
-		var target_hip_l := lerpf(walk_swing, 1.34 + walk_swing * 0.25, _crouch_blend)
+		var target_hip_l := lerpf(walk_swing, 1.32 + walk_swing * 0.25, _crouch_blend)
 		var target_knee_l := lerpf(-walk_knee_l, -1.42, _crouch_blend)
 		_hip_l.rotation.x = lerpf(_hip_l.rotation.x, target_hip_l, clampf(delta * 12.0, 0.0, 1.0))
 		_knee_l.rotation.x = lerpf(_knee_l.rotation.x, target_knee_l, clampf(delta * 12.0, 0.0, 1.0))
-		_hip_l.position.z = lerpf(0.0, -0.06, _crouch_blend)
+		_hip_l.position.z = lerpf(0.0, -0.18, _crouch_blend)
 
 		# Right leg: kneels down & folds back cleanly!
 		var target_hip_r := lerpf(-walk_swing, -0.24 - walk_swing * 0.2, _crouch_blend)

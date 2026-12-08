@@ -104,6 +104,8 @@ var _golden_collected: Array[bool] = []
 var _player: FirstPersonController
 var _jars: Array[CandyJar] = []
 var _bags: Array[CandyBag] = []
+var _bag_initial_counts: PackedInt32Array = PackedInt32Array()
+var _bag_sync_timer: float = 0.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -319,45 +321,56 @@ func _spawn_all_candies() -> void:
 
 	GameState.halloween_sorted = restored_total
 	GameState.progress_updated.emit(restored_total, total_candies)
+	_bag_initial_counts.resize(_bags.size())
+	_bag_initial_counts.fill(0)
+	for i in range(_bags.size()):
+		_bag_initial_counts[i] = max(1, _count_candies_in_bag(i))
+	_sync_bag_fill_levels()
 
 
 func _place_in_full_bag_or_messy_floor(cid: int, bag_idx: int) -> void:
-	"""Packs EVERY bag solidly from the base (Y=0.05) all the way through its belly to an overflowing dome,
-	AND piles tons of messy candy mounds across the bedroom floor!"""
+	"""Packs EVERY bag 100% solidly wall-to-wall from its inner floor (Y=0.38) right out to the
+	flared open rim (r=0.52m) and overflowing dome — ZERO empty gaps & ZERO candies wasted under the floor!"""
 	var bag_pos := _bags[bag_idx].global_position if bag_idx < _bags.size() else Vector3.ZERO
 	var roll := _rng.randf()
 	var pos := Vector3.ZERO
 
-	if roll < 0.34:
-		# Solidly stuffed bag from base (y=0.05) through full girth (y=0.05..0.72) up to overflowing brim (y=0.72..1.08)!
+	if roll < 0.44:
 		var h_frac := _rng.randf()
 		var angle := _rng.randf() * TAU
-		if h_frac < 0.72:
-			# Inside the full girth of the bag (slightly wider around the middle belly!)
-			var u := h_frac / 0.72
-			var girth_r := 0.36 + sin(u * PI) * 0.10
-			var r := sqrt(_rng.randf()) * girth_r
+		if h_frac < 0.45:
+			# Dense solid core from inner bag floor (Y=0.38) up to upper belly (Y=0.84)
+			var u := h_frac / 0.45
+			var inner_r := lerpf(0.47, 0.505, u)
+			var r := sqrt(_rng.randf()) * inner_r
 			pos = Vector3(
 				bag_pos.x + cos(angle) * r,
-				0.05 + u * 0.67,
+				0.38 + u * 0.46,
+				bag_pos.z + sin(angle) * r
+			)
+		elif h_frac < 0.75:
+			# Dedicated dense perimeter rim-packing layer (hugs right up against the inner wall -> ZERO rim gaps!)
+			var r := lerpf(0.28, 0.515, _rng.randf())
+			pos = Vector3(
+				bag_pos.x + cos(angle) * r,
+				_rng.randf_range(0.81, 0.96),
 				bag_pos.z + sin(angle) * r
 			)
 		else:
-			# Overflowing mound heaped right above the bag brim!
-			var r := sqrt(_rng.randf()) * 0.44
-			var dome_h := (1.0 - (r / 0.48) * (r / 0.48)) * 0.38
+			# Lush heaped overflowing dome right above the brim!
+			var r := sqrt(_rng.randf()) * 0.48
+			var dome_h := (1.0 - (r / 0.52) * (r / 0.52)) * 0.24
 			pos = Vector3(
 				bag_pos.x + cos(angle) * r,
-				0.70 + dome_h + _rng.randf_range(0.0, 0.12),
+				0.89 + dome_h + _rng.randf_range(0.0, 0.06),
 				bag_pos.z + sin(angle) * r
 			)
-	elif roll < 0.80:
+	elif roll < 0.84:
 		# 14 decent-sized messy candy piles/mounds spilled all over the bedroom floor!
 		var mound := _floor_mound_centers[_rng.randi_range(0, _floor_mound_centers.size() - 1)]
 		var angle := _rng.randf() * TAU
 		var max_r := 1.05
 		var r := sqrt(_rng.randf()) * max_r
-		# Lush lumpy mound profile (up to 0.32m high at center!)
 		var hill := (1.0 - (r / max_r) * (r / max_r)) * 0.30
 		var y := FLOOR_Y + hill * _rng.randf_range(0.15, 1.05)
 		pos = Vector3(
@@ -1038,6 +1051,43 @@ func _process(delta: float) -> void:
 	_step_landing_bounces(delta)
 	_step_radar(delta)
 	_animate_golden(delta)
+	_bag_sync_timer -= delta
+	if _bag_sync_timer <= 0.0:
+		_bag_sync_timer = 0.40
+		_sync_bag_fill_levels()
+
+
+func _count_candies_in_bag(bag_idx: int) -> int:
+	if bag_idx < 0 or bag_idx >= _bags.size():
+		return 0
+	var bp := _bags[bag_idx].global_position
+	var cx := int(floor(bp.x / GRID_CELL))
+	var cz := int(floor(bp.z / GRID_CELL))
+	var cnt := 0
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var key := Vector2i(cx + dx, cz + dz)
+			if not _grid.has(key):
+				continue
+			for cid in (_grid[key] as Array):
+				if c_state[cid] != State.LOOSE:
+					continue
+				var p := c_pos[cid]
+				if p.y > 0.30:
+					var ddx := p.x - bp.x
+					var ddz := p.z - bp.z
+					if ddx * ddx + ddz * ddz < 0.33:
+						cnt += 1
+	return cnt
+
+
+func _sync_bag_fill_levels() -> void:
+	if _bag_initial_counts.size() != _bags.size():
+		return
+	for i in range(_bags.size()):
+		var cur := _count_candies_in_bag(i)
+		var ratio := float(cur) / float(max(1, _bag_initial_counts[i]))
+		_bags[i].set_fill_ratio(ratio)
 
 
 func _step_airborne(delta: float) -> void:

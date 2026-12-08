@@ -22,12 +22,16 @@ var _fill_core: MeshInstance3D
 var _glass_mat: StandardMaterial3D
 var _icon_sprite: Sprite3D
 var _confetti: CPUParticles3D
+var _match_sparkles: CPUParticles3D
 var _collider: CollisionShape3D
 
 var _world_labels: WorldLabelOverlay = null
 var _label_id: int = -1
 var _lid_anim_t: float = -1.0
 var _lid_rest_y: float = 0.54
+var _is_hovered: bool = false
+var _is_matching_held: bool = false
+var _sparkle_t: float = 0.0
 
 
 func setup(idx: int, world_labels: WorldLabelOverlay = null) -> void:
@@ -94,6 +98,37 @@ func setup(idx: int, world_labels: WorldLabelOverlay = null) -> void:
 	# Crisp un-pixelated 2D screen-space counter badge neatly above jar neck (clear of shelf above!)
 	if _world_labels != null:
 		_label_id = _world_labels.register_label(self, Vector3(0.0, 0.61, 0.22), "Empty", 12, Color(0.92, 0.88, 0.82), 7.2, true)
+
+	# Gentle twinkling sparkles when player holds the matching candy type (QOL quick-finder!)
+	_match_sparkles = CPUParticles3D.new()
+	_match_sparkles.name = "MatchSparkles"
+	_match_sparkles.emitting = false
+	_match_sparkles.one_shot = false
+	_match_sparkles.amount = 14
+	_match_sparkles.lifetime = 0.95
+	_match_sparkles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_match_sparkles.emission_box_extents = Vector3(0.24, 0.30, 0.24)
+	_match_sparkles.direction = Vector3(0.0, 1.0, 0.0)
+	_match_sparkles.spread = 28.0
+	_match_sparkles.initial_velocity_min = 0.16
+	_match_sparkles.initial_velocity_max = 0.42
+	_match_sparkles.gravity = Vector3(0.0, 0.08, 0.0)
+	_match_sparkles.position = Vector3(0.0, 0.34, 0.06)
+	var sm := BoxMesh.new()
+	sm.size = Vector3(0.028, 0.028, 0.028)
+	var smat := StandardMaterial3D.new()
+	smat.vertex_color_use_as_albedo = true
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.material = smat
+	_match_sparkles.mesh = sm
+	var sgrad := Gradient.new()
+	sgrad.colors = PackedColorArray([
+		Color(1.0, 0.98, 0.72),
+		Color(1.0, 0.86, 0.28),
+		Color(1.0, 0.68, 0.90),
+	])
+	_match_sparkles.color_initial_ramp = sgrad
+	add_child(_match_sparkles)
 
 	# Celebration sparkles when lid snaps shut!
 	_confetti = CPUParticles3D.new()
@@ -215,16 +250,33 @@ func mark_delivered() -> void:
 
 
 func set_hovered(hovered: bool) -> void:
+	_is_hovered = hovered
+	_apply_glass_glow()
+
+
+func set_matching_highlight(active: bool) -> void:
+	var should_sparkle := active and assigned_type >= 0 and not is_sealed and not is_carried and not is_delivered
+	_is_matching_held = should_sparkle
+	if _match_sparkles:
+		_match_sparkles.emitting = should_sparkle
+	_apply_glass_glow()
+
+
+func _apply_glass_glow() -> void:
 	if not _glass_mat:
 		return
 	if is_sealed and not is_delivered:
 		_glass_mat.emission_enabled = true
 		_glass_mat.emission = Color(1.0, 0.82, 0.25)
-		_glass_mat.emission_energy_multiplier = 0.55 if hovered else 0.22
-	elif hovered:
+		_glass_mat.emission_energy_multiplier = 0.55 if _is_hovered else 0.22
+	elif _is_hovered:
 		_glass_mat.emission_enabled = true
 		_glass_mat.emission = Color(0.85, 0.92, 1.0)
-		_glass_mat.emission_energy_multiplier = 0.35
+		_glass_mat.emission_energy_multiplier = 0.38
+	elif _is_matching_held:
+		_glass_mat.emission_enabled = true
+		_glass_mat.emission = Color(1.0, 0.88, 0.42)
+		_glass_mat.emission_energy_multiplier = 0.22 + 0.20 * (0.5 + 0.5 * sin(_sparkle_t * 5.2))
 	else:
 		_glass_mat.emission_enabled = false
 
@@ -259,8 +311,14 @@ func _refresh_visuals() -> void:
 			_icon_sprite.position = Vector3(0.0, 0.30, 0.24)
 			_world_labels.update_label(_label_id, "%d / %d" % [filled_count, target], Color(0.98, 0.95, 0.88), true)
 
+	if is_sealed or is_carried or is_delivered:
+		set_matching_highlight(false)
+
 
 func _process(delta: float) -> void:
+	if _is_matching_held:
+		_sparkle_t += delta
+		_apply_glass_glow()
 	if _lid_anim_t >= 0.0 and _lid_anim_t < 1.0:
 		_lid_anim_t = minf(1.0, _lid_anim_t + delta * 3.4)
 		var u := ease(_lid_anim_t, 0.35)
