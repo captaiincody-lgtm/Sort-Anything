@@ -33,18 +33,18 @@ var upgrades: Dictionary = {
 
 const UPGRADE_DEFS: Dictionary = {
 	"finger_pull": {
-		"name": "Nimble Finger Pull",
-		"desc": "Hold Left-Click to smoothly pull 2–5 nearby candies right into your fingers (mixed types OK!)",
+		"name": "Assorted Finger Hold",
+		"desc": "Hold more assorted candies in your fingers at once (1 → 5 pcs) & hold LMB to grab nearby!",
 		"max": 4,
-		"costs": [50, 140, 320, 680],
+		"costs": [45, 130, 300, 620],
 		"values_label": ["1 pc", "2 pcs", "3 pcs", "4 pcs", "5 pcs"],
 	},
 	"hand_scoop": {
 		"name": "Cupped-Hand Pile Scoop",
 		"desc": "Scoop bigger pure same-type floor piles into your cupped hands in one sweep!",
-		"max": 3,
-		"costs": [110, 280, 580],
-		"values_label": ["12 pcs", "16 pcs", "20 pcs", "24 pcs"],
+		"max": 4,
+		"costs": [90, 210, 390, 650],
+		"values_label": ["6 pcs", "10 pcs", "14 pcs", "18 pcs", "24 pcs"],
 	},
 	"helper_rats": {
 		"name": "Helper Rat Crew",
@@ -120,7 +120,7 @@ func _register_input_actions() -> void:
 		"drop_candy": [KEY_F],
 		"radar_ping": [KEY_Q],
 		"toggle_binder": [KEY_TAB],
-		"toggle_shop": [KEY_U],
+		"toggle_shop": [KEY_T],
 	}
 	for action_name in key_bindings.keys():
 		if not InputMap.has_action(action_name):
@@ -210,7 +210,7 @@ func get_finger_pull_limit() -> int:
 
 
 func get_hand_scoop_capacity() -> int:
-	var caps := [12, 16, 20, 24]
+	var caps := [6, 10, 14, 18, 24]
 	return caps[clampi(int(upgrades.get("hand_scoop", 0)), 0, caps.size() - 1)]
 
 

@@ -71,9 +71,13 @@ var bucket_total: int = 0
 var active_bucket_type: int = -1
 var held_is_scooped: bool = false
 
-# Visual floor pile ring indicator
+# Visual floor pile ring indicator & aimed-candy 3D glow outline!
 var _pile_ring: MeshInstance3D
 var _pile_ring_mat: StandardMaterial3D
+var _aim_glow_meshes: Array[MeshInstance3D] = []
+var _aim_glow_halo: MeshInstance3D
+var _aim_glow_cid: int = -1
+var _aim_glow_type: int = -1
 
 # 14 messy bedroom floor candy pile centers
 var _floor_mound_centers: Array[Vector3] = [
@@ -118,6 +122,7 @@ func initialize(player: FirstPersonController, jars: Array[CandyJar], bags: Arra
 	_build_multimeshes()
 	_build_radar_beams()
 	_build_pile_highlight_ring()
+	_build_aim_candy_highlight()
 	_spawn_all_candies()
 	_spawn_golden_candies()
 
@@ -197,16 +202,85 @@ func _build_pile_highlight_ring() -> void:
 func update_pile_highlight(show_ring: bool, center: Vector3 = Vector3.ZERO, radius: float = 0.45, is_pure: bool = true) -> void:
 	if not _pile_ring:
 		return
-	_pile_ring.visible = show_ring
-	if show_ring:
+	# Only show the floor ring for pure scoopable piles so the bedroom floor stays uncluttered!
+	_pile_ring.visible = show_ring and is_pure
+	if _pile_ring.visible:
 		_pile_ring.position = Vector3(center.x, 0.032, center.z)
 		_pile_ring.scale = Vector3(radius, 0.35, radius)
-		if is_pure:
-			_pile_ring_mat.albedo_color = Color(0.45, 1.0, 0.62, 0.58)
-			_pile_ring_mat.emission = Color(0.42, 1.0, 0.58)
-		else:
-			_pile_ring_mat.albedo_color = Color(1.0, 0.45, 0.25, 0.42)
-			_pile_ring_mat.emission = Color(1.0, 0.40, 0.20)
+		_pile_ring_mat.albedo_color = Color(0.45, 1.0, 0.62, 0.58)
+		_pile_ring_mat.emission = Color(0.42, 1.0, 0.58)
+
+
+func _build_aim_candy_highlight() -> void:
+	"""Builds a glowing pastel-gold silhouette outline clone for each candy variety + soft halo ring
+	so the exact piece you're looking at clearly glows!"""
+	_aim_glow_meshes.clear()
+	var outline_mat := StandardMaterial3D.new()
+	outline_mat.albedo_color = Color(1.0, 0.96, 0.62, 0.96)
+	outline_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	outline_mat.cull_mode = BaseMaterial3D.CULL_FRONT
+	outline_mat.grow = true
+	outline_mat.grow_amount = 0.015
+
+	for i in range(_multimeshes.size()):
+		var mi := MeshInstance3D.new()
+		mi.name = "AimGlow_%d" % i
+		mi.mesh = _multimeshes[i].multimesh.mesh
+		mi.material_override = outline_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visible = false
+		add_child(mi)
+		_aim_glow_meshes.append(mi)
+
+	_aim_glow_halo = MeshInstance3D.new()
+	_aim_glow_halo.name = "AimGlowHalo"
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.055
+	ring.outer_radius = 0.078
+	ring.rings = 16
+	ring.ring_segments = 8
+	var hmat := StandardMaterial3D.new()
+	hmat.albedo_color = Color(1.0, 0.95, 0.55, 0.72)
+	hmat.emission_enabled = true
+	hmat.emission = Color(1.0, 0.92, 0.45)
+	hmat.emission_energy_multiplier = 2.2
+	hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring.material = hmat
+	_aim_glow_halo.mesh = ring
+	_aim_glow_halo.scale = Vector3(1.0, 0.35, 1.0)
+	_aim_glow_halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_aim_glow_halo.visible = false
+	add_child(_aim_glow_halo)
+
+
+func set_aimed_candy_highlight(cid: int) -> void:
+	if cid < 0 or cid >= total_candies or c_state[cid] != State.LOOSE:
+		if _aim_glow_type >= 0 and _aim_glow_type < _aim_glow_meshes.size():
+			_aim_glow_meshes[_aim_glow_type].visible = false
+		if _aim_glow_halo:
+			_aim_glow_halo.visible = false
+		_aim_glow_cid = -1
+		_aim_glow_type = -1
+		return
+
+	var t_idx := c_type[cid]
+	if _aim_glow_type >= 0 and _aim_glow_type != t_idx and _aim_glow_type < _aim_glow_meshes.size():
+		_aim_glow_meshes[_aim_glow_type].visible = false
+
+	_aim_glow_cid = cid
+	_aim_glow_type = t_idx
+	var pulse := 1.04 + 0.06 * (0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.011))
+	if t_idx >= 0 and t_idx < _aim_glow_meshes.size():
+		var gm := _aim_glow_meshes[t_idx]
+		gm.visible = true
+		gm.position = c_pos[cid]
+		gm.rotation = c_rot[cid]
+		gm.scale = Vector3.ONE * (c_scale[cid] * pulse)
+	if _aim_glow_halo:
+		_aim_glow_halo.visible = true
+		_aim_glow_halo.position = c_pos[cid] + Vector3(0.0, 0.008, 0.0)
+		_aim_glow_halo.scale = Vector3(pulse, 0.35, pulse)
 
 
 func _grid_add(cid: int) -> void:
@@ -653,11 +727,11 @@ func find_aimed_loose_candy(ray_origin: Vector3, ray_dir: Vector3, max_dist: flo
 
 
 func pick_up_single_with_fingers(cid: int) -> bool:
-	"""Pick up whatever candy piece you're looking at! Mixed candy types can be held together in your hand."""
+	"""Pick up whatever candy piece you're looking at! Starts at 1 pc max, expandable to 2–5 assorted pcs via upgrades."""
 	if cid < 0 or cid >= total_candies or c_state[cid] != State.LOOSE:
 		return false
-	var cap := GameState.get_hand_scoop_capacity()
-	if bucket_total >= cap:
+	var cap := GameState.get_finger_pull_limit()
+	if held_is_scooped or bucket_total >= cap:
 		return false
 	held_is_scooped = false
 	_start_fly_to_bucket(cid)
@@ -667,13 +741,11 @@ func pick_up_single_with_fingers(cid: int) -> bool:
 
 
 func pull_matching_to_fingers(center: Vector3, _type_idx: int = -1, radius: float = 0.95) -> int:
-	"""Hold Left-Click: grabs whatever nearby candies you're looking at (mixed types allowed!)
-	up to Finger Pull burst size (1..5) and total hand capacity (12..24)!"""
-	var cap := GameState.get_hand_scoop_capacity()
-	if bucket_total >= cap:
+	"""Hold Left-Click (upgraded): grabs nearby assorted candies up to Assorted Finger Hold limit (1..5)!"""
+	var cap := GameState.get_finger_pull_limit()
+	if held_is_scooped or bucket_total >= cap:
 		return 0
-	var burst := GameState.get_finger_pull_limit()
-	var need := mini(burst, cap - bucket_total)
+	var need := cap - bucket_total
 	var picked := _scoop_internal(center, radius, -1, need, cap, false)
 	return picked
 
@@ -811,7 +883,7 @@ func inspect_floor_pile(center: Vector3) -> Dictionary:
 
 
 func scoop_pure_pile(center: Vector3) -> int:
-	"""Scoops up to GameState.get_hand_scoop_capacity() (12..24) candies from a PURE same-type floor pile!
+	"""Scoops up to GameState.get_hand_scoop_capacity() (6..24) candies from a PURE same-type floor pile!
 	(Makes Helper Rats super useful since they pre-sort pure piles for instant one-click scoops!)"""
 	var pile := inspect_floor_pile(center)
 	if pile["mixed"]:
@@ -820,6 +892,8 @@ func scoop_pure_pile(center: Vector3) -> int:
 		return 0
 
 	var t_idx: int = int(pile["type_idx"])
+	if bucket_total > 0 and (bucket_by_type.size() > 1 or not bucket_by_type.has(t_idx)):
+		return -2
 	var cap := GameState.get_hand_scoop_capacity()
 	if bucket_total >= cap:
 		return 0

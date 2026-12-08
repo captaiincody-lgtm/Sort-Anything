@@ -44,6 +44,9 @@ var _held_visual_sig: String = ""
 var _carried_jar_pivot: Node3D
 var _carried_jar_fill: MeshInstance3D
 var _carried_jar_lid: Node3D
+var _carried_jar_label: Node3D
+var _carried_jar_label_border: MeshInstance3D
+var _carried_jar_label_icon: Sprite3D
 
 var _eat_pivot: Node3D
 var _eat_bar_node: Node3D
@@ -233,6 +236,44 @@ func _build_carried_jar_viewmodel() -> void:
 	_carried_jar_lid.position = Vector3(0.0, 0.54, 0.0)
 	_carried_jar_pivot.add_child(_carried_jar_lid)
 
+	# Matching cream paper sticker label on the carried jar facing back toward you!
+	_carried_jar_label = Node3D.new()
+	_carried_jar_label.name = "CarriedJarPaperLabel"
+	_carried_jar_label.position = Vector3(0.0, 0.27, 0.212)
+	_carried_jar_label.visible = false
+	_carried_jar_pivot.add_child(_carried_jar_label)
+
+	_carried_jar_label_border = MeshInstance3D.new()
+	var bq := BoxMesh.new()
+	bq.size = Vector3(0.20, 0.165, 0.004)
+	_carried_jar_label_border.mesh = bq
+	var bm := StandardMaterial3D.new()
+	bm.albedo_color = Color(0.84, 0.62, 0.46)
+	bm.roughness = 0.88
+	_carried_jar_label_border.material_override = bm
+	_carried_jar_label_border.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_carried_jar_label.add_child(_carried_jar_label_border)
+
+	var pm := MeshInstance3D.new()
+	var pq := BoxMesh.new()
+	pq.size = Vector3(0.182, 0.146, 0.005)
+	pm.mesh = pq
+	pm.position = Vector3(0.0, 0.0, 0.0015)
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_color = Color(0.99, 0.96, 0.89)
+	pmat.roughness = 0.92
+	pm.material_override = pmat
+	pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_carried_jar_label.add_child(pm)
+
+	_carried_jar_label_icon = Sprite3D.new()
+	_carried_jar_label_icon.pixel_size = 0.0034
+	_carried_jar_label_icon.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	_carried_jar_label_icon.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	_carried_jar_label_icon.position = Vector3(0.0, 0.0, 0.006)
+	_carried_jar_label_icon.shaded = false
+	_carried_jar_label.add_child(_carried_jar_label_icon)
+
 
 func _build_golden_bar_eat_rig() -> void:
 	_eat_pivot = Node3D.new()
@@ -376,7 +417,7 @@ func update_bucket_visual(_fill_ratio: float, _accent_color: Color) -> void:
 	pass
 
 
-func set_carried_jar_visual(carrying: bool, candy_color: Color = Color.WHITE, fill_ratio: float = 1.0, has_lid: bool = true) -> void:
+func set_carried_jar_visual(carrying: bool, candy_color: Color = Color.WHITE, fill_ratio: float = 1.0, has_lid: bool = true, type_idx: int = -1) -> void:
 	if _carried_jar_pivot:
 		_carried_jar_pivot.visible = carrying
 		if carrying:
@@ -392,6 +433,17 @@ func set_carried_jar_visual(carrying: bool, candy_color: Color = Color.WHITE, fi
 						m.albedo_color = candy_color
 			if _carried_jar_lid:
 				_carried_jar_lid.visible = has_lid
+			if _carried_jar_label:
+				if type_idx >= 0:
+					var info := CandyCatalog.get_by_index(type_idx)
+					var ipath := CandyCatalog.get_icon_path(info.get("id", ""))
+					if _carried_jar_label_icon and ResourceLoader.exists(ipath):
+						_carried_jar_label_icon.texture = load(ipath)
+					if _carried_jar_label_border and _carried_jar_label_border.material_override is StandardMaterial3D:
+						(_carried_jar_label_border.material_override as StandardMaterial3D).albedo_color = candy_color.lerp(Color(0.72, 0.52, 0.44), 0.35)
+					_carried_jar_label.visible = true
+				else:
+					_carried_jar_label.visible = false
 	if _hands_root:
 		_hands_root.visible = show_bucket and not carrying and (_held_candy_count > 0 or _hands_raised_timer > 0.0)
 

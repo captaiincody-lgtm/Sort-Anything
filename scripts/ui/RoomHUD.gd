@@ -1,24 +1,26 @@
 class_name RoomHUD
 extends CanvasLayer
 
-## Super-Bubbly, Cutesy, Cozy Pastel Sorting HUD:
-##  - Warm marshmallow-cream Top Cloud Card with plump strawberry-pink pill progress bar & golden Coins badge
-##  - Bouncy Sniglet Combo pop badge
-##  - Cute glowing circular pastel crosshair + floating cream speech-bubble context prompt
-##  - Cozy buttercream Bottom Hands Tray with rounded pastel candy micro-chips (fits all 18 cleanly!)
-##  - Sweet celebratory pastel Toast Banner
+## Minimalist, Unobtrusive Cozy Pastel Sorting HUD:
+##  - Compact translucent Top-Left progress & coins pill
+##  - Cute Top-Right Cell Phone shop icon with [T] badge (+ gold dot when an upgrade is affordable!)
+##  - Tiny unobtrusive crosshair tooltip right under the dot
+##  - Auto-hiding micro Bottom Hand Tray (completely hidden when hands are empty!)
+##  - Compact top-center micro-toast
 
 var _progress_bar: ProgressBar
 var _progress_label: Label
 var _coins_label: Label
-var _stats_label: Label
+var _jars_label: Label
+var _phone_notify_dot: Panel
 var _combo_panel: PanelContainer
 var _combo_label: Label
 var _crosshair: Panel
 var _prompt_panel: PanelContainer
 var _prompt_label: Label
 var _subprompt_label: Label
-var _bucket_title: Label
+var _bucket_panel: PanelContainer
+var _bucket_count_lbl: Label
 var _bucket_row: HBoxContainer
 var _toast_panel: PanelContainer
 var _toast_label: Label
@@ -32,6 +34,7 @@ func _ready() -> void:
 	layer = 10
 	_build_ui()
 	_ignore_mouse_recursive(self)
+	_update_phone_badge()
 
 
 func _ignore_mouse_recursive(node: Node) -> void:
@@ -41,25 +44,39 @@ func _ignore_mouse_recursive(node: Node) -> void:
 		_ignore_mouse_recursive(c)
 
 
+func _make_soft_pill(bg: Color, border: Color, radius: int = 12, pad_x: int = 10, pad_y: int = 4) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
+	sb.shadow_color = Color(0.28, 0.14, 0.30, 0.14)
+	sb.shadow_size = 3
+	sb.shadow_offset = Vector2(0, 2)
+	return sb
+
+
 func _build_ui() -> void:
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
-	# --- TOP COZY CLOUD CARD: Progress + Sugar Coins ---
+	# --- TOP-LEFT COMPACT PROGRESS + COINS PILL ---
 	var top_panel := PanelContainer.new()
-	top_panel.anchor_left = 0.5
-	top_panel.anchor_right = 0.5
-	top_panel.offset_left = -355
-	top_panel.offset_right = 355
-	top_panel.offset_top = 12
-	top_panel.offset_bottom = 96
-	top_panel.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(CuteUI.CREAM_BG, CuteUI.PINK_BORDER, 24, 3, 6, 18, 8))
+	top_panel.anchor_left = 0.0
+	top_panel.anchor_top = 0.0
+	top_panel.offset_left = 12
+	top_panel.offset_top = 10
+	top_panel.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.97, 0.95, 0.82), CuteUI.PINK_BORDER, 14, 10, 5))
 	root.add_child(top_panel)
 
 	var top_vbox := VBoxContainer.new()
-	top_vbox.add_theme_constant_override("separation", 5)
+	top_vbox.add_theme_constant_override("separation", 3)
 	top_panel.add_child(top_vbox)
 
 	var top_row := HBoxContainer.new()
@@ -67,162 +84,210 @@ func _build_ui() -> void:
 	top_vbox.add_child(top_row)
 
 	_progress_label = Label.new()
-	_progress_label.text = "♥ Halloween Candy: 0 / 10,000 (0.0%)"
-	CuteUI.apply_display_font(_progress_label, 19, CuteUI.INK_DARK)
-	_progress_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_progress_label.text = "♥ 0 / 10,000"
+	CuteUI.apply_display_font(_progress_label, 13, CuteUI.INK_DARK)
 	top_row.add_child(_progress_label)
 
-	# Cute Butter-Yellow Sugar Coins Pill Badge!
-	var coin_pill := PanelContainer.new()
-	coin_pill.add_theme_stylebox_override("panel", CuteUI.make_pill_box(Color(1.0, 0.93, 0.62), CuteUI.GOLD_BORDER, 16, 2, 12, 3))
-	top_row.add_child(coin_pill)
+	_jars_label = Label.new()
+	_jars_label.text = "0/18 Jars"
+	CuteUI.apply_body_font(_jars_label, 11, CuteUI.INK_MID)
+	top_row.add_child(_jars_label)
 
 	_coins_label = Label.new()
-	_coins_label.text = "★ 0 Coins"
-	CuteUI.apply_display_font(_coins_label, 17, CuteUI.INK_GOLD)
-	coin_pill.add_child(_coins_label)
+	_coins_label.text = "★ 0"
+	CuteUI.apply_display_font(_coins_label, 13, CuteUI.INK_GOLD)
+	top_row.add_child(_coins_label)
 
-	# Plump Strawberry-Cream Pill Progress Bar!
 	_progress_bar = ProgressBar.new()
 	_progress_bar.min_value = 0
 	_progress_bar.max_value = 10000
 	_progress_bar.value = 0
 	_progress_bar.show_percentage = false
-	_progress_bar.custom_minimum_size = Vector2(0, 16)
+	_progress_bar.custom_minimum_size = Vector2(210, 6)
 	var fill_sb := StyleBoxFlat.new()
-	fill_sb.bg_color = Color(1.00, 0.50, 0.74)
-	fill_sb.border_color = Color(1.00, 0.80, 0.90)
-	fill_sb.border_width_top = 2
-	fill_sb.set_corner_radius_all(10)
+	fill_sb.bg_color = Color(1.00, 0.48, 0.72)
+	fill_sb.set_corner_radius_all(4)
 	var bg_sb := StyleBoxFlat.new()
-	bg_sb.bg_color = Color(0.96, 0.88, 0.94)
-	bg_sb.border_color = Color(0.92, 0.72, 0.86)
-	bg_sb.set_border_width_all(2)
-	bg_sb.set_corner_radius_all(10)
+	bg_sb.bg_color = Color(0.95, 0.87, 0.93, 0.85)
+	bg_sb.set_corner_radius_all(4)
 	_progress_bar.add_theme_stylebox_override("fill", fill_sb)
 	_progress_bar.add_theme_stylebox_override("background", bg_sb)
 	top_vbox.add_child(_progress_bar)
 
-	_stats_label = Label.new()
-	_stats_label.text = "Jars Sealed: 0 / 18  ✦  Trinkets: 0 / 18  ✦  Golden Bars: 0 / 8  ✦  Helper Rats: 0 / 3"
-	_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	CuteUI.apply_body_font(_stats_label, 12, CuteUI.INK_MID)
-	top_vbox.add_child(_stats_label)
+	# --- TOP-RIGHT CELL PHONE SHOP ICON [T] ---
+	var phone_wrap := Control.new()
+	phone_wrap.anchor_left = 1.0
+	phone_wrap.anchor_right = 1.0
+	phone_wrap.anchor_top = 0.0
+	phone_wrap.offset_left = -66
+	phone_wrap.offset_right = -12
+	phone_wrap.offset_top = 10
+	phone_wrap.offset_bottom = 72
+	root.add_child(phone_wrap)
 
-	# --- TOP-RIGHT BOUNCY COMBO BUBBLE ---
+	var phone_card := PanelContainer.new()
+	phone_card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	phone_card.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.96, 0.98, 0.86), CuteUI.PINK_BORDER, 14, 5, 4))
+	phone_wrap.add_child(phone_card)
+
+	var phone_v := VBoxContainer.new()
+	phone_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	phone_v.add_theme_constant_override("separation", 1)
+	phone_card.add_child(phone_v)
+
+	var phone_tex := TextureRect.new()
+	phone_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	phone_tex.custom_minimum_size = Vector2(32, 32)
+	phone_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	phone_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if ResourceLoader.exists("res://assets/textures/ui/icon_cell_phone.png"):
+		phone_tex.texture = load("res://assets/textures/ui/icon_cell_phone.png")
+	phone_v.add_child(phone_tex)
+
+	var key_lbl := Label.new()
+	key_lbl.text = "T"
+	key_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	CuteUI.apply_display_font(key_lbl, 12, CuteUI.INK_ACCENT)
+	phone_v.add_child(key_lbl)
+
+	# Tiny golden dot in corner when at least one shop upgrade is affordable!
+	_phone_notify_dot = Panel.new()
+	_phone_notify_dot.position = Vector2(42, -2)
+	_phone_notify_dot.size = Vector2(12, 12)
+	var dot_sb := StyleBoxFlat.new()
+	dot_sb.bg_color = Color(1.0, 0.84, 0.24)
+	dot_sb.border_color = Color(1.0, 0.98, 0.94)
+	dot_sb.set_border_width_all(2)
+	dot_sb.set_corner_radius_all(6)
+	_phone_notify_dot.add_theme_stylebox_override("panel", dot_sb)
+	_phone_notify_dot.visible = false
+	phone_wrap.add_child(_phone_notify_dot)
+
+	# --- COMPACT COMBO BADGE (below Cell Phone icon when active) ---
 	_combo_panel = PanelContainer.new()
 	_combo_panel.anchor_left = 1.0
 	_combo_panel.anchor_right = 1.0
-	_combo_panel.offset_left = -220
-	_combo_panel.offset_right = -18
-	_combo_panel.offset_top = 18
-	_combo_panel.offset_bottom = 92
-	_combo_panel.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(CuteUI.BUTTER_BG, CuteUI.GOLD_BORDER, 22, 3, 6, 14, 6))
+	_combo_panel.offset_left = -132
+	_combo_panel.offset_right = -12
+	_combo_panel.offset_top = 78
+	_combo_panel.offset_bottom = 118
+	_combo_panel.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.96, 0.82, 0.88), CuteUI.GOLD_BORDER, 14, 8, 3))
 	_combo_panel.visible = false
 	root.add_child(_combo_panel)
 
 	_combo_label = Label.new()
 	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_combo_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	CuteUI.apply_display_font(_combo_label, 22, CuteUI.INK_ACCENT, Color(1.0, 0.98, 0.94), 4)
+	CuteUI.apply_display_font(_combo_label, 14, CuteUI.INK_ACCENT)
 	_combo_panel.add_child(_combo_label)
 
 	# --- CUTE CIRCULAR PASTEL CROSSHAIR ---
 	_crosshair = CuteUI.make_cute_crosshair()
 	root.add_child(_crosshair)
 
-	# --- FLOATING CREAM CONTEXT PROMPT BUBBLE (hides neatly when empty!) ---
+	# --- TINY UNOBTRUSIVE CROSSHAIR TOOLTIP (right below crosshair!) ---
 	var prompt_center := CenterContainer.new()
 	prompt_center.anchor_left = 0.0
 	prompt_center.anchor_right = 1.0
 	prompt_center.anchor_top = 0.5
 	prompt_center.anchor_bottom = 0.5
-	prompt_center.offset_top = 20
-	prompt_center.offset_bottom = 104
+	prompt_center.offset_top = 22
+	prompt_center.offset_bottom = 72
 	root.add_child(prompt_center)
 
 	_prompt_panel = PanelContainer.new()
-	_prompt_panel.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(CuteUI.CREAM_BG, CuteUI.PINK_BORDER, 20, 3, 5, 18, 7))
+	_prompt_panel.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.97, 0.96, 0.82), CuteUI.PINK_BORDER, 12, 10, 3))
 	_prompt_panel.visible = false
 	prompt_center.add_child(_prompt_panel)
 
 	var prompt_v := VBoxContainer.new()
 	prompt_v.alignment = BoxContainer.ALIGNMENT_CENTER
-	prompt_v.add_theme_constant_override("separation", 2)
+	prompt_v.add_theme_constant_override("separation", 1)
 	_prompt_panel.add_child(prompt_v)
 
 	_prompt_label = Label.new()
 	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	CuteUI.apply_display_font(_prompt_label, 18, CuteUI.INK_DARK)
+	CuteUI.apply_display_font(_prompt_label, 13, CuteUI.INK_DARK)
 	prompt_v.add_child(_prompt_label)
 
 	_subprompt_label = Label.new()
 	_subprompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	CuteUI.apply_body_font(_subprompt_label, 13, CuteUI.INK_ACCENT)
+	CuteUI.apply_body_font(_subprompt_label, 11, CuteUI.INK_MID)
 	prompt_v.add_child(_subprompt_label)
 
-	# --- SWEET TOAST CELEBRATION BANNER ---
+	# --- COMPACT TOP-CENTER MICRO-TOAST ---
 	var toast_center := CenterContainer.new()
 	toast_center.anchor_left = 0.0
 	toast_center.anchor_right = 1.0
-	toast_center.offset_top = 106
-	toast_center.offset_bottom = 166
+	toast_center.offset_top = 10
+	toast_center.offset_bottom = 44
 	root.add_child(toast_center)
 
 	_toast_panel = PanelContainer.new()
-	_toast_panel.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(CuteUI.BUTTER_BG, CuteUI.PINK_BORDER, 22, 3, 6, 22, 9))
+	_toast_panel.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.97, 0.86, 0.86), CuteUI.PINK_BORDER, 14, 12, 4))
 	_toast_panel.visible = false
 	toast_center.add_child(_toast_panel)
 
 	_toast_label = Label.new()
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	CuteUI.apply_display_font(_toast_label, 17, CuteUI.INK_DARK)
+	CuteUI.apply_body_font(_toast_label, 12, CuteUI.INK_DARK)
 	_toast_panel.add_child(_toast_label)
 
-	# --- BOTTOM COZY HANDS TRAY (centered & compact — all 18 chips fit effortlessly!) ---
+	# --- AUTO-HIDING COMPACT BOTTOM HAND TRAY (invisible when empty!) ---
 	var bot_center := CenterContainer.new()
 	bot_center.anchor_left = 0.0
 	bot_center.anchor_right = 1.0
 	bot_center.anchor_top = 1.0
 	bot_center.anchor_bottom = 1.0
-	bot_center.offset_left = 10
-	bot_center.offset_right = -10
-	bot_center.offset_top = -104
-	bot_center.offset_bottom = -10
+	bot_center.offset_top = -58
+	bot_center.offset_bottom = -8
 	root.add_child(bot_center)
 
-	var bot_panel := PanelContainer.new()
-	bot_panel.name = "BucketPanel"
-	bot_panel.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(CuteUI.CREAM_BG, CuteUI.LAVENDER_BORDER, 22, 3, 6, 16, 6))
-	bot_center.add_child(bot_panel)
+	_bucket_panel = PanelContainer.new()
+	_bucket_panel.name = "BucketPanel"
+	_bucket_panel.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.97, 0.96, 0.82), CuteUI.LAVENDER_BORDER, 14, 8, 4))
+	_bucket_panel.visible = false
+	bot_center.add_child(_bucket_panel)
 
-	var bot_vbox := VBoxContainer.new()
-	bot_vbox.add_theme_constant_override("separation", 4)
-	bot_panel.add_child(bot_vbox)
+	var bot_hbox := HBoxContainer.new()
+	bot_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	bot_hbox.add_theme_constant_override("separation", 6)
+	_bucket_panel.add_child(bot_hbox)
 
-	_bucket_title = Label.new()
-	_bucket_title.text = "♥ Hands: Empty  ✦  Finger Pull: 1  ✦  Pile Scoop: 12  ✦  [Esc] Controls"
-	_bucket_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	CuteUI.apply_body_font(_bucket_title, 13, CuteUI.INK_MID)
-	bot_vbox.add_child(_bucket_title)
+	_bucket_count_lbl = Label.new()
+	_bucket_count_lbl.text = "0/1"
+	_bucket_count_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	CuteUI.apply_display_font(_bucket_count_lbl, 12, CuteUI.INK_ACCENT)
+	bot_hbox.add_child(_bucket_count_lbl)
 
 	_bucket_row = HBoxContainer.new()
 	_bucket_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_bucket_row.add_theme_constant_override("separation", 4)
-	bot_vbox.add_child(_bucket_row)
+	_bucket_row.add_theme_constant_override("separation", 3)
+	bot_hbox.add_child(_bucket_row)
 
 
-func set_progress(sorted: int, total: int, sets_done: int, golden: int, trinkets: int = 0) -> void:
-	var pct := (float(sorted) / maxf(1.0, float(total))) * 100.0
+func set_progress(sorted: int, total: int, sets_done: int, _golden: int, _trinkets: int = 0) -> void:
 	_progress_bar.max_value = total
 	_progress_bar.value = sorted
-	_progress_label.text = "♥ Halloween Candy: %d / %d (%.1f%%)" % [sorted, total, pct]
-	_stats_label.text = "Jars Sealed: %d / %d  ✦  Trinkets: %d / 18  ✦  Golden Bars: %d / 8  ✦  Helper Rats: %d / 3" % [sets_done, CandyCatalog.get_variety_count(), trinkets, golden, GameState.get_helper_rat_count()]
+	_progress_label.text = "♥ %d / %d" % [sorted, total]
+	_jars_label.text = "%d/%d Jars" % [sets_done, CandyCatalog.get_variety_count()]
 
 
 func set_coins(coins: int) -> void:
-	_coins_label.text = "★ %d Coins" % coins
+	_coins_label.text = "★ %d" % coins
+	_update_phone_badge()
+
+
+func _update_phone_badge() -> void:
+	if not _phone_notify_dot:
+		return
+	var can_afford := false
+	for k in GameState.UPGRADE_DEFS.keys():
+		if GameState.can_buy_upgrade(k):
+			can_afford = true
+			break
+	_phone_notify_dot.visible = can_afford
 
 
 func set_combo(combo: int, mult: int) -> void:
@@ -230,8 +295,8 @@ func set_combo(combo: int, mult: int) -> void:
 		_combo_panel.visible = false
 		return
 	_combo_panel.visible = true
-	_combo_label.text = "✦ %d COMBO! ✦\n×%d Sugar Coins" % [combo, mult]
-	_combo_scale = 1.24
+	_combo_label.text = "✦ %d COMBO ×%d" % [combo, mult]
+	_combo_scale = 1.18
 
 
 func set_prompt(main_text: String, sub_text: String = "", accent: Color = CuteUI.PINK_BORDER) -> void:
@@ -243,38 +308,30 @@ func set_prompt(main_text: String, sub_text: String = "", accent: Color = CuteUI
 	_prompt_label.text = main_text
 	_subprompt_label.text = sub_text
 	_subprompt_label.visible = (sub_text != "")
-	var border_col := Color(clampf(accent.r, 0.35, 1.0), clampf(accent.g, 0.35, 1.0), clampf(accent.b, 0.35, 1.0), 1.0)
-	_prompt_panel.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(CuteUI.CREAM_BG, border_col, 20, 3, 5, 18, 7))
+	var border_col := Color(clampf(accent.r, 0.35, 1.0), clampf(accent.g, 0.35, 1.0), clampf(accent.b, 0.35, 1.0), 0.90)
+	_prompt_panel.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.97, 0.96, 0.82), border_col, 12, 10, 3))
 	CuteUI.set_crosshair_accent(_crosshair, border_col)
 
 
-func show_toast(msg: String, duration: float = 3.6, border_col: Color = CuteUI.PINK_BORDER) -> void:
-	_toast_label.text = "✦  %s  ✦" % msg
-	_toast_panel.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(CuteUI.BUTTER_BG, border_col, 22, 3, 6, 22, 9))
+func show_toast(msg: String, duration: float = 2.8, border_col: Color = CuteUI.PINK_BORDER) -> void:
+	_toast_label.text = "✦ %s ✦" % msg
+	_toast_panel.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.97, 0.86, 0.86), border_col, 14, 12, 4))
 	_toast_panel.visible = true
 	_toast_timer = duration
 
 
 func update_bucket(bucket_by_type: Dictionary, total_held: int, capacity: int, active_type: int) -> void:
-	var f_lim := GameState.get_finger_pull_limit()
-	var s_lim := GameState.get_hand_scoop_capacity()
-	var type_cnt := 0
-	for k in bucket_by_type.keys():
-		if not (bucket_by_type[k] as Array).is_empty():
-			type_cnt += 1
-	if total_held <= 0:
-		_bucket_title.text = "♥ Hands: Empty (0 / %d)  ✦  Finger Pull: %d  ✦  [E] Move Any Jar  ✦  [Esc] Controls" % [s_lim, f_lim]
-	else:
-		var active_name := ""
-		if active_type >= 0:
-			active_name = "  ✦  %s" % CandyCatalog.get_by_index(active_type).get("name", "")
-		if type_cnt > 1:
-			_bucket_title.text = "♥ Holding: %d / %d (%d types)%s  ✦  [Scroll] Switch  ✦  [LMB on Jar] Pour Matching" % [total_held, capacity, type_cnt, active_name]
-		else:
-			_bucket_title.text = "♥ Holding: %d / %d%s  ✦  [LMB on Jar] Pour  ✦  [RMB / F] Place in Pile" % [total_held, capacity, active_name]
+	_update_phone_badge()
 
 	for c in _bucket_row.get_children():
 		c.queue_free()
+
+	if total_held <= 0:
+		_bucket_panel.visible = false
+		return
+
+	_bucket_panel.visible = true
+	_bucket_count_lbl.text = "%d/%d" % [total_held, capacity]
 
 	var keys: Array[int] = []
 	for k in bucket_by_type.keys():
@@ -287,19 +344,15 @@ func update_bucket(bucket_by_type: Dictionary, total_held: int, capacity: int, a
 		var cnt: int = (bucket_by_type[k] as Array).size()
 		var is_act := (k == active_type)
 
-		# Cute rounded pastel micro-chip (42x46px) — all 18 fit easily inside 1280px!
 		var slot := PanelContainer.new()
-		slot.custom_minimum_size = Vector2(42, 46)
-		var border := CuteUI.PINK_BORDER if is_act else Color(0.86, 0.72, 0.94, 0.90)
-		var bg := Color(1.0, 0.90, 0.95) if is_act else Color(0.97, 0.93, 1.00)
+		slot.custom_minimum_size = Vector2(34, 38)
+		var border := CuteUI.PINK_BORDER if is_act else Color(0.86, 0.72, 0.94, 0.82)
+		var bg := Color(1.0, 0.90, 0.95, 0.92) if is_act else Color(0.97, 0.93, 1.00, 0.86)
 		var chip_sb := StyleBoxFlat.new()
 		chip_sb.bg_color = bg
 		chip_sb.border_color = border
-		chip_sb.border_width_left = 2 if is_act else 1
-		chip_sb.border_width_right = 2 if is_act else 1
-		chip_sb.border_width_top = 2 if is_act else 1
-		chip_sb.border_width_bottom = 4 if is_act else 2
-		chip_sb.set_corner_radius_all(12)
+		chip_sb.set_border_width_all(2 if is_act else 1)
+		chip_sb.set_corner_radius_all(9)
 		chip_sb.content_margin_left = 2
 		chip_sb.content_margin_right = 2
 		chip_sb.content_margin_top = 2
@@ -315,7 +368,7 @@ func update_bucket(bucket_by_type: Dictionary, total_held: int, capacity: int, a
 
 		var icon_rect := TextureRect.new()
 		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon_rect.custom_minimum_size = Vector2(24, 24)
+		icon_rect.custom_minimum_size = Vector2(20, 20)
 		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -330,7 +383,7 @@ func update_bucket(bucket_by_type: Dictionary, total_held: int, capacity: int, a
 		cnt_lbl.text = "%d" % cnt
 		cnt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cnt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		CuteUI.apply_display_font(cnt_lbl, 11, CuteUI.INK_ACCENT if is_act else CuteUI.INK_DARK)
+		CuteUI.apply_display_font(cnt_lbl, 10, CuteUI.INK_ACCENT if is_act else CuteUI.INK_DARK)
 		vbox.add_child(cnt_lbl)
 
 		_bucket_row.add_child(slot)

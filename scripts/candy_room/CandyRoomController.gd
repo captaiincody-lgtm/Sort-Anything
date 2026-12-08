@@ -95,7 +95,7 @@ func _ready() -> void:
 	_sync_pixel_shader()
 	_refresh_all_hud()
 
-	_hud.show_toast("Sort candy into pure piles on your bedroom floor, scoop them into jars on the shelves, or press [Esc] for Controls!", 5.2, Color(1.0, 0.65, 0.20))
+	_hud.show_toast("Happy sorting! Press [T] for Shop or [Esc] for Controls.", 3.0, CuteUI.PINK_BORDER)
 
 
 func _setup_environment() -> void:
@@ -534,7 +534,7 @@ func _build_shop_cart_and_exit_door() -> void:
 	_phone_handset.position = Vector3(0.0, 0.22, -0.20)
 	phone.add_child(_phone_handset)
 	add_child(phone)
-	_world_labels.register_label(phone, Vector3(0.0, 0.48, -0.18), "☎ SORTING HOTLINE (555-SORT)\n[E] or [U] Pick Up & Dial Order", 14, Color(1.0, 0.68, 0.88), 8.5, true)
+	_world_labels.register_label(phone, Vector3(0.0, 0.48, -0.18), "☎ 555-SORT\n[E] or [T] Call Shop", 13, Color(1.0, 0.68, 0.88), 7.0, true)
 
 	var door := StaticBody3D.new()
 	door.collision_layer = 1 | 4
@@ -763,6 +763,7 @@ func _process(delta: float) -> void:
 
 	if _ui_open:
 		_candy_mgr.update_pile_highlight(false)
+		_candy_mgr.set_aimed_candy_highlight(-1)
 		if _jar_place_ring:
 			_jar_place_ring.visible = false
 		return
@@ -786,8 +787,9 @@ func _handle_aim_and_interactions() -> void:
 	if _hovered_jar:
 		_hovered_jar.set_hovered(true)
 
-	# Hide floor pile ring & jar placement preview by default!
+	# Hide floor pile ring, aimed candy glow & jar placement preview by default!
 	_candy_mgr.update_pile_highlight(false)
+	_candy_mgr.set_aimed_candy_highlight(-1)
 	if _jar_place_ring:
 		_jar_place_ring.visible = false
 
@@ -821,28 +823,20 @@ func _handle_aim_and_interactions() -> void:
 			if can_place:
 				_jar_place_ring.position = place_pos + Vector3(0.0, 0.014, 0.0)
 
-		var jar_title := "Moving Empty Glass Jar"
+		var jar_title := "Empty Jar"
 		var prompt_col := Color(0.95, 0.88, 1.0)
 		if _carried_jar.is_sealed:
 			var cinfo := CandyCatalog.get_by_index(_carried_jar.assigned_type)
-			jar_title = "★ Carrying Full %s Jar! ★" % cinfo.get("name", "Candy")
+			jar_title = "Full %s Jar" % cinfo.get("name", "Candy")
 			prompt_col = Color(1.0, 0.90, 0.32)
 		elif _carried_jar.assigned_type >= 0:
 			var cinfo := CandyCatalog.get_by_index(_carried_jar.assigned_type)
-			jar_title = "Moving %s Jar (%d / %d)" % [cinfo.get("name", "Candy"), _carried_jar.filled_count, int(cinfo.get("count", 1))]
+			jar_title = "%s Jar (%d/%d)" % [cinfo.get("name", "Candy"), _carried_jar.filled_count, int(cinfo.get("count", 1))]
 			prompt_col = cinfo.get("color", Color.ORANGE).lightened(0.25)
 
-		var sub_hint := ""
-		if can_place:
-			if _carried_jar.is_sealed:
-				sub_hint = "[E / LMB] Place Jar Here  ✦  Deliver at Left Window  ✦  [RMB] Return to Old Spot"
-			else:
-				sub_hint = "[E / LMB] Place Jar Here  ✦  [RMB] Return to Previous Spot"
-		else:
-			if _carried_jar.is_sealed:
-				sub_hint = "Aim at any shelf, floor, or Left Window Sill to place  ✦  [RMB] Return to Old Spot"
-			else:
-				sub_hint = "Aim at any shelf, floor, dresser, or desk to place  ✦  [RMB] Return to Previous Spot"
+		var sub_hint := "[E/LMB] Place  •  [RMB] Return" if can_place else "[RMB] Return"
+		if _carried_jar.is_sealed:
+			sub_hint = "[E/LMB] Place / Left Window  •  [RMB] Return" if can_place else "Left Window to deliver  •  [RMB] Return"
 
 		_hud.set_prompt(jar_title, sub_hint, prompt_col)
 
@@ -861,16 +855,16 @@ func _handle_aim_and_interactions() -> void:
 		var sub := ""
 		var prompt_col := Color(1.0, 0.72, 0.86)
 		if _decor.is_rat_hired(r_idx):
-			sub = "[E] Pat %s on the head! ♥" % _decor.get_rat_name(r_idx)
+			sub = "[E] Pat %s ♥" % _decor.get_rat_name(r_idx)
 			prompt_col = Color(0.45, 0.92, 0.72)
 		elif _decor.has_open_rat_slot():
-			sub = "[E] Pat %s on the head to recruit into your open Helper Rat slot! ♥" % _decor.get_rat_name(r_idx)
+			sub = "[E] Pat to recruit %s ♥" % _decor.get_rat_name(r_idx)
 			prompt_col = Color(0.45, 0.95, 0.76)
 		elif GameState.get_helper_rat_count() == 0:
-			sub = "[E] Pay Sugar Coins & Pat on Head to Hire!"
+			sub = "[E] Hire & Pat"
 			prompt_col = Color(1.0, 0.78, 0.42)
 		else:
-			sub = "[E] Give %s a friendly pat! (Call 555-SORT on Wall Phone to unlock another rat slot)" % _decor.get_rat_name(r_idx)
+			sub = "[E] Pat  •  [T] Unlock another rat slot"
 			prompt_col = Color(0.84, 0.68, 1.0)
 		_hud.set_prompt(status, sub, prompt_col)
 		if Input.is_action_just_pressed("interact"):
@@ -878,34 +872,34 @@ func _handle_aim_and_interactions() -> void:
 			match res.get("action", ""):
 				"hired":
 					_player.pulse_hand("pat")
-					_hud.show_toast("♥ You gave %s a gentle head pat! They're looking at the candies and sorting them into floor piles! ♥" % res["name"], 4.8, CuteUI.MINT_BORDER)
+					_hud.show_toast("♥ %s joined your sorting crew! ♥" % res["name"], 3.2, CuteUI.MINT_BORDER)
 					_refresh_progress_hud()
 				"patted":
 					_player.pulse_hand("pat")
-					_hud.show_toast("♥ %s squeaks happily from your head pat! ♥" % res["name"], 2.4, CuteUI.PINK_BORDER)
+					_hud.show_toast("♥ %s squeaks happily! ♥" % res["name"], 2.0, CuteUI.PINK_BORDER)
 				"crew_full":
 					_player.pulse_hand("pat")
 					var nc: int = int(res.get("next_cost", -1))
 					if nc > 0:
-						_hud.show_toast("♥ %s loves the head pat! Rat Crew is full (%d/%d) — dial 555-SORT on the Wall Phone to unlock another rat (%d★)!" % [res["name"], int(res["active"]), int(res["allowed"]), nc], 4.6, CuteUI.LAVENDER_BORDER)
+						_hud.show_toast("Rat Crew full (%d/%d) — press [T] to unlock another slot (%d★)" % [int(res["active"]), int(res["allowed"]), nc], 3.4, CuteUI.LAVENDER_BORDER)
 					else:
-						_hud.show_toast("♥ %s squeaks happily from your head pat! ♥" % res["name"], 2.4, CuteUI.PINK_BORDER)
+						_hud.show_toast("♥ %s squeaks happily! ♥" % res["name"], 2.0, CuteUI.PINK_BORDER)
 				"need_coins":
-					_hud.show_toast("Need %d Sugar Coins to hire %s! Sort candies into jars to earn coins." % [int(res["cost"]), res["name"]], 3.0, CuteUI.PEACH_BORDER)
+					_hud.show_toast("Need %d★ to hire %s" % [int(res["cost"]), res["name"]], 2.4, CuteUI.PEACH_BORDER)
 		return
 
 	# 3. Old Retro CRT TV (Volume Dial — silent unless turned up!)
 	if collider and collider.has_meta("crt_tv"):
 		var vol_lbl := GothicDecorAndCritters.CRT_VOL_LABELS[_decor.crt_vol_idx]
-		_hud.set_prompt("Old Static CRT TV (Volume: %s)" % vol_lbl, "[E] Turn Volume Dial", Color(0.75, 0.88, 1.0))
+		_hud.set_prompt("CRT TV (%s)" % vol_lbl, "[E] Volume", Color(0.75, 0.88, 1.0))
 		if Input.is_action_just_pressed("interact"):
 			var new_lbl := _decor.cycle_crt_volume()
-			_hud.show_toast("CRT TV Static Volume: %s" % new_lbl, 2.0, Color(0.68, 0.86, 1.0))
+			_hud.show_toast("CRT TV: %s" % new_lbl, 1.8, Color(0.68, 0.86, 1.0))
 		return
 
 	# 4. Animatronic Frankenstein!
 	if collider and collider.has_meta("animatronic_frank"):
-		_hud.set_prompt("Animatronic Frankenstein", "[E] Press Spooky Try-Me Button!", Color(0.58, 1.0, 0.52))
+		_hud.set_prompt("Frankenstein", "[E] Try Me!", Color(0.58, 1.0, 0.52))
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
 			_decor.trigger_frankenstein()
 		return
@@ -913,7 +907,7 @@ func _handle_aim_and_interactions() -> void:
 	# 5. Chaos Pet petting!
 	if collider and collider.has_meta("chaos_pet"):
 		var pet: PetChaosEvent = collider.get_meta("chaos_pet")
-		_hud.set_prompt(pet.pet_name, "[E] Pet & Give Golden Treat! (+%d Coins)" % GameState.get_pet_treat_bonus(), Color(1.0, 0.72, 0.88))
+		_hud.set_prompt(pet.pet_name, "[E] Pet (+%d★)" % GameState.get_pet_treat_bonus(), Color(1.0, 0.72, 0.88))
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
 			_player.pulse_hand("pat")
 			pet.pet_and_calm()
@@ -921,14 +915,14 @@ func _handle_aim_and_interactions() -> void:
 
 	# 6. Wall Telephone (Sorting Hotline 555-SORT)!
 	if collider and collider.has_meta("wall_phone"):
-		_hud.set_prompt("Wall Telephone (555-SORT)", "[E] or [U] Pick up & dial to order upgrades (★ %d Coins)" % GameState.sugar_coins, Color(1.0, 0.68, 0.88))
+		_hud.set_prompt("555-SORT Hotline", "[E / T] Call Shop", Color(1.0, 0.68, 0.88))
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
 			_open_shop()
 		return
 
 	# 7. Exit Door!
 	if collider and collider.has_meta("exit_door"):
-		_hud.set_prompt("Gothic Hallway Door", "[E] Save Progress & Return to The Hallway", Color(1.0, 0.94, 0.76))
+		_hud.set_prompt("Hallway Door", "[E] Save & Exit", Color(1.0, 0.94, 0.76))
 		if Input.is_action_just_pressed("interact"):
 			_save_and_exit_hallway()
 		return
@@ -938,10 +932,13 @@ func _handle_aim_and_interactions() -> void:
 		_handle_jar_interaction(current_jar)
 		return
 
-	# 9. Tactile Floor Candy, Pure Piles, Mixed Finger Pickup & Put-Down!
+	# 9. Tactile Floor Candy, Pure Piles, Assorted Finger Pickup & Put-Down!
 	var aimed_cid := _candy_mgr.find_aimed_loose_candy(ray_origin, ray_dir, 4.4)
 	var aimed_bag: CandyBag = collider.get_meta("candy_bag") if (collider and collider.has_meta("candy_bag")) else null
 	var focus_pos := _candy_mgr.c_pos[aimed_cid] if aimed_cid >= 0 else hit_pos
+
+	# Glow highlight around the exact candy piece you're staring at!
+	_candy_mgr.set_aimed_candy_highlight(aimed_cid)
 
 	# Inspect floor pile around focus point when looking near floor!
 	var pile_info: Dictionary = {}
@@ -953,50 +950,21 @@ func _handle_aim_and_interactions() -> void:
 	var f_lim := GameState.get_finger_pull_limit()
 	var s_lim := GameState.get_hand_scoop_capacity()
 	var holding := _candy_mgr.bucket_total > 0
-	var held_types_cnt := _candy_mgr.get_bucket_types_sorted().size()
 
-	# Context-aware crosshair prompt!
+	# Minimal, unobtrusive crosshair tooltip!
 	if pile_info.get("valid", false):
 		var pt: int = int(pile_info["type_idx"])
 		var pinfo := CandyCatalog.get_by_index(pt)
 		var pcnt: int = int(pile_info["count"])
-		var action_hint := "[R] Scoop Pile (%d/%d)" % [mini(pcnt, s_lim), s_lim]
-		if not holding:
-			action_hint = "[Right-Click / R] Scoop Pure Pile (%d/%d)  ✦  [LMB] Pick with Fingers" % [mini(pcnt, s_lim), s_lim]
-		else:
-			action_hint = "[Right-Click / F] Drop Active Candy  ✦  [R] Scoop Pure Pile (%d/%d)" % [mini(pcnt, s_lim), s_lim]
-		_hud.set_prompt("★ Pure %s Pile (%d pcs) ★" % [pinfo["name"], pcnt], action_hint, Color(0.55, 1.0, 0.72))
+		var hint := "[RMB / R] Scoop (%d/%d)" % [mini(pcnt, s_lim), s_lim] if not holding else "[R] Scoop (%d/%d)  •  [RMB] Drop" % [mini(pcnt, s_lim), s_lim]
+		_hud.set_prompt("Pure %s Pile (%d)" % [pinfo["name"], pcnt], hint, Color(0.55, 1.0, 0.72))
 	elif aimed_cid >= 0:
 		var t_idx := _candy_mgr.c_type[aimed_cid]
 		var info := CandyCatalog.get_by_index(t_idx)
-		var sub := ""
-		if f_lim > 1:
-			sub = "[LMB] Pick up (Hold to pull %d nearby — mixed OK!)" % f_lim
-		else:
-			sub = "[LMB] Pick up with fingers (mixed OK!)"
-		if holding:
-			sub += "  ✦  [RMB / F] Put down"
-		elif pile_info.get("mixed", false):
-			sub += "  ✦  (Mixed pile — Rats sort pure piles for 1-click scoop!)"
-		if aimed_bag:
-			sub += "  ✦  [E] Shake Bag"
-		_hud.set_prompt("%s — %s" % [info["name"], info["tagline"]], sub, info["color"].lightened(0.25))
+		var sub := "[E] Shake Bag" if aimed_bag != null else ""
+		_hud.set_prompt(str(info["name"]), sub, info["color"].lightened(0.25))
 	elif aimed_bag != null:
-		_hud.set_prompt("Stuffed Halloween Candy Bag", "[E] Shake & Spill Candy Waterfall!  ✦  [LMB] Pick candy from bag", Color(1.0, 0.72, 0.25))
-	elif holding:
-		var hinfo := CandyCatalog.get_by_index(_candy_mgr.active_bucket_type)
-		if held_types_cnt > 1:
-			_hud.set_prompt(
-				"Holding %d Candies (%d Types) — Active: %s" % [_candy_mgr.bucket_total, held_types_cnt, hinfo.get("name", "Candy")],
-				"[LMB on Jar] Pour matching  ✦  [Scroll] Switch type  ✦  [RMB / F] Put down active",
-				Color(1.0, 0.90, 0.62)
-			)
-		else:
-			_hud.set_prompt(
-				"Holding %d %s" % [_candy_mgr.bucket_total, hinfo.get("name", "Candy")],
-				"[Right-Click / F] Put down here to build a pure pile  ✦  Pour into Jar [LMB]",
-				Color(1.0, 0.92, 0.55)
-			)
+		_hud.set_prompt("Candy Bag", "[E] Shake", Color(1.0, 0.72, 0.25))
 	else:
 		_hud.set_prompt("")
 
@@ -1004,7 +972,7 @@ func _handle_aim_and_interactions() -> void:
 	if aimed_bag != null and Input.is_action_just_pressed("interact"):
 		aimed_bag.shake_and_pour()
 
-	# LEFT-CLICK (Tap or Hold): Eat Golden Bar OR Pick up ANY candy you're looking at (mixed types OK!)
+	# LEFT-CLICK (Tap or Hold): Eat Golden Bar OR Pick up ANY candy you're looking at (1..5 assorted via upgrades!)
 	if Input.is_action_just_pressed("primary_action"):
 		if _candy_mgr.try_collect_golden_near(focus_pos, 0.95):
 			_player.play_eat_golden_bar()
@@ -1015,11 +983,13 @@ func _handle_aim_and_interactions() -> void:
 				_pickup_streak += 1
 				SoundManager.play_pickup(_pickup_streak)
 				_player.pulse_hand("pinch")
-			elif _candy_mgr.bucket_total >= s_lim:
-				_hud.show_toast("Hands full (%d/%d)! Pour into Jars [LMB], drop in a pile [RMB / F], or upgrade capacity [U]!" % [_candy_mgr.bucket_total, s_lim], 2.4, CuteUI.PEACH_BORDER)
+			elif _candy_mgr.held_is_scooped:
+				_hud.show_toast("Hands full from scoop! Pour into a Jar [LMB] or drop [RMB].", 2.0, CuteUI.PEACH_BORDER)
+			elif _candy_mgr.bucket_total >= f_lim:
+				_hud.show_toast("Fingers full (%d/%d) — press [T] to hold more!" % [_candy_mgr.bucket_total, f_lim], 2.0, CuteUI.PEACH_BORDER)
 	elif Input.is_action_pressed("primary_action") and f_lim > 1 and _finger_pull_cd <= 0.0:
-		# Hold-to-pull upgrade (Lv.2..Lv.5): smoothly grabs whatever nearby candies you're aiming at!
-		if _candy_mgr.bucket_total < s_lim:
+		# Hold-to-pull upgrade (Lv.2..Lv.5): smoothly grabs nearby assorted candies up to f_lim!
+		if not _candy_mgr.held_is_scooped and _candy_mgr.bucket_total < f_lim:
 			var pulled := _candy_mgr.pull_matching_to_fingers(focus_pos, -1, 1.05)
 			if pulled > 0:
 				_finger_pull_cd = 0.12
@@ -1057,15 +1027,17 @@ func _try_scoop_floor_pile(center: Vector3) -> void:
 		SoundManager.play_sfx("hand_scoop", randf_range(0.96, 1.06), -2.0)
 		_player.pulse_hand("scoop")
 		var cname: String = CandyCatalog.get_by_index(_candy_mgr.active_bucket_type).get("name", "Candy")
-		_hud.show_toast("SCOOPED %d %s into your cupped hands! Pour them into the jar!" % [res, cname], 2.2, CuteUI.MINT_BORDER)
+		_hud.show_toast("Scooped %d %s!" % [res, cname], 1.8, CuteUI.MINT_BORDER)
 	elif res == -1:
-		_hud.show_toast("Can't scoop a mixed pile! Separate out other candy types (or let Helper Rats sort them!) first.", 2.6, CuteUI.PEACH_BORDER)
+		_hud.show_toast("Mixed pile — separate candy types first to scoop!", 2.2, CuteUI.PEACH_BORDER)
+	elif res == -2:
+		_hud.show_toast("Pour or drop other candies before scooping a pure pile!", 2.0, CuteUI.PEACH_BORDER)
 	else:
 		var s_lim := GameState.get_hand_scoop_capacity()
 		if _candy_mgr.bucket_total >= s_lim:
-			_hud.show_toast("Hands are already full (%d/%d)! Pour into Jars [LMB] first." % [_candy_mgr.bucket_total, s_lim], 2.2, CuteUI.PEACH_BORDER)
+			_hud.show_toast("Hands full (%d/%d)!" % [_candy_mgr.bucket_total, s_lim], 1.8, CuteUI.PEACH_BORDER)
 		else:
-			_hud.show_toast("Place at least 2 matching candies together on the floor to scoop a pure pile!", 2.2, CuteUI.GOLD_BORDER)
+			_hud.show_toast("Group 2+ matching candies to scoop a pure pile!", 2.0, CuteUI.GOLD_BORDER)
 
 
 func _handle_jar_interaction(jar: CandyJar) -> void:
@@ -1074,11 +1046,7 @@ func _handle_jar_interaction(jar: CandyJar) -> void:
 
 	if jar.is_sealed:
 		var info := CandyCatalog.get_by_index(jar.assigned_type)
-		_hud.set_prompt(
-			"★ Sealed %s Jar (100%% FULL!) ★" % info["name"],
-			"[E] or [LMB] Pick up to move or deliver at the Left Window!",
-			Color(1.0, 0.90, 0.28)
-		)
+		_hud.set_prompt("Full %s Jar" % info["name"], "[E / LMB] Pick Up", Color(1.0, 0.90, 0.28))
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
 			_pick_up_jar(jar)
 		return
@@ -1093,31 +1061,22 @@ func _handle_jar_interaction(jar: CandyJar) -> void:
 		if act >= 0:
 			var info := CandyCatalog.get_by_index(act)
 			var cnt_act: int = (_candy_mgr.bucket_by_type.get(act, []) as Array).size()
-			var extra := "  ✦  [Scroll] Switch" if _candy_mgr.bucket_by_type.size() > 1 else ""
-			_hud.set_prompt(
-				"Empty Glass Candy Jar",
-				"[LMB] Pour %d %s into jar%s  ✦  [E] Pick Up & Move Jar" % [cnt_act, info["name"], extra],
-				Color(1.0, 0.92, 0.45)
-			)
+			_hud.set_prompt("Empty Jar", "[LMB] Pour %d %s  •  [E] Move" % [cnt_act, info["name"]], Color(1.0, 0.92, 0.45))
 		else:
-			_hud.set_prompt(
-				"Empty Glass Candy Jar",
-				"[E] Pick Up & Move Jar  ✦  Or bring candy here in your hands to fill!",
-				Color(0.92, 0.88, 0.96)
-			)
+			_hud.set_prompt("Empty Jar", "[E] Move Jar", Color(0.92, 0.88, 0.96))
 	else:
 		var info := CandyCatalog.get_by_index(jar.assigned_type)
 		var held_matching: int = (_candy_mgr.bucket_by_type.get(jar.assigned_type, []) as Array).size()
 		if held_matching > 0:
 			_hud.set_prompt(
-				"%s Jar (%d / %d)" % [info["name"], jar.filled_count, int(info["count"])],
-				"[LMB] Pour %d matching %s from your hand!  ✦  [E] Pick Up & Move Jar" % [held_matching, info["name"]],
+				"%s Jar (%d/%d)" % [info["name"], jar.filled_count, int(info["count"])],
+				"[LMB] Pour %d  •  [E] Move" % held_matching,
 				info["color"].lightened(0.25)
 			)
 		else:
 			_hud.set_prompt(
-				"%s Jar (%d / %d)" % [info["name"], jar.filled_count, int(info["count"])],
-				"[E] Pick Up & Move Jar  ✦  Bring %s here to pour!" % info["name"],
+				"%s Jar (%d/%d)" % [info["name"], jar.filled_count, int(info["count"])],
+				"[E] Move Jar",
 				Color(0.90, 0.85, 0.95)
 			)
 
@@ -1128,27 +1087,23 @@ func _handle_jar_interaction(jar: CandyJar) -> void:
 			_player.pulse_hand("drop")
 		elif res == -2:
 			_deposit_cd = 0.5
-			_hud.show_toast("Every candy type in your hand already has its own sparkling Jar!", 2.6, CuteUI.PEACH_BORDER)
+			_hud.show_toast("That candy already has a sparkling Jar!", 2.2, CuteUI.PEACH_BORDER)
 
 
 func _handle_delivery_window_interaction() -> void:
 	if _delivery_window.has_trinket_waiting():
-		var tname: String = str(_delivery_window.pending_trinket.get("name", "Halloween Trinket"))
-		_hud.set_prompt("★ %s ★" % tname, "[E] or [LMB] Pick up Trinket & add to your Binder [Tab]!", Color(1.0, 0.90, 0.30))
+		var tname: String = str(_delivery_window.pending_trinket.get("name", "Trinket"))
+		_hud.set_prompt("★ %s ★" % tname, "[E / LMB] Take Trinket", Color(1.0, 0.90, 0.30))
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
 			_delivery_window.collect_trinket_from_sill()
 	elif _carried_jar != null:
 		if not _carried_jar.is_sealed:
-			_hud.set_prompt(
-				"Trick-or-Treat Window Sill",
-				"Fill this jar to 100%% before handing it to a Trick-or-Treater!  ✦  [RMB] Return Jar",
-				Color(1.0, 0.78, 0.65)
-			)
+			_hud.set_prompt("Delivery Window", "Fill jar to 100%% first  •  [RMB] Return", Color(1.0, 0.78, 0.65))
 			if Input.is_action_just_pressed("secondary_action"):
 				_put_down_carried_jar()
 		elif _delivery_window.can_accept_jar():
 			var cinfo := CandyCatalog.get_by_index(_carried_jar.assigned_type)
-			_hud.set_prompt("Trick-or-Treat Window Sill", "[E] or [LMB] Place Full %s Jar on Window Sill!" % cinfo["name"], Color(1.0, 0.92, 0.35))
+			_hud.set_prompt("Delivery Window", "[E / LMB] Deliver Full %s Jar" % cinfo["name"], Color(1.0, 0.92, 0.35))
 			if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
 				var type_idx := _carried_jar.assigned_type
 				_carried_jar.mark_delivered()
@@ -1159,9 +1114,9 @@ func _handle_delivery_window_interaction() -> void:
 				_delivery_window.place_jar_on_sill(type_idx)
 				_save_room_progress()
 		else:
-			_hud.set_prompt("Trick-or-Treat Window Sill", "Wait for the current trick-or-treater to finish!", Color(0.85, 0.90, 1.0))
+			_hud.set_prompt("Delivery Window", "Trick-or-treater busy...", Color(0.85, 0.90, 1.0))
 	else:
-		_hud.set_prompt("Rainy Trick-or-Treat Window", "Fill any Candy Jar to 100%, then carry the sealed jar here!", Color(0.80, 0.90, 1.0))
+		_hud.set_prompt("Delivery Window", "Bring a 100%% full jar here!", Color(0.80, 0.90, 1.0))
 
 
 func _pick_up_jar(jar: CandyJar) -> void:
@@ -1178,17 +1133,8 @@ func _pick_up_jar(jar: CandyJar) -> void:
 		col = info.get("color", Color.ORANGE)
 		var target := maxi(1, int(info.get("count", 1)))
 		fill_ratio = clampf(float(jar.filled_count) / float(target), 0.0, 1.0)
-	_player.set_carried_jar_visual(true, col, fill_ratio, jar.is_sealed)
+	_player.set_carried_jar_visual(true, col, fill_ratio, jar.is_sealed, jar.assigned_type)
 	SoundManager.play_sfx("jar_clink", 0.85, -3.0)
-
-	if jar.is_sealed:
-		var cname: String = CandyCatalog.get_by_index(jar.assigned_type).get("name", "Candy")
-		_hud.show_toast("Picked up Full %s Jar! Carry it to the Left Window or place it anywhere [E / LMB]!" % cname, 3.2, CuteUI.GOLD_BORDER)
-	elif jar.assigned_type >= 0:
-		var cname: String = CandyCatalog.get_by_index(jar.assigned_type).get("name", "Candy")
-		_hud.show_toast("Picked up %s Jar! Aim anywhere (floor, shelf, desk) & press [E / LMB] to set it down!" % cname, 2.8, CuteUI.LAVENDER_BORDER)
-	else:
-		_hud.show_toast("Picked up Empty Glass Jar! Aim anywhere & press [E / LMB] to place it down!", 2.6, CuteUI.LAVENDER_BORDER)
 
 
 func _place_carried_jar_at(world_pos: Vector3) -> void:
@@ -1278,9 +1224,7 @@ func _on_trinket_picked_up(trinket: Dictionary) -> void:
 
 
 func _on_rat_moved_candy(candy_name: String) -> void:
-	var first := candy_name.left(1).to_lower()
-	var article := "an" if first in ["a", "e", "i", "o", "u"] else "a"
-	_hud.show_toast("Squeak! A mischievous bedroom rat dragged %s %s! (Walk up & press [E] to hire them!)" % [article, candy_name], 3.0, Color(0.78, 0.72, 0.92))
+	_hud.show_toast("Squeak! A rat dragged a %s ([E] to hire!)" % candy_name, 2.0, CuteUI.LAVENDER_BORDER)
 
 
 func _on_rat_hired(_rat_idx: int, _rat_name: String) -> void:
@@ -1288,22 +1232,22 @@ func _on_rat_hired(_rat_idx: int, _rat_name: String) -> void:
 
 
 func _on_golden_found(total_found: int) -> void:
-	_hud.show_toast("★ CRUNCH! You ate a Golden King-Size Bar! (%d/8) Mmm... +350 Sugar Coins! ★" % total_found, 4.5, Color(1.0, 0.88, 0.20))
+	_hud.show_toast("★ Golden Bar! (%d/8) +350★ ★" % total_found, 3.2, CuteUI.GOLD_BORDER)
 	_refresh_progress_hud()
 	_save_room_progress()
 
 
 func _on_pet_arrived(pname: String, is_dog: bool) -> void:
-	var action := "WOOF!! %s busted into your bedroom with the zoomies! Press [E] to pet!" if is_dog else "MEOW!! %s is batting the loose candy everywhere! Press [E] to give a treat!"
-	_hud.show_toast(action % pname, 5.0, Color(1.0, 0.42, 0.72))
+	var action := "WOOF! %s has the zoomies! [E] Pet" if is_dog else "MEOW! %s is batting candy! [E] Pet"
+	_hud.show_toast(action % pname, 3.4, CuteUI.PINK_BORDER)
 
 
 func _on_pet_calmed(pname: String, bonus: int) -> void:
-	_hud.show_toast("♥ You calmed %s with a treat! (+%d Sugar Coins!) ♥" % [pname, bonus], 4.0, Color(1.0, 0.55, 0.82))
+	_hud.show_toast("♥ Calmed %s! (+%d★) ♥" % [pname, bonus], 2.6, CuteUI.MINT_BORDER)
 
 
 func _on_pet_left(pname: String) -> void:
-	_hud.show_toast("%s trotted happily back out! (Your Candy Jars on the shelves are safe!)" % pname, 3.0, Color(0.75, 0.95, 1.0))
+	_hud.show_toast("%s trotted back out!" % pname, 2.2, CuteUI.SKY_BORDER)
 
 
 func _on_upgrades_changed() -> void:
@@ -1327,7 +1271,7 @@ func _refresh_progress_hud() -> void:
 
 
 func _refresh_bucket_ui() -> void:
-	var cap := GameState.get_hand_scoop_capacity()
+	var cap := GameState.get_hand_scoop_capacity() if _candy_mgr.held_is_scooped else GameState.get_finger_pull_limit()
 	_hud.update_bucket(_candy_mgr.bucket_by_type, _candy_mgr.bucket_total, cap, _candy_mgr.active_bucket_type)
 	_player.update_held_candy_visual(_candy_mgr.active_bucket_type, _candy_mgr.bucket_total, _candy_mgr.held_is_scooped, _candy_mgr.bucket_by_type)
 

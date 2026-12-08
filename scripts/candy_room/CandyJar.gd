@@ -20,6 +20,8 @@ var _jar_visual: Node3D
 var _lid_visual: Node3D
 var _fill_core: MeshInstance3D
 var _glass_mat: StandardMaterial3D
+var _label_sticker: Node3D
+var _label_border_mesh: MeshInstance3D
 var _icon_sprite: Sprite3D
 var _confetti: CPUParticles3D
 var _match_sparkles: CPUParticles3D
@@ -86,18 +88,50 @@ func setup(idx: int, world_labels: WorldLabelOverlay = null) -> void:
 	_lid_visual.visible = false
 	add_child(_lid_visual)
 
-	# Crisp pixel candy label sticker on front of glass jar!
+	# Tactile vintage cream paper sticker label glued right onto the front of the glass jar!
+	_label_sticker = Node3D.new()
+	_label_sticker.name = "JarPaperLabel"
+	_label_sticker.position = Vector3(0.0, 0.27, 0.212)
+	_label_sticker.visible = false
+	add_child(_label_sticker)
+
+	# Accent pastel/kraft outer label trim
+	_label_border_mesh = MeshInstance3D.new()
+	var b_quad := BoxMesh.new()
+	b_quad.size = Vector3(0.20, 0.165, 0.004)
+	_label_border_mesh.mesh = b_quad
+	var b_mat := StandardMaterial3D.new()
+	b_mat.albedo_color = Color(0.84, 0.62, 0.46)
+	b_mat.roughness = 0.88
+	_label_border_mesh.material_override = b_mat
+	_label_border_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_label_sticker.add_child(_label_border_mesh)
+
+	# Warm cream parchment label face
+	var paper_mesh := MeshInstance3D.new()
+	var p_quad := BoxMesh.new()
+	p_quad.size = Vector3(0.182, 0.146, 0.005)
+	paper_mesh.mesh = p_quad
+	paper_mesh.position = Vector3(0.0, 0.0, 0.0015)
+	var p_mat := StandardMaterial3D.new()
+	p_mat.albedo_color = Color(0.99, 0.96, 0.89)
+	p_mat.roughness = 0.92
+	paper_mesh.material_override = p_mat
+	paper_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_label_sticker.add_child(paper_mesh)
+
+	# Crisp pixel candy icon printed flat on the paper label (NOT a floating billboard!)
 	_icon_sprite = Sprite3D.new()
-	_icon_sprite.pixel_size = 0.0036
-	_icon_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_icon_sprite.pixel_size = 0.0034
+	_icon_sprite.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	_icon_sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	_icon_sprite.position = Vector3(0.0, 0.30, 0.24)
-	_icon_sprite.visible = false
-	add_child(_icon_sprite)
+	_icon_sprite.position = Vector3(0.0, 0.0, 0.006)
+	_icon_sprite.shaded = false
+	_label_sticker.add_child(_icon_sprite)
 
 	# Crisp un-pixelated 2D screen-space counter badge neatly above jar neck (clear of shelf above!)
 	if _world_labels != null:
-		_label_id = _world_labels.register_label(self, Vector3(0.0, 0.61, 0.22), "Empty", 12, Color(0.92, 0.88, 0.82), 7.2, true)
+		_label_id = _world_labels.register_label(self, Vector3(0.0, 0.61, 0.22), "Empty", 11, Color(0.92, 0.88, 0.82), 5.6, true)
 
 	# Gentle twinkling sparkles when player holds the matching candy type (QOL quick-finder!)
 	_match_sparkles = CPUParticles3D.new()
@@ -180,7 +214,8 @@ func assign_type(type_idx: int) -> void:
 	var ipath := CandyCatalog.get_icon_path(info["id"])
 	if ResourceLoader.exists(ipath):
 		_icon_sprite.texture = load(ipath)
-		_icon_sprite.visible = true
+	if _label_border_mesh and _label_border_mesh.material_override is StandardMaterial3D:
+		(_label_border_mesh.material_override as StandardMaterial3D).albedo_color = (info["color"] as Color).lerp(Color(0.72, 0.52, 0.44), 0.35)
 	var fmat := _fill_core.material_override as StandardMaterial3D
 	if fmat:
 		fmat.albedo_color = (info["color"] as Color).darkened(0.12)
@@ -234,6 +269,8 @@ func set_carried(carried: bool) -> void:
 	_jar_visual.visible = not carried and not is_delivered
 	_lid_visual.visible = is_sealed and not carried and not is_delivered
 	_fill_core.visible = (filled_count > 6) and not carried and not is_delivered
+	if _label_sticker:
+		_label_sticker.visible = (assigned_type >= 0) and not carried and not is_delivered
 	_collider.disabled = carried or is_delivered
 	_refresh_visuals()
 
@@ -245,6 +282,8 @@ func mark_delivered() -> void:
 	_jar_visual.visible = false
 	_lid_visual.visible = false
 	_fill_core.visible = false
+	if _label_sticker:
+		_label_sticker.visible = false
 	_collider.disabled = true
 	_refresh_visuals()
 
@@ -282,10 +321,16 @@ func _apply_glass_glow() -> void:
 
 
 func _refresh_visuals() -> void:
+	if _label_sticker:
+		_label_sticker.visible = (assigned_type >= 0) and not is_carried and not is_delivered
+
 	if assigned_type < 0:
 		_fill_core.visible = false
 		if _world_labels != null and _label_id >= 0:
-			_world_labels.update_label(_label_id, "Empty", Color(0.90, 0.86, 0.82), true)
+			if is_carried or is_delivered:
+				_world_labels.update_label(_label_id, "", Color(-1, -1, -1), false)
+			else:
+				_world_labels.update_label(_label_id, "Empty", Color(0.90, 0.86, 0.82), true)
 		return
 
 	var info := CandyCatalog.get_by_index(assigned_type)
@@ -300,15 +345,12 @@ func _refresh_visuals() -> void:
 
 	if _world_labels != null and _label_id >= 0:
 		if is_delivered:
-			_icon_sprite.position = Vector3(0.0, 0.30, 0.0)
 			_world_labels.update_label(_label_id, "★ DELIVERED ★", Color(0.55, 1.0, 0.65), true)
 		elif is_carried:
 			_world_labels.update_label(_label_id, "", Color(-1, -1, -1), false)
 		elif is_sealed:
-			_icon_sprite.position = Vector3(0.0, 0.30, 0.24)
 			_world_labels.update_label(_label_id, "★ FULL! [E] ★", Color(1.0, 0.90, 0.28), true)
 		else:
-			_icon_sprite.position = Vector3(0.0, 0.30, 0.24)
 			_world_labels.update_label(_label_id, "%d / %d" % [filled_count, target], Color(0.98, 0.95, 0.88), true)
 
 	if is_sealed or is_carried or is_delivered:
