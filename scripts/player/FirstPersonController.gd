@@ -332,7 +332,7 @@ func set_carried_jar_visual(carrying: bool, candy_color: Color = Color.WHITE) ->
 
 
 func set_mouse_captured(captured: bool) -> void:
-	if captured:
+	if captured and not input_locked and not title_screen_mode:
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	else:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
@@ -345,6 +345,8 @@ func _notification(what: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	if input_locked or title_screen_mode:
+		if Input.get_mouse_mode() != Input.MOUSE_MODE_VISIBLE:
+			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 		return
 
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
@@ -362,11 +364,16 @@ func _input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	if title_screen_mode:
+		if Input.get_mouse_mode() != Input.MOUSE_MODE_VISIBLE:
+			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 		# Gentle cozy breathing camera sway inside player's bedroom while Start Menu is visible!
 		_title_t += delta
 		head.position = Vector3(sin(_title_t * 0.45) * 0.04, standing_eye_y + sin(_title_t * 0.8) * 0.02, 0.0)
 		head.rotation = Vector3(-0.08 + sin(_title_t * 0.5) * 0.02, sin(_title_t * 0.32) * 0.14, 0.0)
 		return
+
+	if input_locked and Input.get_mouse_mode() != Input.MOUSE_MODE_VISIBLE:
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
 	if not is_on_floor():
 		velocity.y -= gravity * delta

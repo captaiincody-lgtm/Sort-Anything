@@ -90,6 +90,7 @@ var saved_room_state: Dictionary = {}
 
 func _ready() -> void:
 	_register_input_actions()
+	CuteUI.apply_custom_cursors()
 	halloween_total = CandyCatalog.get_total_candy_count()
 	load_game()
 

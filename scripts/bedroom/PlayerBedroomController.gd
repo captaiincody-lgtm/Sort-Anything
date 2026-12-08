@@ -362,6 +362,8 @@ func _refresh_room_trinkets() -> void:
 func _setup_player() -> void:
 	_player = FirstPersonController.new()
 	_player.show_bucket = false
+	_player.title_screen_mode = show_start_menu_on_ready
+	_player.input_locked = show_start_menu_on_ready
 	# Spawn inside bedroom looking toward the cozy bed, pink rug, open trinket shelves & CRT PC!
 	_player.position = Vector3(0.15, 0.1, 1.55)
 	add_child(_player)

@@ -146,6 +146,7 @@ static func style_jelly_button(
 	btn.add_theme_stylebox_override("pressed", pressed)
 	btn.add_theme_stylebox_override("disabled", disabled)
 	btn.add_theme_stylebox_override("focus", hover)
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	attach_bouncy_hover(btn)
 
 
@@ -161,6 +162,7 @@ static func style_cozy_check(chk: CheckButton, font_size: int = 15) -> void:
 	chk.add_theme_stylebox_override("pressed", bg)
 	chk.add_theme_stylebox_override("hover_pressed", bg_h)
 	chk.add_theme_stylebox_override("focus", bg_h)
+	chk.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 
 static func style_cozy_slider(slider: HSlider) -> void:
@@ -181,6 +183,20 @@ static func style_cozy_slider(slider: HSlider) -> void:
 	slider.add_theme_stylebox_override("slider", track)
 	slider.add_theme_stylebox_override("grabber_area", fill)
 	slider.add_theme_stylebox_override("grabber_area_highlight", fill)
+	slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+
+static func apply_custom_cursors() -> void:
+	var arrow_path := "res://assets/textures/ui/cursor_cute_arrow.png"
+	var hand_path := "res://assets/textures/ui/cursor_cute_hand.png"
+	if ResourceLoader.exists(arrow_path):
+		var arrow_tex := load(arrow_path) as Texture2D
+		if arrow_tex != null:
+			Input.set_custom_mouse_cursor(arrow_tex, Input.CURSOR_ARROW, Vector2(3, 2))
+	if ResourceLoader.exists(hand_path):
+		var hand_tex := load(hand_path) as Texture2D
+		if hand_tex != null:
+			Input.set_custom_mouse_cursor(hand_tex, Input.CURSOR_POINTING_HAND, Vector2(10, 4))
 
 
 static func make_cute_crosshair() -> Panel:
