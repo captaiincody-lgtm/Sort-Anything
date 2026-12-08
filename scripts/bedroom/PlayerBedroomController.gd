@@ -578,14 +578,14 @@ func _build_closet_and_working_mirror() -> void:
 
 	_mirror_viewport = SubViewport.new()
 	_mirror_viewport.name = "MirrorViewport"
-	_mirror_viewport.size = Vector2i(320, 640)
+	_mirror_viewport.size = Vector2i(384, 804) # Matches physical 0.84m x 1.76m mirror glass aspect ratio!
 	_mirror_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_mirror_viewport.msaa_3d = Viewport.MSAA_2X
 	add_child(_mirror_viewport)
 
 	_mirror_cam = Camera3D.new()
 	_mirror_cam.name = "MirrorCamera"
-	_mirror_cam.fov = 56.0
+	_mirror_cam.keep_aspect = Camera3D.KEEP_HEIGHT
 	_mirror_cam.far = 25.0
 	_mirror_cam.cull_mask = 3 # Sees world + Alice's body (Layer 1) AND Alice's anime head/hair/eyes/smile/hat (Layer 2)!
 	_mirror_viewport.add_child(_mirror_cam)
@@ -1172,7 +1172,7 @@ func _enter_title_mode() -> void:
 	_player.rotation_degrees.y = BED_SIT_YAW_DEG
 	_player.set_posture("bed_sit")
 	_player.set_title_screen_mode(true)
-	_player.head.position = Vector3(0.0, 0.66, 0.14)
+	_player.head.position = Vector3(0.0, 0.61, 0.14)
 	_player.head.rotation = Vector3(-0.04, 0.0, 0.0)
 
 	_ensure_title_camera()
@@ -1402,15 +1402,24 @@ func _stand_up_from_posture() -> void:
 func _update_working_mirror() -> void:
 	if not _mirror_cam or not _player or not _player.camera:
 		return
-	const MIRROR_X := 3.43
-	const MIRROR_CENTER := Vector3(3.43, 1.08, 0.72)
+	# Exact physical glass quad position & dimensions (mirror_pos + (-0.02, 0, 0), size 0.84m x 1.76m)
+	const MIRROR_GLASS_X := 3.41
+	const MIRROR_Y := 1.05
+	const MIRROR_Z := 0.72
+	const MIRROR_H := 1.76
+	const MIRROR_CENTER := Vector3(MIRROR_GLASS_X, MIRROR_Y, MIRROR_Z)
+
+	# True optical planar mirror reflection using off-axis frustum projection!
+	# Keeps 1:1 real-world reflection scale with ZERO zooming out as you walk closer or farther away!
 	var p := _player.camera.global_position
-	var pm_x := maxf(MIRROR_X + 0.65, 2.0 * MIRROR_X - p.x)
-	var pm := Vector3(pm_x, clampf(p.y, 0.85, 1.85), clampf(p.z, -0.5, 2.0))
+	var d := maxf(0.10, MIRROR_GLASS_X - p.x)
+	var pm := Vector3(MIRROR_GLASS_X + d, p.y, p.z)
 	_mirror_cam.global_position = pm
-	_mirror_cam.look_at(Vector3(MIRROR_X - 0.8, 1.02, clampf(p.z * 0.55 + MIRROR_CENTER.z * 0.45, 0.1, 1.4)), Vector3.UP)
-	# Clip away the East wall behind the mirror plane so the reflection is 100% clear!
-	_mirror_cam.near = maxf(0.12, (pm.x - MIRROR_X) + 0.04)
+	_mirror_cam.look_at(pm + Vector3(-1.0, 0.0, 0.0), Vector3.UP)
+	# Mirror camera looks along -X with +X_cam = -Z_world and +Y_cam = +Y_world:
+	# Near plane sits right on the mirror glass (z_near = d), automatically clipping the East wall behind it!
+	var frustum_offset := Vector2(p.z - MIRROR_Z, MIRROR_Y - p.y)
+	_mirror_cam.set_frustum(MIRROR_H, frustum_offset, d, 25.0)
 
 	# Detect when Alice is standing in front of & looking toward her full-body mirror -> warm smile!
 	var to_mirror := (MIRROR_CENTER - p)

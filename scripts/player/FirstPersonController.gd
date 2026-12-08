@@ -156,19 +156,19 @@ func _build_sculpted_pj_body() -> void:
 	_body_root.position = Vector3(0.0, 0.0, 0.16)
 	add_child(_body_root)
 
-	# Feminine torso slot (origin at hip/waist y = 0.84)
+	# Feminine torso slot (origin at sleek V4 hip/pelvis y = 0.90)
 	_torso_node = Node3D.new()
-	_torso_node.position = Vector3(0.0, 0.84, 0.0)
+	_torso_node.position = Vector3(0.0, 0.90, 0.0)
 	_body_root.add_child(_torso_node)
 
 	_torso_mesh_slot = Node3D.new()
 	_torso_mesh_slot.name = "TorsoMeshSlot"
 	_torso_node.add_child(_torso_mesh_slot)
 
-	# Alice's cutesy anime-goth head + long dyed black hair + blinking eyelids + mirror smile (Layer 2!)
+	# Alice's sleek anime-goth head + long dyed black hair + blinking eyelids + mirror smile (Layer 2!)
 	_head_visual_root = Node3D.new()
 	_head_visual_root.name = "AliceHeadRoot"
-	_head_visual_root.position = Vector3(0.0, 0.48, 0.0)
+	_head_visual_root.position = Vector3(0.0, 0.425, 0.0)
 	_torso_node.add_child(_head_visual_root)
 
 	_head_mesh_parent = Node3D.new()
@@ -186,7 +186,7 @@ func _build_sculpted_pj_body() -> void:
 
 	_eyelid_l = Node3D.new()
 	_eyelid_l.name = "EyelidL"
-	_eyelid_l.position = Vector3(-0.0335, 0.1255, 0.0853)
+	_eyelid_l.position = Vector3(-0.0295, 0.1295, 0.0715)
 	_eyelid_l.scale = Vector3(1.0, 0.02, 1.0)
 	_eyelid_l.visible = false
 	var lid_l := AssetHelper.instantiate_glb("res://assets/models/player/alice_eyelid_l.glb", Vector3.ONE)
@@ -196,7 +196,7 @@ func _build_sculpted_pj_body() -> void:
 
 	_eyelid_r = Node3D.new()
 	_eyelid_r.name = "EyelidR"
-	_eyelid_r.position = Vector3(0.0335, 0.1255, 0.0853)
+	_eyelid_r.position = Vector3(0.0295, 0.1295, 0.0715)
 	_eyelid_r.scale = Vector3(1.0, 0.02, 1.0)
 	_eyelid_r.visible = false
 	var lid_r := AssetHelper.instantiate_glb("res://assets/models/player/alice_eyelid_r.glb", Vector3.ONE)
@@ -206,7 +206,7 @@ func _build_sculpted_pj_body() -> void:
 
 	_mouth_neutral = Node3D.new()
 	_mouth_neutral.name = "MouthNeutral"
-	_mouth_neutral.position = Vector3(0.0, 0.084, 0.0741)
+	_mouth_neutral.position = Vector3(0.0, 0.079, 0.0685)
 	var mn := AssetHelper.instantiate_glb("res://assets/models/player/alice_mouth_neutral.glb", Vector3.ONE)
 	_configure_visual_recursive(mn, 2)
 	_mouth_neutral.add_child(mn)
@@ -214,7 +214,7 @@ func _build_sculpted_pj_body() -> void:
 
 	_mouth_smile = Node3D.new()
 	_mouth_smile.name = "MouthSmile"
-	_mouth_smile.position = Vector3(0.0, 0.084, 0.0741)
+	_mouth_smile.position = Vector3(0.0, 0.079, 0.0685)
 	_mouth_smile.visible = false
 	var ms := AssetHelper.instantiate_glb("res://assets/models/player/alice_mouth_smile.glb", Vector3.ONE)
 	_configure_visual_recursive(ms, 2)
@@ -223,40 +223,40 @@ func _build_sculpted_pj_body() -> void:
 
 	_head_accessory_slot = Node3D.new()
 	_head_accessory_slot.name = "HeadAccessorySlot"
-	_head_accessory_slot.position = Vector3(0.0, -0.036, 0.0)
+	_head_accessory_slot.position = Vector3.ZERO
 	_head_mesh_parent.add_child(_head_accessory_slot)
 
-	# Relaxed hanging arms at the sides
+	# Delicate narrow feminine shoulders w/ relaxed hanging arms outside hips!
 	_shoulder_l = Node3D.new()
 	_shoulder_l.name = "ShoulderL"
-	_shoulder_l.position = Vector3(-0.158, 0.435, 0.0)
+	_shoulder_l.position = Vector3(-0.122, 0.372, 0.004)
 	_torso_node.add_child(_shoulder_l)
 
 	_shoulder_r = Node3D.new()
 	_shoulder_r.name = "ShoulderR"
-	_shoulder_r.position = Vector3(0.158, 0.435, 0.0)
+	_shoulder_r.position = Vector3(0.122, 0.372, 0.004)
 	_torso_node.add_child(_shoulder_r)
 
-	# LEFT LEG (hip -> thigh -> knee -> shin + bare foot / goth boot)
+	# LEFT LEG (long graceful anime proportions: hip y=0.90, knee y=0.515, ground y=0.0!)
 	_hip_l = Node3D.new()
 	_hip_l.name = "HipL"
-	_hip_l.position = Vector3(-0.084, 0.84, 0.0)
+	_hip_l.position = Vector3(-0.068, 0.90, 0.0)
 	_body_root.add_child(_hip_l)
 
 	_knee_l = Node3D.new()
 	_knee_l.name = "KneeL"
-	_knee_l.position = Vector3(0.0, -0.42, 0.0)
+	_knee_l.position = Vector3(0.0, -0.385, 0.0)
 	_hip_l.add_child(_knee_l)
 
 	# RIGHT LEG
 	_hip_r = Node3D.new()
 	_hip_r.name = "HipR"
-	_hip_r.position = Vector3(0.084, 0.84, 0.0)
+	_hip_r.position = Vector3(0.068, 0.90, 0.0)
 	_body_root.add_child(_hip_r)
 
 	_knee_r = Node3D.new()
 	_knee_r.name = "KneeR"
-	_knee_r.position = Vector3(0.0, -0.42, 0.0)
+	_knee_r.position = Vector3(0.0, -0.385, 0.0)
 	_hip_r.add_child(_knee_r)
 
 
@@ -755,8 +755,8 @@ func _physics_process(delta: float) -> void:
 	var bob_x := cos(_bob_t * 0.5) * bob_amp_x if is_moving else 0.0
 
 	if posture_mode == "bed_sit":
-		# Matches Alice's seated 3D eye height directly above her pillow-propped butt!
-		head.position = head.position.lerp(Vector3(0.0, 0.66, 0.14), clampf(delta * 10.0, 0.0, 1.0))
+		# Matches Alice's V4 seated 3D eye height directly above her pillow-propped butt!
+		head.position = head.position.lerp(Vector3(0.0, 0.61, 0.14), clampf(delta * 10.0, 0.0, 1.0))
 	elif posture_mode == "bed_lay":
 		head.position = head.position.lerp(Vector3(0.0, 0.86, 0.10), clampf(delta * 10.0, 0.0, 1.0))
 	elif posture_mode == "tummy_puzzle":
@@ -781,23 +781,23 @@ func _physics_process(delta: float) -> void:
 	# Animate Alice's full-body rig across all postures!
 	if _body_root and _hip_l and _hip_r and _knee_l and _knee_r:
 		var lerp_t := clampf(delta * 12.0, 0.0, 1.0)
-		_hip_l.position = Vector3(-0.084, 0.84, 0.0)
-		_hip_r.position = Vector3(0.084, 0.84, 0.0)
+		_hip_l.position = Vector3(-0.068, 0.90, 0.0)
+		_hip_r.position = Vector3(0.068, 0.90, 0.0)
 
 		if posture_mode == "bed_sit":
 			# Seated firmly & comfortably ON the plaid mattress, reclined softly into her pillows,
 			# knees pulled up naturally with heels resting right on the comforter & arms resting warmly around her legs!
-			_body_root.position = _body_root.position.lerp(Vector3(0.0, -0.78, 0.06), lerp_t)
+			_body_root.position = _body_root.position.lerp(Vector3(0.0, -0.84, 0.06), lerp_t)
 			_body_root.rotation.x = lerpf(_body_root.rotation.x, 0.0, lerp_t)
 			var breathe_lean := 0.14 + sin(_life_t * 1.45) * 0.014
 			_torso_node.rotation = _torso_node.rotation.lerp(Vector3(breathe_lean, 0.0, 0.028), lerp_t)
-			_hip_l.rotation = _hip_l.rotation.lerp(Vector3(2.28, 0.16, -0.10), lerp_t)
-			_knee_l.rotation.x = lerpf(_knee_l.rotation.x, -1.66, lerp_t)
-			_hip_r.rotation = _hip_r.rotation.lerp(Vector3(2.18, -0.20, 0.12), lerp_t)
-			_knee_r.rotation.x = lerpf(_knee_r.rotation.x, -1.46, lerp_t)
+			_hip_l.rotation = _hip_l.rotation.lerp(Vector3(2.38, 0.16, -0.10), lerp_t)
+			_knee_l.rotation.x = lerpf(_knee_l.rotation.x, -1.55, lerp_t)
+			_hip_r.rotation = _hip_r.rotation.lerp(Vector3(2.26, -0.20, 0.12), lerp_t)
+			_knee_r.rotation.x = lerpf(_knee_r.rotation.x, -1.34, lerp_t)
 			if _shoulder_l and _shoulder_r:
-				_shoulder_l.rotation = _shoulder_l.rotation.lerp(Vector3(0.98, -0.18, 0.24), lerp_t)
-				_shoulder_r.rotation = _shoulder_r.rotation.lerp(Vector3(0.90, 0.20, -0.22), lerp_t)
+				_shoulder_l.rotation = _shoulder_l.rotation.lerp(Vector3(0.95, -0.18, 0.22), lerp_t)
+				_shoulder_r.rotation = _shoulder_r.rotation.lerp(Vector3(0.88, 0.20, -0.20), lerp_t)
 		elif posture_mode == "bed_lay":
 			# Lying peacefully back on Alice's bed pillow
 			_body_root.position = _body_root.position.lerp(Vector3(0.0, 0.72, 0.45), lerp_t)
@@ -824,7 +824,7 @@ func _physics_process(delta: float) -> void:
 				_shoulder_r.rotation = _shoulder_r.rotation.lerp(Vector3(0.85, 0.0, 0.22), lerp_t)
 		elif posture_mode == "chair_scoot":
 			# Seated cleanly in the Hot-Pink Cat-Ear Gamer Chair!
-			_body_root.position = _body_root.position.lerp(Vector3(0.0, -0.34, 0.16), lerp_t)
+			_body_root.position = _body_root.position.lerp(Vector3(0.0, -0.38, 0.16), lerp_t)
 			_body_root.rotation.x = lerpf(_body_root.rotation.x, 0.0, lerp_t)
 			_torso_node.rotation = _torso_node.rotation.lerp(Vector3(0.05, 0.0, 0.0), lerp_t)
 			var kick := sin(_life_t * 6.0) * minf(0.18, horiz_speed * 0.06)
@@ -842,7 +842,7 @@ func _physics_process(delta: float) -> void:
 			var walk_knee_r := maxf(0.0, sin(_stride_t)) * 0.45 if is_moving else 0.0
 
 			var step_lift := absf(sin(_stride_t)) * 0.055 * crouch_move_blend
-			var crouch_y := lerpf(-0.42, -0.34, crouch_move_blend) + step_lift
+			var crouch_y := lerpf(-0.46, -0.38, crouch_move_blend) + step_lift
 			_body_root.position.y = lerpf(0.0, crouch_y, _crouch_blend)
 			_body_root.position.z = lerpf(0.16, 0.26, _crouch_blend)
 			_torso_node.rotation.x = lerpf(0.0, -0.12 - 0.05 * crouch_move_blend, _crouch_blend)
@@ -855,8 +855,8 @@ func _physics_process(delta: float) -> void:
 				_shoulder_r.rotation.x = lerpf(_shoulder_r.rotation.x, arm_r_target, clampf(delta * 10.0, 0.0, 1.0))
 				_shoulder_l.rotation.y = lerpf(_shoulder_l.rotation.y, 0.0, clampf(delta * 10.0, 0.0, 1.0))
 				_shoulder_r.rotation.y = lerpf(_shoulder_r.rotation.y, 0.0, clampf(delta * 10.0, 0.0, 1.0))
-				_shoulder_l.rotation.z = lerpf(-0.06, -0.14 - 0.06 * crouch_move_blend, _crouch_blend)
-				_shoulder_r.rotation.z = lerpf(0.06, 0.14 + 0.06 * crouch_move_blend, _crouch_blend)
+				_shoulder_l.rotation.z = lerpf(-0.13, -0.18 - 0.06 * crouch_move_blend, _crouch_blend)
+				_shoulder_r.rotation.z = lerpf(0.13, 0.18 + 0.06 * crouch_move_blend, _crouch_blend)
 
 			var s_phase := sin(_stride_t)
 			var l_step_lift := maxf(0.0, s_phase)
