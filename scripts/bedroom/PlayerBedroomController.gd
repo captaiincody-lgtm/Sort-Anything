@@ -236,6 +236,13 @@ func _make_decor_box(size: Vector3, pos: Vector3, mat: Material, rot_deg: Vector
 	return mi
 
 
+func _set_visual_layers_recursive(node: Node, layer_mask: int) -> void:
+	if node is VisualInstance3D:
+		(node as VisualInstance3D).layers = layer_mask
+	for ch in node.get_children():
+		_set_visual_layers_recursive(ch, layer_mask)
+
+
 func _build_bedroom_architecture() -> void:
 	"""Raised 4.25m-ceiling cute-goth teenager bedroom for Alice!
 	Dark wood floor, gothic plum walls, hot-pink & black Hello Kitty rug, and Hallway exit door."""
@@ -248,18 +255,20 @@ func _build_bedroom_architecture() -> void:
 	_make_static_box(Vector3(7.4, 0.2, 7.0), Vector3(0.0, -0.1, 0.0), floor_mat)
 	_make_static_box(Vector3(7.4, 0.2, 7.0), Vector3(0.0, 4.35, 0.0), ceil_mat)
 
-	# 4 Taller Walls (4.45m tall)
+	# 4 Taller Walls (4.45m tall); East Wall sits on Visual Layer 3 (4) so the Mirror Camera behind it sees cleanly through!
 	_make_static_box(Vector3(7.4, 4.45, 0.2), Vector3(0.0, 2.15, -3.4), wall_mat)
 	_make_static_box(Vector3(7.4, 4.45, 0.2), Vector3(0.0, 2.15, 3.4), wall_mat)
 	_make_static_box(Vector3(0.2, 4.45, 7.0), Vector3(-3.6, 2.15, 0.0), wall_mat)
-	_make_static_box(Vector3(0.2, 4.45, 7.0), Vector3(3.6, 2.15, 0.0), wall_mat)
+	var east_wall := _make_static_box(Vector3(0.2, 4.45, 7.0), Vector3(3.6, 2.15, 0.0), wall_mat)
+	_set_visual_layers_recursive(east_wall, 4)
 
 	# Baseboards & Raised Crown Molding
 	for yt in [0.08, 4.16]:
 		_make_decor_box(Vector3(7.1, 0.14, 0.08), Vector3(0.0, yt, -3.28), trim_mat)
 		_make_decor_box(Vector3(7.1, 0.14, 0.08), Vector3(0.0, yt, 3.28), trim_mat)
 		_make_decor_box(Vector3(0.08, 0.14, 6.7), Vector3(-3.48, yt, 0.0), trim_mat)
-		_make_decor_box(Vector3(0.08, 0.14, 6.7), Vector3(3.48, yt, 0.0), trim_mat)
+		var e_trim := _make_decor_box(Vector3(0.08, 0.14, 6.7), Vector3(3.48, yt, 0.0), trim_mat)
+		e_trim.layers = 4
 
 	# Hot-Pink & Black Checkered Hello Kitty-Inspired Rug in the center of Alice's room!
 	var rug_mat := AssetHelper.make_pixel_material("res://assets/textures/props/hotpink_kitty_rug.png", 0.94, Vector3(1.0, 1.0, 1.0))
@@ -619,6 +628,8 @@ func _build_personal_bedroom_furniture() -> void:
 		q.size = p[3]
 		q.material = pmat
 		mi.mesh = q
+		if (p[1] as Vector3).x > 3.3:
+			mi.layers = 4
 		pb.add_child(mi)
 		add_child(pb)
 
@@ -765,18 +776,18 @@ func _build_closet_and_working_mirror() -> void:
 	real-time WORKING FULL-BODY MIRROR on the East wall where Alice blinks & smiles back at herself!"""
 	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.68)
 
-	# --- 1. WORKING FULL-BODY GOTHIC MIRROR (East wall, z = 0.72, directly beside the closet door!) ---
+	# --- 1. NATIVE SCREEN-SPACE WORKING FULL-BODY GOTHIC MIRROR (1:1 screen resolution — ZERO blur even up close!) ---
 	var mirror_pos := Vector3(3.43, 1.05, 0.72)
 	var m_frame := AssetHelper.instantiate_glb("res://assets/models/props/goth_mirror_frame.glb", Vector3.ONE)
 	m_frame.name = "FullBodyMirrorFrame"
 	m_frame.position = mirror_pos
 	m_frame.rotation_degrees.y = -90.0
+	_set_visual_layers_recursive(m_frame, 4)
 	add_child(m_frame)
 
 	_mirror_viewport = SubViewport.new()
 	_mirror_viewport.name = "MirrorViewport"
-	# High-resolution 768x1608 (exact 0.84:1.76 mirror aspect!) + 4x MSAA -> stays razor-sharp even up close!
-	_mirror_viewport.size = Vector2i(768, 1608)
+	_mirror_viewport.size = Vector2i(1280, 720) # Dynamically synced 1:1 to main window resolution every frame!
 	_mirror_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_mirror_viewport.msaa_3d = Viewport.MSAA_4X
 	_mirror_viewport.scaling_3d_scale = 1.0
@@ -784,26 +795,34 @@ func _build_closet_and_working_mirror() -> void:
 
 	_mirror_cam = Camera3D.new()
 	_mirror_cam.name = "MirrorCamera"
-	_mirror_cam.keep_aspect = Camera3D.KEEP_HEIGHT
+	_mirror_cam.fov = 74.0
+	_mirror_cam.near = 0.05
 	_mirror_cam.far = 25.0
-	_mirror_cam.cull_mask = 3 # Sees world + Alice's body (Layer 1) AND Alice's anime head/hair/eyes/smile/hat (Layer 2)!
+	_mirror_cam.cull_mask = 1 | 2 # Sees room + Alice's body (Layer 1) + Alice's anime head/hair/smile (Layer 2); ignores Layer 3 East wall & mirror!
 	_mirror_viewport.add_child(_mirror_cam)
 
 	var mirror_glass := MeshInstance3D.new()
 	mirror_glass.name = "MirrorGlassSurface"
 	var mq := QuadMesh.new()
 	mq.size = Vector2(0.84, 1.76)
-	var mmat := StandardMaterial3D.new()
-	mmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mmat.albedo_texture = _mirror_viewport.get_texture()
-	mmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	mmat.uv1_scale = Vector3(-1.0, 1.0, 1.0) # True optical mirror horizontal reflection!
-	mmat.uv1_offset = Vector3(1.0, 0.0, 0.0)
+	var mshader := Shader.new()
+	mshader.code = """
+shader_type spatial;
+render_mode unshaded;
+uniform sampler2D mirror_tex : source_color, filter_linear, repeat_disable;
+void fragment() {
+	vec2 suv = vec2(1.0 - SCREEN_UV.x, SCREEN_UV.y);
+	ALBEDO = texture(mirror_tex, suv).rgb;
+}
+"""
+	var mmat := ShaderMaterial.new()
+	mmat.shader = mshader
+	mmat.set_shader_parameter("mirror_tex", _mirror_viewport.get_texture())
 	mq.material = mmat
 	mirror_glass.mesh = mq
 	mirror_glass.position = mirror_pos + Vector3(-0.02, 0.0, 0.0)
 	mirror_glass.rotation_degrees.y = -90.0
-	mirror_glass.layers = 1 # Invisible to its own reflection camera so there's zero infinite feedback!
+	mirror_glass.layers = 4 # Layer 3 only -> invisible to MirrorCamera (zero occlusion & zero feedback)!
 	add_child(mirror_glass)
 
 	# --- 2. ALICE'S INTERACTIVE CLOSET (East-South corner, z = 2.08, TWIN DOUBLE DOORS opening OUTWARD!) ---
@@ -833,20 +852,20 @@ func _build_closet_and_working_mirror() -> void:
 	cl_light.omni_range = 2.4
 	add_child(cl_light)
 
-	# 4 Hanging Modeled 3D Outfits on the closet rod!
+	# 4 Detailed Sculpted Hanging 3D Outfits spaced cleanly across the closet rod!
 	var outfit_order := ["pajamas", "casual_goth", "halloween", "potion_witch"]
 	for i in range(outfit_order.size()):
 		var oid: String = outfit_order[i]
-		var oz := 1.66 + float(i) * 0.27
+		var oz := 1.63 + float(i) * 0.30
 		var h_body := StaticBody3D.new()
 		h_body.name = "ClosetOutfit_%s" % oid
 		h_body.collision_layer = 4
 		h_body.position = Vector3(3.14, 1.98, oz)
-		h_body.rotation_degrees.y = -90.0
+		h_body.rotation_degrees.y = -76.0
 		h_body.set_meta("closet_outfit", oid)
 		var hcol := CollisionShape3D.new()
 		var hbox := BoxShape3D.new()
-		hbox.size = Vector3(0.24, 0.95, 0.34)
+		hbox.size = Vector3(0.28, 0.95, 0.24)
 		hcol.shape = hbox
 		hcol.position = Vector3(0.0, -0.48, 0.0)
 		h_body.add_child(hcol)
@@ -1364,7 +1383,7 @@ func _ensure_title_camera() -> void:
 	_title_cam.fov = 60.0
 	_title_cam.near = 0.04
 	_title_cam.far = 140.0
-	_title_cam.cull_mask = 3 # Sees world + Alice's body (Layer 1) AND her anime head/hair/blinking eyes (Layer 2)!
+	_title_cam.cull_mask = 1 | 2 | 4 # Sees world/body (Layer 1), Alice's head (Layer 2) & East mirror wall (Layer 3)!
 	add_child(_title_cam)
 
 
@@ -1624,23 +1643,44 @@ func _stand_up_from_posture() -> void:
 
 
 func _update_working_mirror() -> void:
-	if not _mirror_cam or not _player or not _player.camera:
+	if not _mirror_cam or not _mirror_viewport or not _player or not _player.camera:
 		return
 	const MIRROR_GLASS_X := 3.41
 	const MIRROR_Y := 1.05
 	const MIRROR_Z := 0.72
-	const MIRROR_H := 1.76
 	const MIRROR_CENTER := Vector3(MIRROR_GLASS_X, MIRROR_Y, MIRROR_Z)
 
-	var p := _player.camera.global_position
-	var d := maxf(0.10, MIRROR_GLASS_X - p.x)
-	var pm := Vector3(MIRROR_GLASS_X + d, p.y, p.z)
-	_mirror_cam.global_position = pm
-	_mirror_cam.look_at(pm + Vector3(-1.0, 0.0, 0.0), Vector3.UP)
-	var frustum_offset := Vector2(p.z - MIRROR_Z, MIRROR_Y - p.y)
-	_mirror_cam.set_frustum(MIRROR_H, frustum_offset, d, 25.0)
+	# 1. Keep MirrorViewport synced 1:1 to the true physical window resolution (ZERO blur even right up against the glass!)
+	var win_sz := Vector2i.ZERO
+	var tree := get_tree()
+	if tree and tree.root:
+		win_sz = tree.root.size
+	if win_sz.x <= 0 or win_sz.y <= 0:
+		var main_vp := get_viewport()
+		if main_vp:
+			win_sz = Vector2i(main_vp.get_visible_rect().size)
+	if win_sz.x > 0 and win_sz.y > 0:
+		var target_sz := Vector2i(clampi(win_sz.x, 256, 2560), clampi(win_sz.y, 256, 1440))
+		if _mirror_viewport.size != target_sz:
+			_mirror_viewport.size = target_sz
 
-	var to_mirror := (MIRROR_CENTER - p)
+	# 2. Exact optical screen-space planar reflection of the active camera across x = MIRROR_GLASS_X!
+	var active_cam: Camera3D = _title_cam if (_in_title_menu and _title_cam != null and _title_cam.current) else _player.camera
+	var p := active_cam.global_position
+	var cb := active_cam.global_transform.basis
+	var pm := Vector3(2.0 * MIRROR_GLASS_X - p.x, p.y, p.z)
+	var b_back := Vector3(-cb.z.x, cb.z.y, cb.z.z).normalized()
+	var b_up := Vector3(-cb.y.x, cb.y.y, cb.y.z).normalized()
+	var b_right := b_up.cross(b_back).normalized()
+	b_up = b_back.cross(b_right).normalized()
+
+	_mirror_cam.fov = active_cam.fov
+	_mirror_cam.keep_aspect = active_cam.keep_aspect
+	_mirror_cam.near = 0.05
+	_mirror_cam.far = 25.0
+	_mirror_cam.global_transform = Transform3D(Basis(b_right, b_up, b_back), pm)
+
+	var to_mirror := (MIRROR_CENTER - _player.camera.global_position)
 	var dist := to_mirror.length()
 	var cam_fwd := -_player.camera.global_transform.basis.z
 	var looking := (dist < 3.4) and (cam_fwd.dot(to_mirror.normalized()) > 0.58)

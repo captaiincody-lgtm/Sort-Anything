@@ -120,7 +120,7 @@ func _ready() -> void:
 	camera.fov = 74.0
 	camera.near = 0.04
 	camera.far = 140.0
-	camera.cull_mask = 1 # Sees world + Alice's body (Layer 1); Layer-2 head/hair renders in the Mirror!
+	camera.cull_mask = 1 | 4 # Sees world/body (Layer 1) + East mirror wall (Layer 3); Layer 2 head/hair renders in Mirror!
 	camera.current = true
 	head.add_child(camera)
 
