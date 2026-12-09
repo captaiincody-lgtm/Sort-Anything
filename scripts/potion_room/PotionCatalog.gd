@@ -74,5 +74,5 @@ static func get_color(idx: int) -> Color:
 	return get_by_index(idx)["color"]
 
 
-static func get_name(idx: int) -> String:
+static func get_potion_name(idx: int) -> String:
 	return str(get_by_index(idx)["name"])

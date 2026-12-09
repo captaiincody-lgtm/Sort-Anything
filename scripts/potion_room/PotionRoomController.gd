@@ -2,16 +2,18 @@ class_name PotionRoomController
 extends Node3D
 
 ## Room 2: THE POTION PANTRY!
-##  - Larger candlelit gothic apothecary hall (16.8m x 16.8m, 4.8m vaulted ceiling)!
-##  - Walls lined with tall apothecary shelves of mixed layered vials + 2 double-sided "island" shelf aisles!
-##  - 8 Giant Stylized Collector Vials (Heart, Serpent, Crescent, Spire, Sunburst, Chalice, Prism, Skull)!
-##  - Un-mix layered potions by pouring matching top colors into flasks to PURIFY them (4 matching layers),
-##    then dump purified vials into their matching Giant Stylized Collector Vessel to earn Moon Drops!
+##  - Candlelit gothic apothecary hall (16.8m x 16.8m, 4.8m vaulted ceiling)!
+##  - Wall & double-sided island shelves packed full of 112 interactable layered & empty glass vials
+##    with open-bay plank/post colliders so EVERY vial on EVERY tier is 100% raycast-interactable!
+##  - Dual-Hand Vial Carrying: pick up UP TO TWO vials at once (Right Hand + Left Hand) and pour them
+##    directly into each other in your hands (or pour into shelf vials & the 8 sculpted Giant Vessels)!
 ##  - Auto-equips Alice's Gothic Witch Dress on entry, and permanently unlocks it for her bedroom closet on completion!
 
 signal exit_to_hallway_requested()
 
-const POURS_PER_GIANT_VIAL := 4
+const POURS_PER_GIANT_VIAL := 6
+const MIXED_SETS_PER_COLOR := 10 # 80 mixed vials (10 sets x 8 colors) + 32 empty work vials = 112 interactable vials!
+const EMPTY_WORK_VIALS := 32
 
 var _player: FirstPersonController
 var _pause_ui: PauseSettingsUI
@@ -20,6 +22,8 @@ var _hud_layer: CanvasLayer
 var _prompt_panel: PanelContainer
 var _hud_prompt: Label
 var _hud_sub: Label
+var _hand_status_panel: PanelContainer
+var _hand_status_lbl: Label
 var _progress_lbl: Label
 var _moondrops_lbl: Label
 var _toast_panel: PanelContainer
@@ -28,14 +32,22 @@ var _toast_timer: float = 0.0
 
 var _vials: Array[PotionVial] = []
 var _giant_vials: Array[GiantCollectorVial] = []
-var _shelf_slots: Array[Vector3] = []
-var _held_vial: PotionVial = null
-var _held_viewmodel: Node3D
-var _held_vm_layers: Array[MeshInstance3D] = []
-var _last_hovered_vial: PotionVial = null
+var _shelf_slots_by_bay: Array = [] # Array of Array[Vector3] so every shelf bay is packed evenly!
 
+# Dual-Hand Vial System (hold up to TWO vials at once: Right Hand & Left Hand!)
+var _held_r: PotionVial = null
+var _held_l: PotionVial = null
+var _vm_r: Node3D
+var _vm_r_layers: Array[MeshInstance3D] = []
+var _vm_l: Node3D
+var _vm_l_layers: Array[MeshInstance3D] = []
+var _pour_anim_t: float = 0.0
+var _pour_anim_mode: int = 0 # 1 = R->L, -1 = L->R, 2 = R->world, -2 = L->world
+
+var _last_hovered_vial: PotionVial = null
 var _is_paused: bool = false
 var _room_completed_triggered: bool = false
+var _floor_vial_spots: Array[Vector3] = []
 
 
 func _ready() -> void:
@@ -46,13 +58,14 @@ func _ready() -> void:
 	_spawn_mixed_and_empty_vials()
 	_build_giant_collector_vials()
 	_setup_player()
-	_setup_held_vial_viewmodel()
+	_setup_dual_hand_viewmodels()
 	_setup_ui()
 
 	GameState.settings_changed.connect(_sync_pixel_shader)
 	_sync_pixel_shader()
 	_update_hud_counters()
-	_show_toast("Welcome to the Potion Pantry! Pour matching top colors to purify vials, then fill the 8 Giant Vessels!", 4.6)
+	_refresh_held_viewmodels()
+	_show_toast("Welcome to the Potion Pantry! Pick up 2 vials [E] & pour matching colors [LMB / RMB] to purify!", 4.8)
 
 
 func _setup_environment() -> void:
@@ -62,7 +75,7 @@ func _setup_environment() -> void:
 	e.background_color = Color(0.08, 0.05, 0.14)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.84, 0.76, 0.96)
-	e.ambient_light_energy = 0.64
+	e.ambient_light_energy = 0.66
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.environment = e
 	add_child(env)
@@ -94,17 +107,14 @@ func _build_apothecary_architecture() -> void:
 	var wall_mat := AssetHelper.make_pixel_material("res://assets/textures/props/potion_wall.png", 0.84, Vector3(8.0, 2.0, 1.0))
 	var ceil_mat := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.80, Vector3(6.0, 6.0, 1.0))
 
-	# Floor & tall 4.8m vaulted ceiling
 	_make_static_box(Vector3(17.2, 0.2, 17.2), Vector3(0.0, -0.1, 0.0), floor_mat)
 	_make_static_box(Vector3(17.2, 0.2, 17.2), Vector3(0.0, 4.9, 0.0), ceil_mat)
 
-	# 4 Tall Stone & Timber Walls (x in [-8.4, 8.4], z in [-8.4, 8.4])
 	_make_static_box(Vector3(17.2, 5.0, 0.2), Vector3(0.0, 2.4, -8.4), wall_mat)
 	_make_static_box(Vector3(17.2, 5.0, 0.2), Vector3(0.0, 2.4,  8.4), wall_mat)
 	_make_static_box(Vector3(0.2, 5.0, 17.2), Vector3(-8.4, 2.4, 0.0), wall_mat)
 	_make_static_box(Vector3(0.2, 5.0, 17.2), Vector3( 8.4, 2.4, 0.0), wall_mat)
 
-	# Mystical hanging wrought-iron lanterns illuminating every aisle!
 	for lx in [-4.4, 0.0, 4.4]:
 		for lz in [-4.8, 0.0, 4.8]:
 			var lant := AssetHelper.instantiate_glb("res://assets/models/potions/apothecary_lantern.glb", Vector3(1.15, 1.15, 1.15))
@@ -113,7 +123,7 @@ func _build_apothecary_architecture() -> void:
 			var ol := OmniLight3D.new()
 			ol.position = Vector3(lx, 3.65, lz)
 			ol.light_color = Color(0.95, 0.80, 1.0) if int(absf(lx + lz)) % 2 == 0 else Color(1.0, 0.86, 0.68)
-			ol.light_energy = 1.65
+			ol.light_energy = 1.68
 			ol.omni_range = 10.5
 			add_child(ol)
 
@@ -145,33 +155,52 @@ func _build_apothecary_architecture() -> void:
 
 
 func _place_apothecary_shelf(pos: Vector3, rot_y_deg: float, is_island: bool = false) -> void:
+	"""Places an apothecary shelf with INDIVIDUAL thin plank & side-post colliders (NOT one enclosing box!)
+	so the player cannot walk through the shelf while every open shelf bay is 100% open to raycasts!"""
 	var sb := StaticBody3D.new()
+	sb.name = "ApothecaryShelf"
 	sb.collision_layer = 1
 	sb.position = pos
 	sb.rotation_degrees.y = rot_y_deg
-	var col := CollisionShape3D.new()
-	var bs := BoxShape3D.new()
-	bs.size = Vector3(2.38, 2.52, 0.56)
-	col.shape = bs
-	col.position = Vector3(0.0, 1.26, 0.0)
-	sb.add_child(col)
+	sb.set_meta("shelf_surface", true)
+
+	# Left & Right vertical wooden posts
+	for sx in [-1.16, 1.16]:
+		var pcol := CollisionShape3D.new()
+		var pbox := BoxShape3D.new()
+		pbox.size = Vector3(0.09, 2.52, 0.56)
+		pcol.shape = pbox
+		pcol.position = Vector3(sx, 1.26, 0.0)
+		sb.add_child(pcol)
+
+	# 5 thin horizontal shelf planks matching apothecary_shelf.glb exactly (leaves open shelf bays raycast-clear!)
+	for ty in [0.14, 0.78, 1.38, 1.98, 2.48]:
+		var tcol := CollisionShape3D.new()
+		var tbox := BoxShape3D.new()
+		tbox.size = Vector3(2.36, 0.06, 0.54)
+		tcol.shape = tbox
+		tcol.position = Vector3(0.0, ty, 0.0)
+		sb.add_child(tcol)
+
 	sb.add_child(AssetHelper.instantiate_glb("res://assets/models/potions/apothecary_shelf.glb", Vector3.ONE))
 	add_child(sb)
 
-	# Register accessible vial slots along waist- & eye-height shelves (y = 0.81 and y = 1.41)!
+	# Register accessible vial slots across ALL 4 open shelf tiers (y = 0.17, 0.81, 1.41, 2.01) & 5-6 columns!
 	var basis := Basis(Vector3.UP, deg_to_rad(rot_y_deg))
-	for ty in [0.81, 1.41]:
-		for sx in [-0.88, -0.44, 0.0, 0.44, 0.88]:
+	var bay_slots: Array[Vector3] = []
+	for ty in [0.17, 0.81, 1.41, 2.01]:
+		for sx in [-0.90, -0.54, -0.18, 0.18, 0.54, 0.90]:
 			if is_island:
-				_shelf_slots.append(pos + basis * Vector3(sx, ty, -0.14))
-				_shelf_slots.append(pos + basis * Vector3(sx, ty,  0.14))
+				bay_slots.append(pos + basis * Vector3(sx, ty, -0.15))
+				bay_slots.append(pos + basis * Vector3(sx, ty,  0.15))
 			else:
-				_shelf_slots.append(pos + basis * Vector3(sx, ty, 0.0))
+				bay_slots.append(pos + basis * Vector3(sx, ty, 0.04))
+	_shelf_slots_by_bay.append(bay_slots)
 
 
 func _build_wall_and_island_shelves() -> void:
 	"""Walls lined with tall apothecary shelves PLUS 2 central aisles of double-sided island shelves!"""
-	_shelf_slots.clear()
+	_shelf_slots_by_bay.clear()
 
 	# West Wall Shelves (4 bays lining the full wall!)
 	for sz in [-4.5, -1.5, 1.5, 4.5]:
@@ -181,33 +210,33 @@ func _build_wall_and_island_shelves() -> void:
 	for sz in [-4.5, -1.5, 1.5, 4.5]:
 		_place_apothecary_shelf(Vector3(7.95, 0.0, sz), -90.0, false)
 
-	# TWO CENTRAL AISLES OF ISLAND SHELVES sticking out into the room!
-	# West Island Aisle (x = -3.4, two connected double-sided bays at z = -0.8 and z = 2.4)
+	# West Island Aisle (double-sided bays)
 	_place_apothecary_shelf(Vector3(-3.4, 0.0, -0.8), 90.0, true)
 	_place_apothecary_shelf(Vector3(-3.4, 0.0,  2.4), 90.0, true)
 
-	# East Island Aisle (x = +3.4, two connected double-sided bays at z = -0.8 and z = 2.4)
+	# East Island Aisle (double-sided bays)
 	_place_apothecary_shelf(Vector3(3.4, 0.0, -0.8), -90.0, true)
 	_place_apothecary_shelf(Vector3(3.4, 0.0,  2.4), -90.0, true)
 
 
 func _spawn_mixed_and_empty_vials() -> void:
-	"""Spawns 32 mixed layered vials (exact 4 purified sets x 8 colors = 128 layers) + 12 empty work vials
-	spread organically across the wall shelves & island aisles! 100% mathematically solvable!"""
+	"""Packs EVERY shelf bay & tier lushly with 80 mixed layered vials (10 sets x 8 colors = 320 layers,
+	100% solvable with generous surplus!) + 32 empty work flasks = 112 real interactable vials!"""
 	_vials.clear()
 
-	# Build exact pool of 128 layers (16 layers of each of the 8 potion colors!)
+	# Build exact pool of 320 layers (40 layers of each of the 8 potion colors!)
 	var pool: Array[int] = []
 	for p_type in range(PotionCatalog.POTIONS.size()):
-		for _k in range(POURS_PER_GIANT_VIAL * PotionVial.MAX_LAYERS):
+		for _k in range(MIXED_SETS_PER_COLOR * PotionVial.MAX_LAYERS):
 			pool.append(p_type)
 	pool.shuffle()
 
-	# Make sure no vial starts already accidentally purified so every vial is fun to un-mix!
+	var total_mixed := MIXED_SETS_PER_COLOR * PotionCatalog.POTIONS.size()
 	var mixed_lists: Array = []
-	for vi in range(32):
+	for vi in range(total_mixed):
 		var arr: Array[int] = [pool[vi * 4], pool[vi * 4 + 1], pool[vi * 4 + 2], pool[vi * 4 + 3]]
 		mixed_lists.append(arr)
+	# Ensure no vial starts accidentally pre-purified so every vial is fun to un-mix!
 	for vi in range(mixed_lists.size()):
 		var a: Array = mixed_lists[vi]
 		if a[0] == a[1] and a[1] == a[2] and a[2] == a[3]:
@@ -216,38 +245,47 @@ func _spawn_mixed_and_empty_vials() -> void:
 			a[3] = other[0]
 			other[0] = tmp
 
-	# Spread 32 mixed vials + 12 empty work vials cleanly across our shelf slots!
-	var slots := _shelf_slots.duplicate()
-	slots.shuffle()
-	var slot_idx := 0
+	# Round-robin pick slots across all 12 shelf bays so EVERY shelf bay & tier looks generously stocked!
+	var ordered_slots: Array[Vector3] = []
+	var bay_shuffled: Array = []
+	for b in _shelf_slots_by_bay:
+		var copy: Array = (b as Array).duplicate()
+		copy.shuffle()
+		bay_shuffled.append(copy)
 
+	var max_len := 0
+	for b in bay_shuffled:
+		max_len = maxi(max_len, (b as Array).size())
+	for k in range(max_len):
+		for b in bay_shuffled:
+			var arr: Array = b
+			if k < arr.size():
+				ordered_slots.append(arr[k])
+
+	# Interleave mixed vials and empty work flasks so empty flasks are always handy in every aisle!
+	var spawn_specs: Array = []
 	for ml in mixed_lists:
-		if slot_idx >= slots.size():
-			break
+		spawn_specs.append(ml)
+	for _e in range(EMPTY_WORK_VIALS):
+		var empty_arr: Array[int] = []
+		spawn_specs.append(empty_arr)
+	spawn_specs.shuffle()
+
+	for idx in range(mini(spawn_specs.size(), ordered_slots.size())):
 		var v := PotionVial.new()
-		v.setup(ml, slots[slot_idx])
+		var layers_arg: Array[int] = []
+		for c in spawn_specs[idx]:
+			layers_arg.append(int(c))
+		v.setup(layers_arg, ordered_slots[idx])
 		add_child(v)
 		_vials.append(v)
-		slot_idx += 1
-
-	# 12 Empty Work Flasks placed conveniently across island & wall shelves for easy un-mixing!
-	for _e in range(12):
-		if slot_idx >= slots.size():
-			break
-		var ev := PotionVial.new()
-		var empty_arr: Array[int] = []
-		ev.setup(empty_arr, slots[slot_idx])
-		add_child(ev)
-		_vials.append(ev)
-		slot_idx += 1
 
 
 func _build_giant_collector_vials() -> void:
-	"""Arranges all 8 Giant Stylized Collector Vials on grand dark-wood apothecary pedestals along the North gallery!"""
+	"""Arranges all 8 sculpted Giant Collector Vials on dark-wood pedestals along the North gallery!"""
 	_giant_vials.clear()
 	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.65)
 
-	# Curved grand collector gallery across the North half of the room (easy walking access from every aisle!)
 	var spots := [
 		[Vector3(-5.6, 0.0, -6.6),   18.0],
 		[Vector3(-4.0, 0.0, -7.2),   10.0],
@@ -262,14 +300,12 @@ func _build_giant_collector_vials() -> void:
 	for i in range(PotionCatalog.POTIONS.size()):
 		var sp: Vector3 = spots[i][0]
 		var ry: float = spots[i][1]
-		# Dark wood alchemical pedestal
 		_make_static_box(Vector3(0.92, 0.82, 0.92), Vector3(sp.x, 0.41, sp.z), dark_wood, deg_to_rad(ry))
 		var gv := GiantCollectorVial.new()
 		gv.setup(i, Vector3(sp.x, 0.82, sp.z), ry, POURS_PER_GIANT_VIAL)
 		add_child(gv)
 		_giant_vials.append(gv)
 
-	# Glowing banner sign above the 8 Giant Collector Vessels!
 	var banner := Label3D.new()
 	banner.text = "✦ GRAND COLLECTOR VESSELS — DUMP PURIFIED POTIONS HERE ✦"
 	banner.position = Vector3(0.0, 3.15, -8.20)
@@ -282,12 +318,8 @@ func _build_giant_collector_vials() -> void:
 	add_child(banner)
 
 
-var _floor_vial_spots: Array[Vector3] = []
-
-
 func _spawn_scattered_floor_vials() -> void:
-	"""Adds lived-in clusters of empty glass apothecary vials resting on the stone floor near shelves
-	so walking across them makes a crisp glassy clink underfoot!"""
+	"""Lived-in clusters of empty glass apothecary vials on the stone floor that clink underfoot."""
 	_floor_vial_spots.clear()
 	var spots := [
 		Vector3(-2.35, 0.0,  2.85),
@@ -322,7 +354,7 @@ func _setup_player() -> void:
 	_spawn_scattered_floor_vials()
 	_player = FirstPersonController.new()
 	_player.show_bucket = false
-	_player.initial_outfit = "potion_witch" # Alice automatically dons her Gothic Witch Dress in the Potion Pantry!
+	_player.initial_outfit = "potion_witch"
 	_player.default_floor_surface = "stone"
 	_player.footstep_surface_resolver = func(pos: Vector3) -> Dictionary:
 		var on_vial := false
@@ -351,58 +383,92 @@ func _setup_player() -> void:
 	add_child(_player)
 
 
-func _setup_held_vial_viewmodel() -> void:
-	_held_viewmodel = Node3D.new()
-	_held_viewmodel.name = "HeldPotionVialViewmodel"
-	_held_viewmodel.position = Vector3(0.24, -0.26, -0.46)
-	_held_viewmodel.rotation_degrees = Vector3(10.0, -14.0, 8.0)
-	_held_viewmodel.visible = false
-	_player.camera.add_child(_held_viewmodel)
+func _build_vial_viewmodel(vm_name: String, base_pos: Vector3, base_rot: Vector3, layers_out: Array[MeshInstance3D]) -> Node3D:
+	var vm := Node3D.new()
+	vm.name = vm_name
+	vm.position = base_pos
+	vm.rotation_degrees = base_rot
+	vm.visible = false
+	_player.camera.add_child(vm)
 
-	var glass := AssetHelper.instantiate_glb("res://assets/models/potions/potion_vial.glb", Vector3(0.95, 0.95, 0.95))
-	_held_viewmodel.add_child(glass)
+	var glass := AssetHelper.instantiate_glb("res://assets/models/potions/potion_vial.glb", Vector3(0.92, 0.92, 0.92))
+	vm.add_child(glass)
 
-	_held_vm_layers.clear()
+	layers_out.clear()
 	for i in range(PotionVial.MAX_LAYERS):
 		var mi := MeshInstance3D.new()
 		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.044
-		cyl.bottom_radius = 0.044
-		cyl.height = 0.049
+		cyl.top_radius = 0.042
+		cyl.bottom_radius = 0.042
+		cyl.height = 0.047
 		var mat := StandardMaterial3D.new()
 		mat.roughness = 0.12
 		mat.emission_enabled = true
-		mat.emission_energy_multiplier = 0.85
+		mat.emission_energy_multiplier = 0.88
 		cyl.material = mat
 		mi.mesh = cyl
-		mi.position = Vector3(0.0, 0.044 + float(i) * 0.051, 0.0)
+		mi.position = Vector3(0.0, 0.042 + float(i) * 0.049, 0.0)
 		mi.visible = false
-		_held_viewmodel.add_child(mi)
-		_held_vm_layers.append(mi)
+		vm.add_child(mi)
+		layers_out.append(mi)
+	return vm
 
 
-func _refresh_held_viewmodel() -> void:
-	if _held_vial == null:
-		_held_viewmodel.visible = false
-		for gv in _giant_vials:
-			gv.set_match_highlight(false)
+func _setup_dual_hand_viewmodels() -> void:
+	_vm_r = _build_vial_viewmodel("HeldVialRight", Vector3( 0.25, -0.25, -0.46), Vector3(10.0, -14.0,  8.0), _vm_r_layers)
+	_vm_l = _build_vial_viewmodel("HeldVialLeft",  Vector3(-0.25, -0.25, -0.46), Vector3(10.0,  14.0, -8.0), _vm_l_layers)
+
+
+func _sync_single_viewmodel(vm: Node3D, vm_layers: Array[MeshInstance3D], vial: PotionVial) -> void:
+	if vial == null:
+		vm.visible = false
 		return
-	_held_viewmodel.visible = true
+	vm.visible = true
 	for i in range(PotionVial.MAX_LAYERS):
-		var mi := _held_vm_layers[i]
-		if i < _held_vial.layers.size():
-			var col := PotionCatalog.get_color(_held_vial.layers[i])
+		var mi := vm_layers[i]
+		if i < vial.layers.size():
+			var col := PotionCatalog.get_color(vial.layers[i])
 			var mat := mi.mesh.material as StandardMaterial3D
 			mat.albedo_color = col
 			mat.emission = col
+			mat.emission_energy_multiplier = 1.25 if vial.is_purified() else 0.85
 			mi.visible = true
 		else:
 			mi.visible = false
 
-	# Sparkle-highlight the matching Giant Collector Vial when holding a PURIFIED vial!
-	var pure_type := _held_vial.top_color() if _held_vial.is_purified() else -1
+
+func _refresh_held_viewmodels() -> void:
+	_sync_single_viewmodel(_vm_r, _vm_r_layers, _held_r)
+	_sync_single_viewmodel(_vm_l, _vm_l_layers, _held_l)
+
+	# Sparkle-highlight matching Giant Collector Vessel(s) for ANY purified vial currently in Left or Right hand!
+	var pure_r := _held_r.top_color() if (_held_r != null and _held_r.is_purified()) else -1
+	var pure_l := _held_l.top_color() if (_held_l != null and _held_l.is_purified()) else -1
 	for gv in _giant_vials:
-		gv.set_match_highlight(pure_type >= 0 and gv.potion_type == pure_type)
+		gv.set_match_highlight((pure_r >= 0 and gv.potion_type == pure_r) or (pure_l >= 0 and gv.potion_type == pure_l))
+
+	# Update bottom-center compact dual-hand status pill whenever holding 1 or 2 vials!
+	if _hand_status_panel and _hand_status_lbl:
+		if _held_r == null and _held_l == null:
+			_hand_status_panel.visible = false
+		else:
+			_hand_status_panel.visible = true
+			var l_txt := _short_vial_desc(_held_l) if _held_l != null else "Empty Hand"
+			var r_txt := _short_vial_desc(_held_r) if _held_r != null else "Empty Hand"
+			if _held_r != null and _held_l != null:
+				_hand_status_lbl.text = "Left: %s   |   Right: %s   •   [LMB] Pour R→L  •  [RMB] Pour L→R  •  [R] Swap  •  [F] Place" % [l_txt, r_txt]
+			else:
+				_hand_status_lbl.text = "Left: %s   |   Right: %s   •   Pick up 2nd vial [E] to mix in hands  •  [F] Place" % [l_txt, r_txt]
+
+
+func _short_vial_desc(v: PotionVial) -> String:
+	if v == null:
+		return "—"
+	if v.is_empty():
+		return "Empty (0/4)"
+	if v.is_purified():
+		return "★ %s (4/4)" % PotionCatalog.get_potion_name(v.top_color())
+	return "%s (%d/4)" % [PotionCatalog.get_potion_name(v.top_color()), v.layers.size()]
 
 
 func _setup_ui() -> void:
@@ -511,6 +577,38 @@ func _setup_ui() -> void:
 	CuteUI.apply_body_font(_hud_sub, 11, Color(0.84, 0.72, 1.0))
 	pv.add_child(_hud_sub)
 
+	# Bottom-center Dual-Hand Status Pill
+	var hand_center := CenterContainer.new()
+	hand_center.anchor_left = 0.0
+	hand_center.anchor_right = 1.0
+	hand_center.anchor_top = 1.0
+	hand_center.anchor_bottom = 1.0
+	hand_center.offset_top = -46
+	hand_center.offset_bottom = -12
+	hand_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(hand_center)
+
+	_hand_status_panel = PanelContainer.new()
+	_hand_status_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hsb := StyleBoxFlat.new()
+	hsb.bg_color = Color(0.12, 0.06, 0.22, 0.86)
+	hsb.border_color = Color(0.96, 0.42, 0.80, 0.9)
+	hsb.set_border_width_all(2)
+	hsb.set_corner_radius_all(12)
+	hsb.content_margin_left = 14
+	hsb.content_margin_right = 14
+	hsb.content_margin_top = 4
+	hsb.content_margin_bottom = 4
+	_hand_status_panel.add_theme_stylebox_override("panel", hsb)
+	_hand_status_panel.visible = false
+	hand_center.add_child(_hand_status_panel)
+
+	_hand_status_lbl = Label.new()
+	_hand_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hand_status_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	CuteUI.apply_body_font(_hand_status_lbl, 12, Color(1.0, 0.92, 1.0))
+	_hand_status_panel.add_child(_hand_status_lbl)
+
 	# Compact top toast
 	var toast_center := CenterContainer.new()
 	toast_center.anchor_left = 0.0
@@ -600,32 +698,164 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-func _pick_up_vial(v: PotionVial) -> void:
-	_held_vial = v
-	_held_vial.set_held_state(true)
-	_refresh_held_viewmodel()
-	SoundManager.play_sfx("jar_clink", 1.18, -5.0)
+# ---------------- Dual-Hand Pickup, Swap, Pour & Place ----------------
+
+func _held_count() -> int:
+	return (1 if _held_r != null else 0) + (1 if _held_l != null else 0)
 
 
-func _place_held_vial_back(custom_pos: Vector3 = Vector3.INF) -> void:
-	if _held_vial == null:
-		return
-	if custom_pos != Vector3.INF:
-		_held_vial.global_position = custom_pos
+func _pick_up_vial(v: PotionVial) -> bool:
+	if _held_r == null:
+		_held_r = v
+		_held_r.set_held_state(true)
+	elif _held_l == null:
+		_held_l = v
+		_held_l.set_held_state(true)
 	else:
-		_held_vial.global_position = _held_vial.home_position
-	_held_vial.set_held_state(false)
-	_held_vial = null
-	_refresh_held_viewmodel()
+		return false
+	_refresh_held_viewmodels()
+	SoundManager.play_sfx("jar_clink", 1.18 if _held_l == null else 1.28, -5.0)
+	return true
+
+
+func _swap_hands() -> void:
+	if _held_r == null and _held_l == null:
+		return
+	var tmp := _held_r
+	_held_r = _held_l
+	_held_l = tmp
+	_refresh_held_viewmodels()
+	SoundManager.play_sfx("candy_pickup", 1.15, -7.0)
+
+
+func _place_one_vial(hit: Dictionary = {}) -> bool:
+	var target_vial: PotionVial = _held_r if _held_r != null else _held_l
+	if target_vial == null:
+		return false
+	var place_pos := target_vial.home_position
+	# Allow placing neatly on ANY aimed flat shelf plank or pedestal surface too!
+	if not hit.is_empty():
+		var col = hit.get("collider", null)
+		var nrm: Vector3 = hit.get("normal", Vector3.ZERO)
+		var pt: Vector3 = hit.get("position", Vector3.ZERO)
+		if col != null and nrm.y > 0.72 and pt.y > 0.10 and pt.y < 2.25 and col.has_meta("shelf_surface"):
+			place_pos = pt + Vector3(0.0, 0.004, 0.0)
+	target_vial.global_position = place_pos
+	target_vial.home_position = place_pos
+	target_vial.set_held_state(false)
+	if target_vial == _held_r:
+		_held_r = null
+	else:
+		_held_l = null
+	_refresh_held_viewmodels()
 	SoundManager.play_sfx("jar_clink", 0.92, -6.0)
+	return true
+
+
+func _pour_between_hands(right_to_left: bool) -> bool:
+	if _held_r == null or _held_l == null:
+		return false
+	var src: PotionVial = _held_r if right_to_left else _held_l
+	var dst: PotionVial = _held_l if right_to_left else _held_r
+	var anim_mode := 1 if right_to_left else -1
+	# Smart fallback: if the requested direction can't pour, check the reverse direction automatically!
+	if not dst.can_receive_from(src):
+		if src.can_receive_from(dst):
+			var t := src
+			src = dst
+			dst = t
+			anim_mode = -anim_mode
+		else:
+			SoundManager.play_sfx("jar_clink", 0.78, -8.0)
+			_show_toast("Top colors must match (or pour into an empty vial)!", 1.8)
+			return false
+	var poured := dst.pour_from(src)
+	if poured > 0:
+		_pour_anim_mode = anim_mode
+		_pour_anim_t = 1.0
+		_refresh_held_viewmodels()
+		SoundManager.play_sfx("potion_pour", randf_range(0.95, 1.14), -2.5)
+		if dst.is_purified():
+			SoundManager.play_sfx("potion_purify", 1.0, -2.0)
+			_show_toast("★ Purified %s! Walk to its matching Giant Vessel to dump! ★" % PotionCatalog.get_potion_name(dst.top_color()), 3.0)
+		return true
+	return false
+
+
+func _pour_into_shelf_vial(target: PotionVial) -> bool:
+	var src: PotionVial = null
+	var mode := 2
+	if _held_r != null and target.can_receive_from(_held_r):
+		src = _held_r
+		mode = 2
+	elif _held_l != null and target.can_receive_from(_held_l):
+		src = _held_l
+		mode = -2
+	if src == null:
+		return false
+	var poured := target.pour_from(src)
+	if poured > 0:
+		_pour_anim_mode = mode
+		_pour_anim_t = 1.0
+		_refresh_held_viewmodels()
+		SoundManager.play_sfx("potion_pour", randf_range(0.95, 1.12), -3.0)
+		if target.is_purified():
+			SoundManager.play_sfx("potion_purify", 1.0, -2.0)
+			_show_toast("★ Purified %s! Pick it up and dump it into the matching Giant Vessel!" % PotionCatalog.get_potion_name(target.top_color()), 3.0)
+		return true
+	return false
+
+
+func _find_matching_purified_hand(potion_type: int) -> PotionVial:
+	if _held_r != null and _held_r.is_purified() and _held_r.top_color() == potion_type:
+		return _held_r
+	if _held_l != null and _held_l.is_purified() and _held_l.top_color() == potion_type:
+		return _held_l
+	return null
 
 
 func _describe_vial(v: PotionVial) -> String:
 	if v.is_empty():
 		return "Empty Glass Vial (0/4)"
 	if v.is_purified():
-		return "★ Purified %s (4/4)" % PotionCatalog.get_name(v.top_color())
-	return "%s Top (%d/4)" % [PotionCatalog.get_name(v.top_color()), v.layers.size()]
+		return "★ Purified %s (4/4)" % PotionCatalog.get_potion_name(v.top_color())
+	return "%s Top (%d/4)" % [PotionCatalog.get_potion_name(v.top_color()), v.layers.size()]
+
+
+func _animate_hand_viewmodels(delta: float) -> void:
+	var base_r_pos := Vector3( 0.25, -0.25, -0.46)
+	var base_r_rot := Vector3(10.0, -14.0,  8.0)
+	var base_l_pos := Vector3(-0.25, -0.25, -0.46)
+	var base_l_rot := Vector3(10.0,  14.0, -8.0)
+
+	if _pour_anim_t > 0.0:
+		_pour_anim_t = maxf(0.0, _pour_anim_t - delta * 2.8)
+		var arc := sin(_pour_anim_t * PI)
+		if _pour_anim_mode == 1: # Right pours into Left!
+			_vm_r.position = base_r_pos.lerp(Vector3(-0.04, -0.10, -0.46), arc)
+			_vm_r.rotation_degrees = base_r_rot.lerp(Vector3(10.0, -10.0, 74.0), arc)
+			_vm_l.position = base_l_pos.lerp(Vector3(-0.14, -0.29, -0.46), arc)
+			_vm_l.rotation_degrees = base_l_rot
+		elif _pour_anim_mode == -1: # Left pours into Right!
+			_vm_l.position = base_l_pos.lerp(Vector3( 0.04, -0.10, -0.46), arc)
+			_vm_l.rotation_degrees = base_l_rot.lerp(Vector3(10.0,  10.0, -74.0), arc)
+			_vm_r.position = base_r_pos.lerp(Vector3( 0.14, -0.29, -0.46), arc)
+			_vm_r.rotation_degrees = base_r_rot
+		elif _pour_anim_mode == 2: # Right pours forward into shelf/giant vessel!
+			_vm_r.position = base_r_pos.lerp(Vector3(0.14, -0.18, -0.56), arc)
+			_vm_r.rotation_degrees = base_r_rot.lerp(Vector3(-62.0, -14.0, 26.0), arc)
+			_vm_l.position = base_l_pos
+			_vm_l.rotation_degrees = base_l_rot
+		elif _pour_anim_mode == -2: # Left pours forward!
+			_vm_l.position = base_l_pos.lerp(Vector3(-0.14, -0.18, -0.56), arc)
+			_vm_l.rotation_degrees = base_l_rot.lerp(Vector3(-62.0, 14.0, -26.0), arc)
+			_vm_r.position = base_r_pos
+			_vm_r.rotation_degrees = base_r_rot
+	else:
+		_vm_r.position = _vm_r.position.lerp(base_r_pos, clampf(delta * 14.0, 0.0, 1.0))
+		_vm_r.rotation_degrees = _vm_r.rotation_degrees.lerp(base_r_rot, clampf(delta * 14.0, 0.0, 1.0))
+		_vm_l.position = _vm_l.position.lerp(base_l_pos, clampf(delta * 14.0, 0.0, 1.0))
+		_vm_l.rotation_degrees = _vm_l.rotation_degrees.lerp(base_l_rot, clampf(delta * 14.0, 0.0, 1.0))
 
 
 func _process(delta: float) -> void:
@@ -637,10 +867,7 @@ func _process(delta: float) -> void:
 	if _is_paused:
 		return
 
-	# Set held vial back onto its home shelf spot anytime with [F] or [RMB]!
-	if _held_vial != null and (Input.is_action_just_pressed("drop_candy") or Input.is_action_just_pressed("secondary_action")):
-		_place_held_vial_back()
-		return
+	_animate_hand_viewmodels(delta)
 
 	if _last_hovered_vial and is_instance_valid(_last_hovered_vial):
 		_last_hovered_vial.set_hovered(false)
@@ -648,64 +875,124 @@ func _process(delta: float) -> void:
 
 	var hit := _player.get_aim_ray(4.8)
 	var col = hit.get("collider", null) if not hit.is_empty() else null
-	if col == null:
-		_prompt_panel.visible = false
-		return
 
-	if col.has_meta("hallway_exit"):
+	# Quick hand management keys anytime!
+	if _held_count() > 0:
+		if Input.is_action_just_pressed("scoop_pile"): # [R] Swap Left & Right hands!
+			_swap_hands()
+			return
+		if Input.is_action_just_pressed("drop_candy"): # [F] Place one vial back down (onto aimed shelf or home spot!)
+			_place_one_vial(hit)
+			return
+		if _held_count() == 1 and Input.is_action_just_pressed("secondary_action"):
+			_place_one_vial(hit)
+			return
+
+	# Check world targets under crosshair first!
+	if col != null and col.has_meta("hallway_exit"):
 		_prompt_panel.visible = true
 		_hud_prompt.text = "Potion Pantry Door"
 		_hud_sub.text = "[E] Return to The Sorting Hallway"
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
 			SoundManager.play_sfx("door_open", 0.96, -2.0)
 			exit_to_hallway_requested.emit()
-	elif col.has_meta("potion_vial"):
-		var v: PotionVial = col.get_meta("potion_vial")
-		_last_hovered_vial = v
-		_prompt_panel.visible = true
-		_hud_prompt.text = _describe_vial(v)
-		if _held_vial == null:
-			v.set_hovered(true, Color(1.0, 0.92, 0.56))
-			_hud_sub.text = "[LMB / E] Pick Up Vial"
-			if Input.is_action_just_pressed("primary_action") or Input.is_action_just_pressed("interact"):
-				_pick_up_vial(v)
-		else:
-			if v.can_receive_from(_held_vial):
-				v.set_hovered(true, PotionCatalog.get_color(_held_vial.top_color()))
-				_hud_sub.text = "[LMB / E] Pour %s Into Vial  •  [RMB / F] Return" % PotionCatalog.get_name(_held_vial.top_color())
-				if Input.is_action_just_pressed("primary_action") or Input.is_action_just_pressed("interact"):
-					var poured := v.pour_from(_held_vial)
-					if poured > 0:
-						_refresh_held_viewmodel()
-						SoundManager.play_sfx("potion_pour", randf_range(0.95, 1.12), -3.0)
-						if v.is_purified():
-							SoundManager.play_sfx("potion_purify", 1.0, -2.0)
-							_show_toast("★ Purified %s! Pick it up and dump it into the matching Giant Vessel!" % PotionCatalog.get_name(v.top_color()), 3.0)
-			else:
-				v.set_hovered(true, Color(0.95, 0.32, 0.38))
-				_hud_sub.text = "Top colors must match to pour!  •  [RMB / F] Return Held Vial"
-	elif col.has_meta("giant_vial"):
+		return
+
+	if col != null and col.has_meta("giant_vial"):
 		var gv: GiantCollectorVial = col.get_meta("giant_vial")
 		var info := PotionCatalog.get_by_index(gv.potion_type)
 		_prompt_panel.visible = true
 		_hud_prompt.text = "%s (%s — %d/%d)" % [info["name"], info["shape_label"], gv.filled_count, gv.target_count]
+		var pure_hand := _find_matching_purified_hand(gv.potion_type)
 		if gv.is_complete():
 			_hud_sub.text = "★ Brimming & Complete! ★"
-		elif _held_vial != null and _held_vial.is_purified() and _held_vial.top_color() == gv.potion_type:
+		elif pure_hand != null:
 			_hud_sub.text = "[LMB / E] Dump Purified %s! (+75 Moon Drops)" % info["name"]
 			if Input.is_action_just_pressed("primary_action") or Input.is_action_just_pressed("interact"):
 				if gv.add_purified_potion():
-					_held_vial.empty_all()
-					_refresh_held_viewmodel()
+					pure_hand.empty_all()
+					_pour_anim_mode = 2 if pure_hand == _held_r else -2
+					_pour_anim_t = 1.0
+					_refresh_held_viewmodels()
 					GameState.add_moon_drops(75)
 					SoundManager.play_sfx("potion_pour", 0.85, -2.0)
 					SoundManager.play_sfx("potion_purify", 1.12, -2.0)
 					_update_hud_counters()
 					if not _room_completed_triggered:
 						_show_toast("+75 Moon Drops! %s (%d/%d)" % [info["name"], gv.filled_count, gv.target_count], 2.4)
-		elif _held_vial != null and not _held_vial.is_purified():
+		elif _held_count() > 0:
 			_hud_sub.text = "Purify a vial to 4 matching layers of %s first!" % info["name"]
 		else:
 			_hud_sub.text = "Needs Purified %s" % info["name"]
-	else:
-		_prompt_panel.visible = false
+		return
+
+	if col != null and col.has_meta("potion_vial"):
+		var v: PotionVial = col.get_meta("potion_vial")
+		_last_hovered_vial = v
+		_prompt_panel.visible = true
+		_hud_prompt.text = _describe_vial(v)
+		var can_pour_r := (_held_r != null and v.can_receive_from(_held_r))
+		var can_pour_l := (_held_l != null and v.can_receive_from(_held_l))
+
+		if _held_count() == 0:
+			v.set_hovered(true, Color(1.0, 0.92, 0.56))
+			_hud_sub.text = "[E / LMB] Pick Up Vial"
+			if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+				_pick_up_vial(v)
+		elif _held_count() == 1:
+			if can_pour_r or can_pour_l:
+				var src_v := _held_r if can_pour_r else _held_l
+				v.set_hovered(true, PotionCatalog.get_color(src_v.top_color()))
+				_hud_sub.text = "[E] Pick Up 2nd Vial  •  [LMB] Pour %s Into Shelf Vial" % PotionCatalog.get_potion_name(src_v.top_color())
+				if Input.is_action_just_pressed("interact"):
+					_pick_up_vial(v)
+				elif Input.is_action_just_pressed("primary_action"):
+					_pour_into_shelf_vial(v)
+			else:
+				v.set_hovered(true, Color(1.0, 0.92, 0.56))
+				_hud_sub.text = "[E / LMB] Pick Up 2nd Vial (Hold Two to Mix!)"
+				if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+					_pick_up_vial(v)
+		else:
+			# Holding 2 vials while aiming at a 3rd shelf vial: allow pouring into shelf vial OR hand-to-hand pouring!
+			if can_pour_r or can_pour_l:
+				var src_v := _held_r if can_pour_r else _held_l
+				v.set_hovered(true, PotionCatalog.get_color(src_v.top_color()))
+				_hud_sub.text = "[E] Pour %s Into Shelf Vial  •  [LMB/RMB] Pour Between Hands  •  [F] Place" % PotionCatalog.get_potion_name(src_v.top_color())
+				if Input.is_action_just_pressed("interact"):
+					_pour_into_shelf_vial(v)
+				elif Input.is_action_just_pressed("primary_action"):
+					_pour_between_hands(true)
+				elif Input.is_action_just_pressed("secondary_action"):
+					_pour_between_hands(false)
+			else:
+				v.set_hovered(true, Color(0.86, 0.72, 1.0))
+				_hud_sub.text = "Hands Full (2/2)  •  [LMB/RMB] Pour Between Hands  •  [F] Place Vial"
+				if Input.is_action_just_pressed("primary_action"):
+					_pour_between_hands(true)
+				elif Input.is_action_just_pressed("secondary_action"):
+					_pour_between_hands(false)
+		return
+
+	# Not aiming at any interactive world object: if holding 2 vials, allow effortless hand-to-hand pouring anywhere!
+	if _held_count() == 2:
+		var r_to_l := _held_l.can_receive_from(_held_r)
+		var l_to_r := _held_r.can_receive_from(_held_l)
+		if r_to_l or l_to_r:
+			_prompt_panel.visible = true
+			_hud_prompt.text = "Mix Held Potions"
+			if r_to_l and l_to_r:
+				_hud_sub.text = "[LMB] Pour Right → Left  •  [RMB] Pour Left → Right  •  [F] Place"
+			elif r_to_l:
+				_hud_sub.text = "[LMB] Pour %s (Right → Left)  •  [F] Place" % PotionCatalog.get_potion_name(_held_r.top_color())
+			else:
+				_hud_sub.text = "[RMB / LMB] Pour %s (Left → Right)  •  [F] Place" % PotionCatalog.get_potion_name(_held_l.top_color())
+		else:
+			_prompt_panel.visible = false
+		if Input.is_action_just_pressed("primary_action"):
+			_pour_between_hands(true)
+		elif Input.is_action_just_pressed("secondary_action"):
+			_pour_between_hands(false)
+		return
+
+	_prompt_panel.visible = false

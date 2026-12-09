@@ -950,11 +950,11 @@ func get_bucket_world_position() -> Vector3:
 	return camera.global_position + (-camera.global_transform.basis.z * 0.40) + Vector3(0.18, -0.22, 0.0)
 
 
-func get_aim_ray(max_dist: float = 4.8) -> Dictionary:
+func get_aim_ray(max_dist: float = 4.8, mask: int = 0xFFFFFFFF) -> Dictionary:
 	var space := get_world_3d().direct_space_state
 	var origin := camera.global_position
 	var dir := -camera.global_transform.basis.z
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * max_dist)
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * max_dist, mask)
 	query.exclude = [get_rid()]
 	query.collide_with_areas = true
 	query.collide_with_bodies = true

@@ -78,7 +78,7 @@ var _trinket_shelf_root: Node3D
 var _trinket_spots: Array[Vector3] = []
 var _displayed_trinkets: Array[Dictionary] = []
 
-# Interactive cute-goth room props!
+# Interactive cute-goth room props & lighting controls!
 var _fan_blades: Node3D
 var _dream_catcher: Node3D
 var _fan_speed_idx: int = 1 # 0=Off, 1=Cozy Slow, 2=Breezy Fast
@@ -88,7 +88,17 @@ var _chair_spin_vel: float = 0.0
 var _guitar_node: Node3D
 var _guitar_shake_t: float = 0.0
 var _fairy_bulbs: Array[StandardMaterial3D] = []
-var _fairy_mode: int = 0 # 0=Hot Pink, 1=Twinkle, 2=Dim Goth
+var _fairy_mode: int = 0 # 0=Hot Pink, 1=Twinkle, 2=Off
+var _ceiling_light: OmniLight3D
+var _ceiling_light_on: bool = true
+var _ceiling_switch_lever: Node3D
+var _fairy_switch_lever: Node3D
+var _lamp_light: OmniLight3D
+var _lamp_on: bool = true
+var _lamp_bulb_mat: StandardMaterial3D
+var _bedroom_env: Environment
+var _pillow_fluff_nodes: Array[Dictionary] = []
+var _coffee_sips: int = 0
 
 # Closet + Working Full-Body Mirror + Floor/Wall Puzzle + Randomized Laundry
 var _closet_door_pivot: Node3D
@@ -109,9 +119,13 @@ var _turntable_disc: Node3D
 var _turntable_label_mat: StandardMaterial3D
 var _shelf_vinyl_nodes: Array[Node3D] = []
 
-# Gravity-affected Floppy Plushie holding state
+# Gravity-affected Floppy Plushie holding, free-placement & toggleable 360-rotate mode
 var _held_plush: FloppyPlushie = null
+var _plush_rotate_mode: bool = false
 var _plush_interact_cd: float = 0.0
+var _plush_place_preview: MeshInstance3D
+var _plush_place_valid: bool = false
+var _plush_place_pos: Vector3 = Vector3.ZERO
 
 var _in_title_menu: bool = false
 var _ui_open: bool = false
@@ -148,22 +162,38 @@ func _ready() -> void:
 
 func _setup_environment() -> void:
 	var env := WorldEnvironment.new()
-	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.12, 0.07, 0.16)
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.92, 0.78, 0.88)
-	e.ambient_light_energy = 0.62
-	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.environment = e
+	_bedroom_env = Environment.new()
+	_bedroom_env.background_mode = Environment.BG_COLOR
+	_bedroom_env.background_color = Color(0.12, 0.07, 0.16)
+	_bedroom_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_bedroom_env.ambient_light_color = Color(0.92, 0.78, 0.88)
+	_bedroom_env.ambient_light_energy = 0.62
+	_bedroom_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.environment = _bedroom_env
 	add_child(env)
 
-	# Warm ceiling fan lamp + vibrant hot-pink goth bedroom glow + CRT monitor glow!
+	# 1. Main Overhead Ceiling Fan Light (toggled via refined 3D Wall Toggle Light Switch!)
+	_ceiling_light = OmniLight3D.new()
+	_ceiling_light.name = "CeilingMainLight"
+	_ceiling_light.position = Vector3(0.0, 3.65, 0.0)
+	_ceiling_light.light_color = Color(1.0, 0.90, 0.92)
+	_ceiling_light.light_energy = 1.95
+	_ceiling_light.omni_range = 11.5
+	add_child(_ceiling_light)
+
+	# 2. Bedside Skull Lamp Warm Hot-Pink Glow (toggled directly by clicking the Bedside Lamp!)
+	_lamp_light = OmniLight3D.new()
+	_lamp_light.name = "BedsideLampLight"
+	_lamp_light.position = Vector3(-1.12, 1.04, -2.80)
+	_lamp_light.light_color = Color(1.0, 0.34, 0.68)
+	_lamp_light.light_energy = 1.55
+	_lamp_light.omni_range = 6.4
+	add_child(_lamp_light)
+
+	# 3. Soft CRT Monitor & Vinyl Corner accent lights
 	for ldef in [
-		[Vector3(0.0, 3.65, 0.0), Color(1.0, 0.88, 0.90), 1.95, 11.0],
-		[Vector3(-2.4, 2.0, -1.6), Color(1.0, 0.24, 0.64), 1.40, 6.2],
 		[Vector3(2.2, 1.5, -1.8), Color(0.62, 0.86, 1.0), 1.05, 5.0],
-		[Vector3(-2.2, 1.6, 1.6), Color(1.0, 0.28, 0.62), 0.90, 4.8],
+		[Vector3(-2.2, 1.6, 1.6), Color(1.0, 0.28, 0.62), 0.75, 4.6],
 	]:
 		var ol := OmniLight3D.new()
 		ol.position = ldef[0]
@@ -345,25 +375,65 @@ func _build_personal_bedroom_furniture() -> void:
 	bed_mattress.set_meta("bed_interact", true)
 	bed_mattress.set_meta("footstep_surface", "bed")
 
-	# Gothic bedside nightstand + glowing skull lamp!
-	_make_static_box(Vector3(0.54, 0.56, 0.50), Vector3(-1.12, 0.28, -2.85), dark_wood)
+	# Gothic bedside nightstand (interactive!) + interactive glowing skull lamp!
+	var ns_box := _make_static_box(Vector3(0.54, 0.56, 0.50), Vector3(-1.12, 0.28, -2.85), dark_wood)
+	ns_box.collision_layer = 1 | 4
+	ns_box.set_meta("nightstand", true)
+
+	var lamp_body := StaticBody3D.new()
+	lamp_body.name = "BedsideSkullLamp"
+	lamp_body.collision_layer = 4
+	lamp_body.position = Vector3(-1.12, 0.56, -2.85)
+	lamp_body.set_meta("bedside_lamp", true)
+	var lamp_col := CollisionShape3D.new()
+	var lamp_cyl := CylinderShape3D.new()
+	lamp_cyl.radius = 0.16
+	lamp_cyl.height = 0.42
+	lamp_col.shape = lamp_cyl
+	lamp_col.position = Vector3(0.0, 0.21, 0.0)
+	lamp_body.add_child(lamp_col)
 	var ns_lamp := AssetHelper.instantiate_glb("res://assets/models/props/nightstand_lamp.glb", Vector3(1.05, 1.05, 1.05))
-	ns_lamp.position = Vector3(-1.12, 0.56, -2.85)
-	add_child(ns_lamp)
+	lamp_body.add_child(ns_lamp)
+	# Warm glowing inner bulb inside the skull lamp shade so ON/OFF state is immediately visible!
+	var lbulb := MeshInstance3D.new()
+	var lbs := SphereMesh.new()
+	lbs.radius = 0.068
+	_lamp_bulb_mat = StandardMaterial3D.new()
+	_lamp_bulb_mat.albedo_color = Color(1.0, 0.48, 0.78)
+	_lamp_bulb_mat.emission_enabled = true
+	_lamp_bulb_mat.emission = Color(1.0, 0.34, 0.68)
+	_lamp_bulb_mat.emission_energy_multiplier = 2.8
+	lbs.material = _lamp_bulb_mat
+	lbulb.mesh = lbs
+	lbulb.position = Vector3(0.0, 0.28, 0.0)
+	lamp_body.add_child(lbulb)
+	add_child(lamp_body)
 
-	# Hot-pink & gothic charcoal pillows + plush propped backrest cushion for cozy sitting!
-	var p_hotpink := StandardMaterial3D.new()
-	p_hotpink.albedo_color = HOT_PINK
-	p_hotpink.roughness = 0.88
-	var p_dark := StandardMaterial3D.new()
-	p_dark.albedo_color = Color(0.11, 0.08, 0.14)
-	p_dark.roughness = 0.90
-	_make_decor_box(Vector3(0.62, 0.16, 0.42), Vector3(-2.68, 0.68, -2.68), p_hotpink, Vector3(14.0, 8.0, 0.0))
-	_make_decor_box(Vector3(0.62, 0.16, 0.42), Vector3(-2.00, 0.68, -2.65), p_dark, Vector3(12.0, -10.0, 0.0))
-	# Plush corner backrest pillow right behind Alice's back when seated facing her computer!
-	_make_decor_box(Vector3(0.46, 0.18, 0.64), Vector3(-2.96, 0.78, -2.26), p_hotpink, Vector3(0.0, 6.0, -56.0))
+	# Soft, lived-in Blender-sculpted pillows with woven fabric textures, piped seams & pinched corners (fluffable!)
+	_pillow_fluff_nodes.clear()
+	var pillow_specs := [
+		["Hot-Pink Velvet Pillow", "res://assets/models/props/pillow_hotpink.glb", Vector3(-2.68, 0.70, -2.66), Vector3(16.0, 8.0, 0.0)],
+		["Charcoal Goth Pillow", "res://assets/models/props/pillow_charcoal.glb", Vector3(-2.00, 0.70, -2.64), Vector3(14.0, -10.0, 0.0)],
+		["Plaid Backrest Cushion", "res://assets/models/props/pillow_backrest.glb", Vector3(-2.95, 0.80, -2.26), Vector3(0.0, 6.0, -56.0)],
+	]
+	for pspec in pillow_specs:
+		var pb := StaticBody3D.new()
+		pb.collision_layer = 4
+		pb.position = pspec[2]
+		pb.rotation_degrees = pspec[3]
+		var pcol := CollisionShape3D.new()
+		var pbox := BoxShape3D.new()
+		pbox.size = Vector3(0.60, 0.22, 0.46)
+		pcol.shape = pbox
+		pb.add_child(pcol)
+		var pmesh := AssetHelper.instantiate_glb(str(pspec[1]), Vector3.ONE)
+		pb.add_child(pmesh)
+		var entry := {"node": pmesh, "name": str(pspec[0]), "t": 0.0}
+		_pillow_fluff_nodes.append(entry)
+		pb.set_meta("bed_pillow", _pillow_fluff_nodes.size() - 1)
+		add_child(pb)
 
-	# 5 Interactive Gravity-Affected Floppy Cute-Goth Plushies with limp limbs & woven "ALICE ♥" tags!
+	# 5 Interactive Gravity-Affected Floppy Cute-Goth Plushies with limp limbs, body collision & handwritten "Alice" tags!
 	_spawn_floppy_plush(
 		"Goth Bow Kitty Plush",
 		"res://assets/models/props/plushies/kitty_bow_body.glb",
@@ -386,7 +456,6 @@ func _build_personal_bedroom_furniture() -> void:
 		"res://assets/models/props/plushies/horned_kitty_leg.glb",
 		Vector3(-1.86, 0.86, -2.54), -32.0, 1.06
 	)
-	# NEW Stitched Black-and-White Goth Button-Eye Bear (1 hot-pink button eye, 1 missing stitched socket!)
 	_spawn_floppy_plush(
 		"Stitched Goth Bear Plush",
 		"res://assets/models/props/plushies/stitched_bear_body.glb",
@@ -394,7 +463,6 @@ func _build_personal_bedroom_furniture() -> void:
 		"res://assets/models/props/plushies/stitched_bear_leg.glb",
 		Vector3(3.10, 1.16, -0.82), -80.0, 1.12
 	)
-	# NEW Velvet Goth Bat Plush with floppy wing arms!
 	_spawn_floppy_plush(
 		"Velvet Goth Bat Plush",
 		"res://assets/models/props/plushies/velvet_bat_body.glb",
@@ -403,7 +471,7 @@ func _build_personal_bedroom_furniture() -> void:
 		Vector3(-3.04, 1.06, 2.24), 85.0, 1.08
 	)
 
-	# 2. COMPUTER DESK WITH INTERACTIVE CRT PC, DAD'S HANDWRITTEN LETTER, MUG & SCOOTABLE GAMER CHAIR!
+	# 2. COMPUTER DESK WITH INTERACTIVE CRT PC, DAD'S HANDWRITTEN LETTER, INTERACTIVE MUG & SCOOTABLE GAMER CHAIR!
 	_make_static_box(Vector3(1.85, 0.08, 0.92), Vector3(2.15, 0.76, -2.55), dark_wood)
 	for lx in [1.30, 3.00]:
 		for lz in [-2.95, -2.15]:
@@ -440,17 +508,28 @@ func _build_personal_bedroom_furniture() -> void:
 	letter_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/dad_letter.glb", Vector3(1.08, 1.08, 1.08)))
 	add_child(letter_body)
 
-	# Lived-in black ceramic goth coffee mug on left edge of desk
-	var mug := AssetHelper.instantiate_glb("res://assets/models/props/desk_mug.glb", Vector3(1.05, 1.05, 1.05))
-	mug.position = Vector3(1.44, 0.80, -2.28)
-	add_child(mug)
+	# Interactive black ceramic goth coffee mug on left edge of desk!
+	var mug_body := StaticBody3D.new()
+	mug_body.name = "DeskGothMug"
+	mug_body.collision_layer = 4
+	mug_body.position = Vector3(1.44, 0.80, -2.28)
+	mug_body.set_meta("desk_mug", true)
+	var mcol := CollisionShape3D.new()
+	var mcyl := CylinderShape3D.new()
+	mcyl.radius = 0.09
+	mcyl.height = 0.18
+	mcol.shape = mcyl
+	mcol.position = Vector3(0.0, 0.09, 0.0)
+	mug_body.add_child(mcol)
+	mug_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/desk_mug.glb", Vector3(1.05, 1.05, 1.05)))
+	add_child(mug_body)
 
-	# Hot-Pink & Matte-Black Cat-Ear Gamer-Girl Racing Chair ([E] Sit & Scoot around room, [R] Spin!)
+	# Hot-Pink & Matte-Black Cat-Ear Gamer-Girl Racing Chair (local -Z faces forward toward desk!)
 	_gamer_chair_body = StaticBody3D.new()
 	_gamer_chair_body.name = "GamerGirlChair"
 	_gamer_chair_body.collision_layer = 1 | 4
 	_gamer_chair_body.position = Vector3(2.05, 0.0, -1.62)
-	_gamer_chair_body.rotation_degrees.y = 165.0
+	_gamer_chair_body.rotation_degrees.y = -18.0
 	_gamer_chair_body.set_meta("gamer_chair", true)
 	var chcol := CollisionShape3D.new()
 	var chbox := BoxShape3D.new()
@@ -462,7 +541,7 @@ func _build_personal_bedroom_furniture() -> void:
 	_gamer_chair_body.add_child(_gamer_chair)
 	add_child(_gamer_chair_body)
 
-	# 3. OPEN TRINKET DISPLAY SHELVES & COMPACT EAST DRESSER (leaves clean space for Mirror + Closet!)
+	# 3. OPEN TRINKET DISPLAY SHELVES & COMPACT EAST DRESSER (interactive!)
 	_make_static_box(Vector3(2.10, 0.07, 0.36), Vector3(-0.08, 1.56, -3.14), dark_wood)
 	_make_static_box(Vector3(2.10, 0.07, 0.36), Vector3(-0.08, 2.08, -3.14), dark_wood)
 
@@ -477,8 +556,9 @@ func _build_personal_bedroom_furniture() -> void:
 	shelf_sign.shaded = false
 	add_child(shelf_sign)
 
-	# Compact open dresser on East-North wall (z = -0.60 so Mirror & Closet shine cleanly along East-South!)
-	_make_static_box(Vector3(0.68, 0.88, 1.26), Vector3(3.15, 0.44, -0.60), dark_wood)
+	var dresser_box := _make_static_box(Vector3(0.68, 0.88, 1.26), Vector3(3.15, 0.44, -0.60), dark_wood)
+	dresser_box.collision_layer = 1 | 4
+	dresser_box.set_meta("dresser", true)
 
 	# 4. RAZOR-SHARP SPIKY GOTHIC ELECTRIC GUITAR ([E] strum distorted power chord!)
 	var guitar_body := StaticBody3D.new()
@@ -497,26 +577,35 @@ func _build_personal_bedroom_furniture() -> void:
 	guitar_body.add_child(_guitar_node)
 	add_child(guitar_body)
 
-	# 5. AVRIL LAVIGNE + CUTE-GOTH KITTY + SPIKY DEATH METAL WALL POSTERS!
+	# 5. HIGH-RES PIXEL-ART WALL POSTERS (all interactable to admire!)
 	var posters := [
-		["poster_avril", Vector3(-3.46, 2.15, -1.65), Vector3(0.0, 90.0, -2.0), Vector2(0.98, 1.32)],
-		["poster_crypt", Vector3(-3.46, 2.12, 0.25), Vector3(0.0, 90.0, 2.6), Vector2(0.94, 1.26)],
-		["poster_kitty_goth", Vector3(3.46, 2.18, -1.85), Vector3(0.0, -90.0, -2.2), Vector2(0.96, 1.28)],
-		["poster_vampire", Vector3(3.46, 2.10, -0.58), Vector3(0.0, -90.0, 2.4), Vector2(0.92, 1.22)],
-		["poster_skull", Vector3(1.75, 2.22, 3.26), Vector3(0.0, 180.0, -2.0), Vector2(0.92, 1.24)],
+		["poster_avril", Vector3(-3.46, 2.15, -1.65), Vector3(0.0, 90.0, -2.0), Vector2(0.98, 1.32), "SK8R PUNK Poster", "Still my favorite pop-punk album from sophomore year."],
+		["poster_crypt", Vector3(-3.46, 2.12, 0.25), Vector3(0.0, 90.0, 2.6), Vector2(0.94, 1.26), "VELVET CRYPT Poster", "Can't wait for Velvet Crypt's new LP to drop this Friday!"],
+		["poster_kitty_goth", Vector3(3.46, 2.18, -1.85), Vector3(0.0, -90.0, -2.2), Vector2(0.96, 1.28), "GOTH KITTY Poster", "Okay fine, maybe I'll never outgrow cute kitty stuff."],
+		["poster_vampire", Vector3(3.46, 2.10, -0.58), Vector3(0.0, -90.0, 2.4), Vector2(0.92, 1.22), "MIDNIGHT FANG Poster", "Got this at the mall goth shop with Maya."],
+		["poster_skull", Vector3(1.75, 2.22, 3.26), Vector3(0.0, 180.0, -2.0), Vector2(0.92, 1.24), "PINK SKULLS Poster", "Hot pink and sugar skulls literally never miss."],
 	]
 	for p in posters:
 		var pmat := AssetHelper.make_pixel_material("res://assets/textures/posters/%s.png" % p[0], 0.72)
+		var pb := StaticBody3D.new()
+		pb.collision_layer = 4
+		pb.position = p[1]
+		pb.rotation_degrees = p[2]
+		pb.set_meta("wall_poster", {"title": str(p[4]), "note": str(p[5])})
+		var pcol := CollisionShape3D.new()
+		var pbox := BoxShape3D.new()
+		pbox.size = Vector3((p[3] as Vector2).x, (p[3] as Vector2).y, 0.04)
+		pcol.shape = pbox
+		pb.add_child(pcol)
 		var mi := MeshInstance3D.new()
 		var q := QuadMesh.new()
 		q.size = p[3]
 		q.material = pmat
 		mi.mesh = q
-		mi.position = p[1]
-		mi.rotation_degrees = p[2]
-		add_child(mi)
+		pb.add_child(mi)
+		add_child(pb)
 
-	# 6. HOT-PINK & NEON FAIRY STRING LIGHTS draped high along the North wall + interactive Light Switch!
+	# 6. HOT-PINK & NEON FAIRY STRING LIGHTS draped high along the North wall!
 	_fairy_bulbs.clear()
 	var fairy_cols := [HOT_PINK, Color(1.0, 0.55, 0.85), Color(0.96, 0.14, 0.42)]
 	for fi in range(18):
@@ -541,26 +630,117 @@ func _build_personal_bedroom_furniture() -> void:
 		add_child(b)
 		_fairy_bulbs.append(fm)
 
-	# Interactive Wall Light Switch right beside the Hallway Door!
-	var sw := StaticBody3D.new()
-	sw.name = "FairyLightSwitch"
-	sw.collision_layer = 4
-	sw.position = Vector3(-1.05, 1.32, 3.26)
-	sw.set_meta("fairy_switch", true)
-	var scol := CollisionShape3D.new()
-	var sbox := BoxShape3D.new()
-	sbox.size = Vector3(0.22, 0.28, 0.12)
-	scol.shape = sbox
-	sw.add_child(scol)
-	var plate := MeshInstance3D.new()
-	var pbm := BoxMesh.new()
-	pbm.size = Vector3(0.10, 0.15, 0.025)
-	var pmat := StandardMaterial3D.new()
-	pmat.albedo_color = HOT_PINK
-	pbm.material = pmat
-	plate.mesh = pbm
-	sw.add_child(plate)
-	add_child(sw)
+	# 7. REFINED 3D WALL TOGGLE LIGHT SWITCHES right beside the Hallway Door (Ceiling Light + Fairy Lights!)
+	_build_wall_light_switches(Vector3(-1.05, 1.32, 3.27))
+
+
+func _build_wall_light_switches(plate_pos: Vector3) -> void:
+	"""Builds a realistic 3D double-toggle bedroom wall switch plate (beveled plate, screws, recessed slots,
+	and two physical pivoting toggle levers: Left = Ceiling Light ON/OFF, Right = Fairy Lights Mode)!"""
+	var plate_root := Node3D.new()
+	plate_root.name = "WallLightSwitchPlate"
+	plate_root.position = plate_pos
+	# Mounted on South wall (z = 3.27) facing North (-Z) into the bedroom!
+	plate_root.rotation_degrees.y = 180.0
+	add_child(plate_root)
+
+	var mat_plate := StandardMaterial3D.new()
+	mat_plate.albedo_color = Color(0.94, 0.90, 0.94)
+	mat_plate.roughness = 0.36
+	var mat_trim := StandardMaterial3D.new()
+	mat_trim.albedo_color = HOT_PINK
+	mat_trim.roughness = 0.32
+	var mat_recess := StandardMaterial3D.new()
+	mat_recess.albedo_color = Color(0.14, 0.10, 0.16)
+	mat_recess.roughness = 0.72
+	var mat_lever := StandardMaterial3D.new()
+	mat_lever.albedo_color = Color(0.98, 0.96, 0.98)
+	mat_lever.roughness = 0.25
+	var mat_screw := StandardMaterial3D.new()
+	mat_screw.albedo_color = Color(0.76, 0.78, 0.84)
+	mat_screw.metallic = 0.85
+	mat_screw.roughness = 0.25
+
+	# Outer decorative hot-pink trim backing + cream beveled faceplate
+	var trim_mi := MeshInstance3D.new()
+	var tbm := BoxMesh.new()
+	tbm.size = Vector3(0.175, 0.175, 0.008)
+	tbm.material = mat_trim
+	trim_mi.mesh = tbm
+	trim_mi.position = Vector3(0.0, 0.0, 0.004)
+	plate_root.add_child(trim_mi)
+
+	var face_mi := MeshInstance3D.new()
+	var fbm := BoxMesh.new()
+	fbm.size = Vector3(0.160, 0.160, 0.012)
+	fbm.material = mat_plate
+	face_mi.mesh = fbm
+	face_mi.position = Vector3(0.0, 0.0, 0.012)
+	plate_root.add_child(face_mi)
+
+	# Helper to build one realistic pivoting toggle switch inside the plate
+	var specs := [
+		[-0.038, "ceiling_switch", "CeilingSwitch"],
+		[ 0.038, "fairy_switch", "FairySwitch"],
+	]
+	for sp in specs:
+		var ox: float = sp[0]
+		var meta_key: String = sp[1]
+		var sname: String = sp[2]
+
+		# Top & bottom mounting screws
+		for sy in [-0.056, 0.056]:
+			var sc := MeshInstance3D.new()
+			var scyl := CylinderMesh.new()
+			scyl.top_radius = 0.0055
+			scyl.bottom_radius = 0.0055
+			scyl.height = 0.005
+			scyl.material = mat_screw
+			sc.mesh = scyl
+			sc.rotation_degrees.x = 90.0
+			sc.position = Vector3(ox, sy, 0.019)
+			plate_root.add_child(sc)
+
+		# Recessed toggle cutout slot
+		var slot := MeshInstance3D.new()
+		var sbm := BoxMesh.new()
+		sbm.size = Vector3(0.022, 0.044, 0.006)
+		sbm.material = mat_recess
+		slot.mesh = sbm
+		slot.position = Vector3(ox, 0.0, 0.018)
+		plate_root.add_child(slot)
+
+		# Physical pivoting toggle bat lever (rotates around X: -28 deg = UP/ON, +28 deg = DOWN/OFF!)
+		var lever_piv := Node3D.new()
+		lever_piv.name = sname + "Lever"
+		lever_piv.position = Vector3(ox, 0.0, 0.018)
+		lever_piv.rotation_degrees.x = -28.0
+		var lmi := MeshInstance3D.new()
+		var lbm := BoxMesh.new()
+		lbm.size = Vector3(0.015, 0.016, 0.032)
+		lbm.material = mat_lever
+		lmi.mesh = lbm
+		lmi.position = Vector3(0.0, 0.0, 0.016)
+		lever_piv.add_child(lmi)
+		plate_root.add_child(lever_piv)
+
+		if meta_key == "ceiling_switch":
+			_ceiling_switch_lever = lever_piv
+		else:
+			_fairy_switch_lever = lever_piv
+
+		# Dedicated clickable collider for each toggle switch!
+		var sb := StaticBody3D.new()
+		sb.name = sname
+		sb.collision_layer = 4
+		sb.position = Vector3(ox, 0.0, 0.022)
+		sb.set_meta(meta_key, true)
+		var col := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(0.072, 0.17, 0.08)
+		col.shape = bs
+		sb.add_child(col)
+		plate_root.add_child(sb)
 
 
 func _build_closet_and_working_mirror() -> void:
@@ -753,7 +933,7 @@ func _sync_puzzle_visibility() -> void:
 
 
 func _spawn_random_floor_laundry() -> void:
-	"""Lived-in realism: spawns 2-3 casual tossed clothing items on the floor, randomized each visit/morning!"""
+	"""Lived-in realism: spawns 2-3 casual tossed clothing items on the floor (interactive to tidy/toss!)."""
 	if _laundry_root:
 		_laundry_root.queue_free()
 	_laundry_root = Node3D.new()
@@ -761,9 +941,9 @@ func _spawn_random_floor_laundry() -> void:
 	add_child(_laundry_root)
 
 	var items := [
-		"res://assets/models/props/laundry_shirt.glb",
-		"res://assets/models/props/laundry_pants.glb",
-		"res://assets/models/props/laundry_socks.glb",
+		["res://assets/models/props/laundry_shirt.glb", "Tossed Band Tee"],
+		["res://assets/models/props/laundry_pants.glb", "Tossed Plaid Jeans"],
+		["res://assets/models/props/laundry_socks.glb", "Striped Knee Socks"],
 	]
 	var spots: Array[Vector3] = [
 		Vector3(-1.12, 0.0, -1.05),
@@ -775,26 +955,36 @@ func _spawn_random_floor_laundry() -> void:
 	spots.shuffle()
 	var count := randi_range(2, 3)
 	for i in range(count):
-		var glb_p: String = items[i % items.size()]
-		var node := AssetHelper.instantiate_glb(glb_p, Vector3(1.05, 1.05, 1.05))
-		node.position = spots[i]
-		node.rotation_degrees.y = randf_range(0.0, 360.0)
-		_laundry_root.add_child(node)
+		var item_def: Array = items[i % items.size()]
+		var lb := StaticBody3D.new()
+		lb.collision_layer = 4
+		lb.position = spots[i]
+		lb.rotation_degrees.y = randf_range(0.0, 360.0)
+		lb.set_meta("floor_laundry", str(item_def[1]))
+		var lcol := CollisionShape3D.new()
+		var lbox := BoxShape3D.new()
+		lbox.size = Vector3(0.46, 0.16, 0.46)
+		lcol.shape = lbox
+		lcol.position = Vector3(0.0, 0.08, 0.0)
+		lb.add_child(lcol)
+		var node := AssetHelper.instantiate_glb(str(item_def[0]), Vector3(1.05, 1.05, 1.05))
+		lb.add_child(node)
+		_laundry_root.add_child(lb)
 
 
 func _build_vinyl_shelf_and_record_player() -> void:
-	"""Builds Alice's Retro-Goth Vinyl Record Player + Vinyl Record Shelf holding 5 playable records!"""
+	"""Builds Alice's Retro-Goth Vinyl Record Player (front facing +X into room!) + Vinyl Record Shelf!"""
 	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.68)
 
 	# Vinyl Console Table along West-South wall (x = -3.05, z = 1.75)
 	_make_static_box(Vector3(0.74, 0.78, 1.65), Vector3(-3.08, 0.39, 1.75), dark_wood)
 
-	# Retro-Goth Hot-Pink & Black Record Player sitting on the console!
+	# Retro-Goth Hot-Pink & Black Record Player rotated -90 deg so front knobs face +X into the room and hinged lid sits against the West wall!
 	var rp_body := StaticBody3D.new()
 	rp_body.name = "RecordPlayer"
 	rp_body.collision_layer = 4
 	rp_body.position = Vector3(-3.04, 0.78, 1.48)
-	rp_body.rotation_degrees.y = 90.0
+	rp_body.rotation_degrees.y = -90.0
 	rp_body.set_meta("record_player", true)
 	var rpcol := CollisionShape3D.new()
 	var rpbox := BoxShape3D.new()
@@ -806,7 +996,7 @@ func _build_vinyl_shelf_and_record_player() -> void:
 
 	# Spinning vinyl disc on the turntable platter (visible when playing a record!)
 	_turntable_disc = Node3D.new()
-	_turntable_disc.position = Vector3(-0.04, 0.18, 0.01)
+	_turntable_disc.position = Vector3(-0.038, 0.175, -0.015)
 	_turntable_disc.visible = false
 	var d_mi := MeshInstance3D.new()
 	var dcyl := CylinderMesh.new()
@@ -1279,11 +1469,13 @@ func _close_modals() -> void:
 # ---------------- Interactive Bedroom Activities (PC, Letter, Bed, Chair, Puzzle, Mirror!) ----------------
 
 func _open_computer() -> void:
-	# Seat Alice cleanly in front of her CRT monitor, then bring the desktop into full view!
+	# Seat Alice cleanly facing forward toward her CRT monitor (-Z), then bring desktop into full view!
 	if _player.posture_mode == "normal":
 		_saved_stand_pos = _player.global_position
+	_chair_spin_vel = 0.0
+	_gamer_chair.rotation.y = 0.0
 	_gamer_chair_body.global_position = Vector3(2.02, 0.0, -1.64)
-	_gamer_chair_body.rotation_degrees.y = 180.0
+	_gamer_chair_body.rotation_degrees.y = 0.0
 	_gamer_chair_body.collision_layer = 0
 	_player.global_position = Vector3(2.02, 0.02, -1.64)
 	_player.rotation_degrees.y = 0.0
@@ -1351,8 +1543,13 @@ func _lay_and_sleep() -> void:
 
 func _sit_in_gamer_chair() -> void:
 	_saved_stand_pos = _player.global_position
+	_chair_spin_vel = 0.0
+	# Merge any visual spin into the chair body and face Alice straight out the FRONT (-Z) of the chair!
+	_gamer_chair_body.rotation.y += _gamer_chair.rotation.y
+	_gamer_chair.rotation.y = 0.0
 	_gamer_chair_body.collision_layer = 0
 	_player.global_position = Vector3(_gamer_chair_body.global_position.x, 0.05, _gamer_chair_body.global_position.z)
+	_player.rotation.y = _gamer_chair_body.rotation.y
 	_player.set_posture("chair_scoot")
 	SoundManager.play_sfx("hand_scoop", 1.12, -6.0)
 	_show_toast("Scooting in Gamer Chair! [WASD] Roll Around  •  [E / Space] Stand Up", 3.2)
@@ -1402,26 +1599,20 @@ func _stand_up_from_posture() -> void:
 func _update_working_mirror() -> void:
 	if not _mirror_cam or not _player or not _player.camera:
 		return
-	# Exact physical glass quad position & dimensions (mirror_pos + (-0.02, 0, 0), size 0.84m x 1.76m)
 	const MIRROR_GLASS_X := 3.41
 	const MIRROR_Y := 1.05
 	const MIRROR_Z := 0.72
 	const MIRROR_H := 1.76
 	const MIRROR_CENTER := Vector3(MIRROR_GLASS_X, MIRROR_Y, MIRROR_Z)
 
-	# True optical planar mirror reflection using off-axis frustum projection!
-	# Keeps 1:1 real-world reflection scale with ZERO zooming out as you walk closer or farther away!
 	var p := _player.camera.global_position
 	var d := maxf(0.10, MIRROR_GLASS_X - p.x)
 	var pm := Vector3(MIRROR_GLASS_X + d, p.y, p.z)
 	_mirror_cam.global_position = pm
 	_mirror_cam.look_at(pm + Vector3(-1.0, 0.0, 0.0), Vector3.UP)
-	# Mirror camera looks along -X with +X_cam = -Z_world and +Y_cam = +Y_world:
-	# Near plane sits right on the mirror glass (z_near = d), automatically clipping the East wall behind it!
 	var frustum_offset := Vector2(p.z - MIRROR_Z, MIRROR_Y - p.y)
 	_mirror_cam.set_frustum(MIRROR_H, frustum_offset, d, 25.0)
 
-	# Detect when Alice is standing in front of & looking toward her full-body mirror -> warm smile!
 	var to_mirror := (MIRROR_CENTER - p)
 	var dist := to_mirror.length()
 	var cam_fwd := -_player.camera.global_transform.basis.z
@@ -1442,12 +1633,84 @@ func _sync_pixel_shader() -> void:
 		sm.set_shader_parameter("pixel_size", GameState.pixel_size)
 
 
-# ---------------- Gravity-Affected Floppy Plushie Handling ----------------
+func _update_bedroom_ambient_lighting() -> void:
+	"""Smoothly updates bedroom lighting & ambient mood whenever Ceiling Light or Bedside Lamp is toggled!"""
+	if _ceiling_light:
+		_ceiling_light.visible = _ceiling_light_on
+		_ceiling_light.light_energy = 1.95 if _ceiling_light_on else 0.0
+	if _ceiling_switch_lever:
+		_ceiling_switch_lever.rotation_degrees.x = -28.0 if _ceiling_light_on else 28.0
+	if _lamp_light:
+		_lamp_light.visible = _lamp_on
+		_lamp_light.light_energy = 1.55 if _lamp_on else 0.0
+	if _lamp_bulb_mat:
+		_lamp_bulb_mat.emission_enabled = _lamp_on
+		_lamp_bulb_mat.emission_energy_multiplier = 2.8 if _lamp_on else 0.0
+		_lamp_bulb_mat.albedo_color = Color(1.0, 0.48, 0.78) if _lamp_on else Color(0.24, 0.20, 0.26)
+	if _bedroom_env:
+		var amb := 0.24
+		if _ceiling_light_on:
+			amb += 0.30
+		if _lamp_on:
+			amb += 0.12
+		if _fairy_mode != 2:
+			amb += 0.08
+		_bedroom_env.ambient_light_energy = amb
+
+
+func _toggle_ceiling_light() -> void:
+	_ceiling_light_on = not _ceiling_light_on
+	_update_bedroom_ambient_lighting()
+	SoundManager.play_sfx("light_switch", 1.05 if _ceiling_light_on else 0.92, -3.0)
+	_show_toast("Ceiling Light: %s" % ("ON" if _ceiling_light_on else "OFF"), 1.6)
+
+
+func _toggle_bedside_lamp() -> void:
+	_lamp_on = not _lamp_on
+	_update_bedroom_ambient_lighting()
+	SoundManager.play_sfx("light_switch", 1.18 if _lamp_on else 0.86, -4.0)
+	_show_toast("Skull Lamp: %s" % ("ON" if _lamp_on else "OFF"), 1.6)
+
+
+func _toggle_fairy_lights() -> void:
+	_fairy_mode = (_fairy_mode + 1) % 3
+	for fm in _fairy_bulbs:
+		fm.emission_enabled = (_fairy_mode != 2)
+		fm.emission_energy_multiplier = 3.2 if _fairy_mode == 0 else (2.6 if _fairy_mode == 1 else 0.0)
+	if _fairy_switch_lever:
+		_fairy_switch_lever.rotation_degrees.x = 28.0 if _fairy_mode == 2 else -28.0
+	_update_bedroom_ambient_lighting()
+	SoundManager.play_sfx("light_switch", 1.12, -4.0)
+	var m_names := ["Hot Pink Glow", "Party Twinkle", "Off"]
+	_show_toast("Fairy Lights: %s" % m_names[_fairy_mode], 1.8)
+
+
+# ---------------- Gravity-Affected Floppy Plushie Carry, Free-Place & Rotate Mode ----------------
+
+func _ensure_plush_place_preview() -> void:
+	if _plush_place_preview != null and is_instance_valid(_plush_place_preview):
+		return
+	_plush_place_preview = MeshInstance3D.new()
+	_plush_place_preview.name = "PlushPlacePreviewRing"
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.13
+	tm.outer_radius = 0.165
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.34, 0.72, 0.85)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tm.material = mat
+	_plush_place_preview.mesh = tm
+	_plush_place_preview.visible = false
+	add_child(_plush_place_preview)
+
 
 func _start_inspect_plush(plush: FloppyPlushie) -> void:
 	if _held_plush != null:
 		_stop_inspect_plush()
+	_ensure_plush_place_preview()
 	_held_plush = plush
+	_plush_rotate_mode = false
 	_plush_interact_cd = 0.22
 	_held_plush.set_held(true)
 
@@ -1459,22 +1722,38 @@ func _start_inspect_plush(plush: FloppyPlushie) -> void:
 		var x_ax := Vector3.UP.cross(z_ax).normalized()
 		_held_plush.global_transform.basis = Basis(x_ax, Vector3.UP, z_ax)
 
-	# Pause camera look cleanly via inspect_lock (NEVER set input_locked = true or fight mouse mode!)
-	_player.inspect_lock = true
+	# Start in normal Free-Carry & Free-Place Mode (WASD + look freely); press [R] anytime to toggle Rotate Mode!
+	_player.inspect_lock = false
 	if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
 		_player.set_mouse_captured(true)
-	SoundManager.play_sfx("candy_pickup", 1.15, -4.0)
+	SoundManager.play_sfx("plush_scrunch_%d" % randi_range(0, 2), randf_range(0.95, 1.08), -5.0)
 
 
-func _stop_inspect_plush() -> void:
+func _toggle_plush_rotate_mode() -> void:
+	if _held_plush == null:
+		return
+	_plush_rotate_mode = not _plush_rotate_mode
+	_player.inspect_lock = _plush_rotate_mode
+	if _plush_place_preview:
+		_plush_place_preview.visible = not _plush_rotate_mode and _plush_place_valid
+	SoundManager.play_sfx("candy_pickup", 1.15 if _plush_rotate_mode else 0.96, -8.0)
+
+
+func _stop_inspect_plush(place_at_aim: bool = true) -> void:
 	if _held_plush == null:
 		return
 	if is_instance_valid(_held_plush):
+		if place_at_aim and _plush_place_valid:
+			_held_plush.global_position = _plush_place_pos + Vector3(0.0, 0.18, 0.0)
 		_held_plush.set_held(false)
 	_held_plush = null
+	_plush_rotate_mode = false
+	_plush_place_valid = false
+	if _plush_place_preview:
+		_plush_place_preview.visible = false
 	_plush_interact_cd = 0.22
 	_player.inspect_lock = false
-	SoundManager.play_sfx("candy_drop", 1.05, -5.0)
+	SoundManager.play_sfx("plush_scrunch_%d" % randi_range(0, 2), randf_range(0.88, 1.0), -6.0)
 
 
 # ---------------- Vinyl Record Pickup & Record Player ----------------
@@ -1482,7 +1761,6 @@ func _stop_inspect_plush() -> void:
 func _pick_up_vinyl(idx: int) -> void:
 	if idx < 0 or idx >= VINYL_TRACKS.size():
 		return
-	# Return previously held vinyl to shelf first
 	if _held_vinyl_idx >= 0 and _held_vinyl_idx < _shelf_vinyl_nodes.size():
 		_shelf_vinyl_nodes[_held_vinyl_idx].visible = true
 	_held_vinyl_idx = idx
@@ -1498,7 +1776,6 @@ func _pick_up_vinyl(idx: int) -> void:
 
 func _interact_record_player() -> void:
 	if _held_vinyl_idx >= 0:
-		# Put previous playing vinyl back on shelf if swapping!
 		if _playing_vinyl_idx >= 0 and _playing_vinyl_idx < _shelf_vinyl_nodes.size():
 			_shelf_vinyl_nodes[_playing_vinyl_idx].visible = true
 		_playing_vinyl_idx = _held_vinyl_idx
@@ -1524,9 +1801,10 @@ func _interact_record_player() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	# Intuitive mouse rotation while holding a FloppyPlushie (never toggles mouse capture mode here!)
+	# FloppyPlushie Free-Carry/Place + Toggleable [R] Rotate Mode!
 	if _held_plush != null and is_instance_valid(_held_plush):
-		if event is InputEventMouseMotion:
+		# Only intercept mouse look when Rotate Mode is toggled ON!
+		if _plush_rotate_mode and event is InputEventMouseMotion:
 			if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 				var mm := event as InputEventMouseMotion
 				var cam_b := _player.camera.global_transform.basis
@@ -1535,19 +1813,33 @@ func _input(event: InputEvent) -> void:
 				_held_plush.global_transform.basis = (rot_y * rot_x * _held_plush.global_transform.basis).orthonormalized()
 				get_viewport().set_input_as_handled()
 			return
+		if event.is_action_pressed("scoop_pile"): # [R] Toggle Rotate Mode ON/OFF!
+			_toggle_plush_rotate_mode()
+			get_viewport().set_input_as_handled()
+			return
 		if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
 			var mb := event as InputEventMouseButton
 			if _plush_interact_cd <= 0.0:
 				if mb.button_index == MOUSE_BUTTON_LEFT:
 					_held_plush.trigger_squeeze()
-					SoundManager.play_sfx("rat_squeak", randf_range(1.12, 1.32), -4.0)
+					SoundManager.play_sfx("plush_scrunch_%d" % randi_range(0, 2), randf_range(0.92, 1.12), -3.5)
 				elif mb.button_index == MOUSE_BUTTON_RIGHT:
-					_stop_inspect_plush()
+					if _plush_rotate_mode:
+						_toggle_plush_rotate_mode()
+					else:
+						_stop_inspect_plush(true)
 			get_viewport().set_input_as_handled()
 			return
-		if event.is_action_pressed("interact") or event.is_action_pressed("ui_cancel"):
-			if _plush_interact_cd <= 0.0 or event.is_action_pressed("ui_cancel"):
-				_stop_inspect_plush()
+		if event.is_action_pressed("interact") or event.is_action_pressed("drop_candy"):
+			if _plush_interact_cd <= 0.0:
+				_stop_inspect_plush(not _plush_rotate_mode)
+			get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed("ui_cancel"):
+			if _plush_rotate_mode:
+				_toggle_plush_rotate_mode()
+			else:
+				_stop_inspect_plush(false)
 			get_viewport().set_input_as_handled()
 			return
 
@@ -1614,10 +1906,20 @@ func _process(delta: float) -> void:
 		var target_deg := -15.0 if _closet_open else 90.0
 		_closet_door_pivot.rotation_degrees.y = lerpf(_closet_door_pivot.rotation_degrees.y, target_deg, clampf(delta * 8.0, 0.0, 1.0))
 
-	# Keep Gamer Chair rolling right underneath Alice while scooting around her bedroom!
+	# Keep Gamer Chair rolling right underneath Alice facing FORWARD (-Z == _player.rotation.y, NO +PI!)
 	if _player.posture_mode == "chair_scoot" and not _ui_open and _gamer_chair_body:
 		_gamer_chair_body.global_position = Vector3(_player.global_position.x, 0.0, _player.global_position.z)
-		_gamer_chair_body.rotation.y = _player.rotation.y + PI
+		_gamer_chair_body.rotation.y = _player.rotation.y
+
+	# Animate sculpted pillow fluff bounce!
+	for pf in _pillow_fluff_nodes:
+		var ft: float = float(pf["t"])
+		if ft > 0.0:
+			ft = maxf(0.0, ft - delta * 4.5)
+			pf["t"] = ft
+			var pnode: Node3D = pf["node"]
+			var sq := sin(ft * PI) * 0.14
+			pnode.scale = Vector3(1.0 + sq, 1.0 - sq * 0.85, 1.0 + sq)
 
 	# Animate ceiling fan blades + gently swaying dream catcher!
 	if _fan_blades:
@@ -1653,15 +1955,39 @@ func _process(delta: float) -> void:
 		var icon: Sprite3D = dt["icon"]
 		icon.position.y = 0.20 + sin(t + float(dt["phase"])) * 0.015
 
-	# Hold FloppyPlushie cleanly in front of Alice's camera (limbs dangle limp under world gravity!)
+	# Hold FloppyPlushie cleanly in front of Alice's camera (Carry/Place OR Rotate Mode!)
 	if _held_plush != null and is_instance_valid(_held_plush):
 		var cam := _player.camera
-		var target_pos := cam.global_position + (-cam.global_transform.basis.z * 0.56) + (-cam.global_transform.basis.y * 0.04)
+		var hold_offset := Vector3(0.0, -0.04, -0.54) if _plush_rotate_mode else Vector3(0.24, -0.14, -0.60)
+		var target_pos := cam.global_transform * hold_offset
 		target_pos.x = clampf(target_pos.x, -3.28, 3.28)
 		target_pos.y = clampf(target_pos.y, 0.28, 3.95)
 		target_pos.z = clampf(target_pos.z, -3.08, 3.08)
 		_held_plush.global_position = _held_plush.global_position.lerp(target_pos, clampf(delta * 20.0, 0.0, 1.0))
-		_prompt_panel.visible = false
+
+		# Live free-placement preview ring when not in Rotate Mode!
+		_plush_place_valid = false
+		if not _plush_rotate_mode:
+			var phit := _player.get_aim_ray(3.8, 1)
+			if not phit.is_empty():
+				var nrm: Vector3 = phit.get("normal", Vector3.ZERO)
+				var pt: Vector3 = phit.get("position", Vector3.ZERO)
+				if nrm.y > 0.55 and pt.y < 3.4:
+					_plush_place_valid = true
+					_plush_place_pos = pt
+		if _plush_place_preview:
+			_plush_place_preview.visible = (not _plush_rotate_mode) and _plush_place_valid
+			if _plush_place_preview.visible:
+				_plush_place_preview.global_position = _plush_place_pos + Vector3(0.0, 0.015, 0.0)
+				_plush_place_preview.rotation.y += delta * 2.2
+
+		_prompt_panel.visible = true
+		_hud_sub.visible = true
+		_hud_prompt.text = _held_plush.plush_name
+		if _plush_rotate_mode:
+			_hud_sub.text = "[R] Back to Place  •  [LMB] Squeeze  •  [E] Set Down"
+		else:
+			_hud_sub.text = "[R] Rotate  •  [LMB] Squeeze  •  [RMB / E] Place Here" if _plush_place_valid else "[R] Rotate  •  [LMB] Squeeze  •  [RMB / E] Drop"
 		return
 
 	if _in_title_menu or _ui_open or _sleeping:
@@ -1707,10 +2033,81 @@ func _process(delta: float) -> void:
 		if plush is FloppyPlushie:
 			_prompt_panel.visible = true
 			_hud_prompt.text = plush.plush_name
-			_hud_sub.text = ""
-			_hud_sub.visible = false
+			_hud_sub.text = "[E] Pick Up"
 			if _plush_interact_cd <= 0.0 and (Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action")):
 				_start_inspect_plush(plush)
+	elif col.has_meta("ceiling_switch"):
+		_prompt_panel.visible = true
+		_hud_prompt.text = "Ceiling Light Switch (%s)" % ("ON" if _ceiling_light_on else "OFF")
+		_hud_sub.text = "[E] Flip Switch"
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			_toggle_ceiling_light()
+	elif col.has_meta("fairy_switch"):
+		var m_names := ["Hot Pink Glow", "Party Twinkle", "Off"]
+		_prompt_panel.visible = true
+		_hud_prompt.text = "Fairy Lights Switch (%s)" % m_names[_fairy_mode]
+		_hud_sub.text = "[E] Flip Switch"
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			_toggle_fairy_lights()
+	elif col.has_meta("bedside_lamp"):
+		_prompt_panel.visible = true
+		_hud_prompt.text = "Bedside Skull Lamp (%s)" % ("ON" if _lamp_on else "OFF")
+		_hud_sub.text = "[E] Turn %s" % ("Off" if _lamp_on else "On")
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			_toggle_bedside_lamp()
+	elif col.has_meta("desk_mug"):
+		_prompt_panel.visible = true
+		_hud_prompt.text = "Alice's Goth Coffee Mug"
+		_hud_sub.text = "[E] Take a Sip"
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			_coffee_sips += 1
+			SoundManager.play_sfx("coffee_sip", randf_range(0.95, 1.08), -3.5)
+			var lines := [
+				"Mmm... iced caramel coffee with way too much sugar.",
+				"Still cold, still delicious. Peak late-night study fuel.",
+				"Just a tiny sip left — totally counts as breakfast.",
+			]
+			_show_toast(lines[_coffee_sips % lines.size()], 2.4)
+	elif col.has_meta("bed_pillow"):
+		var pidx: int = int(col.get_meta("bed_pillow"))
+		if pidx >= 0 and pidx < _pillow_fluff_nodes.size():
+			_prompt_panel.visible = true
+			_hud_prompt.text = str(_pillow_fluff_nodes[pidx]["name"])
+			_hud_sub.text = "[E] Fluff Pillow"
+			if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+				_pillow_fluff_nodes[pidx]["t"] = 1.0
+				SoundManager.play_sfx("plush_scrunch_%d" % randi_range(0, 2), randf_range(0.86, 1.02), -4.5)
+	elif col.has_meta("nightstand"):
+		_prompt_panel.visible = true
+		_hud_prompt.text = "Bedside Nightstand"
+		_hud_sub.text = "[E] Check Drawer"
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			SoundManager.play_sfx("closet_creak", 1.25, -6.0)
+			_show_toast("Spare black eyeliner, guitar picks, and an old concert ticket stub.", 2.8)
+	elif col.has_meta("dresser"):
+		_prompt_panel.visible = true
+		_hud_prompt.text = "Gothic Dresser"
+		_hud_sub.text = "[E] Peek Inside"
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			SoundManager.play_sfx("closet_creak", 0.94, -5.0)
+			_show_toast("Stacks of band tees, striped tights, and hot-pink hair ribbons!", 2.8)
+	elif col.has_meta("floor_laundry"):
+		var lname: String = str(col.get_meta("floor_laundry"))
+		_prompt_panel.visible = true
+		_hud_prompt.text = lname
+		_hud_sub.text = "[E] Tidy Up"
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			SoundManager.play_sfx("paper_rustle", randf_range(0.95, 1.15), -4.0)
+			col.queue_free()
+			_show_toast("Tossed %s neatly into the hamper!" % lname, 2.0)
+	elif col.has_meta("wall_poster"):
+		var pinfo: Dictionary = col.get_meta("wall_poster")
+		_prompt_panel.visible = true
+		_hud_prompt.text = str(pinfo.get("title", "Wall Poster"))
+		_hud_sub.text = "[E] Look Closer"
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			SoundManager.play_sfx("paper_rustle", 1.18, -7.0)
+			_show_toast(str(pinfo.get("note", "Nice poster!")), 3.0)
 	elif col.has_meta("crt_pc"):
 		_prompt_panel.visible = true
 		_hud_prompt.text = "Alice's Retro CRT PC"
@@ -1813,19 +2210,8 @@ func _process(delta: float) -> void:
 		_hud_sub.text = "[E] Change Fan Speed"
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
 			_fan_speed_idx = (_fan_speed_idx + 1) % 3
-			SoundManager.play_sfx("jar_clink", 1.35, -6.0)
+			SoundManager.play_sfx("light_switch", 1.30, -6.0)
 			_show_toast("Ceiling Fan: %s" % f_names[_fan_speed_idx], 1.8)
-	elif col.has_meta("fairy_switch"):
-		var m_names := ["Hot Pink Glow", "Party Twinkle", "Cozy Goth Dim"]
-		_prompt_panel.visible = true
-		_hud_prompt.text = "Fairy Lights (%s)" % m_names[_fairy_mode]
-		_hud_sub.text = "[E] Switch Mode"
-		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
-			_fairy_mode = (_fairy_mode + 1) % 3
-			for fm in _fairy_bulbs:
-				fm.emission_energy_multiplier = 3.2 if _fairy_mode == 0 else (0.55 if _fairy_mode == 2 else 2.6)
-			SoundManager.play_sfx("jar_clink", 1.25, -6.0)
-			_show_toast("Fairy Lights: %s" % m_names[_fairy_mode], 1.8)
 	elif col.has_meta("room_trinket"):
 		var info: Dictionary = col.get_meta("room_trinket")
 		_prompt_panel.visible = true

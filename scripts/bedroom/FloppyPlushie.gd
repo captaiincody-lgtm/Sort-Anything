@@ -60,21 +60,21 @@ func setup(
 	var body_node := AssetHelper.instantiate_glb(body_glb, Vector3.ONE)
 	_visual_root.add_child(body_node)
 
-	# Articulated limp arms (pivoting from shoulder sockets!)
-	_add_floppy_limb("ArmL", arm_glb, Vector3(-0.095, 0.005, 0.005), Vector3(-0.34, -0.88, 0.12), 38.0, 7.6)
-	_add_floppy_limb("ArmR", arm_glb, Vector3(0.095, 0.005, 0.005), Vector3(0.34, -0.88, 0.12), 38.0, 7.6)
+	# Articulated limp arms (pivoting from shoulder sockets, with limb length & radius for zero-clipping collision!)
+	_add_floppy_limb("ArmL", arm_glb, Vector3(-0.098, 0.005, 0.005), Vector3(-0.34, -0.88, 0.12), 38.0, 7.6, 0.115, 0.032)
+	_add_floppy_limb("ArmR", arm_glb, Vector3(0.098, 0.005, 0.005), Vector3(0.34, -0.88, 0.12), 38.0, 7.6, 0.115, 0.032)
 
 	# Articulated limp legs (pivoting from hip sockets!)
-	_add_floppy_limb("LegL", leg_glb, Vector3(-0.056, -0.115, 0.015), Vector3(-0.18, -0.92, 0.22), 34.0, 7.0)
-	_add_floppy_limb("LegR", leg_glb, Vector3(0.056, -0.115, 0.015), Vector3(0.18, -0.92, 0.22), 34.0, 7.0)
+	_add_floppy_limb("LegL", leg_glb, Vector3(-0.058, -0.118, 0.015), Vector3(-0.18, -0.92, 0.22), 34.0, 7.0, 0.118, 0.036)
+	_add_floppy_limb("LegR", leg_glb, Vector3(0.058, -0.118, 0.015), Vector3(0.18, -0.92, 0.22), 34.0, 7.0, 0.118, 0.036)
 
 	# Optional long floppy bunny ears!
 	if ear_glb != "":
-		_add_floppy_limb("EarL", ear_glb, Vector3(-0.068, 0.215, -0.012), Vector3(-0.44, -0.82, -0.12), 30.0, 6.4)
-		_add_floppy_limb("EarR", ear_glb, Vector3(0.068, 0.215, -0.012), Vector3(0.44, -0.82, -0.12), 30.0, 6.4)
+		_add_floppy_limb("EarL", ear_glb, Vector3(-0.072, 0.218, -0.012), Vector3(-0.48, -0.82, -0.14), 30.0, 6.4, 0.135, 0.026)
+		_add_floppy_limb("EarR", ear_glb, Vector3(0.072, 0.218, -0.012), Vector3(0.48, -0.82, -0.14), 30.0, 6.4, 0.135, 0.026)
 
-	# Woven cream & hot-pink fabric name tag reading "ALICE ♥" sewn onto the side!
-	_add_alice_name_tag(Vector3(0.095, -0.082, -0.018))
+	# Woven cream & hot-pink handwritten fabric name tag reading "Alice" w/ heart-dotted 'i' sewn onto the side!
+	_add_alice_name_tag(Vector3(0.102, -0.080, -0.014))
 
 
 func _add_floppy_limb(
@@ -83,7 +83,9 @@ func _add_floppy_limb(
 	joint_pos: Vector3,
 	outward_bias: Vector3,
 	stiffness: float,
-	damping: float
+	damping: float,
+	limb_len: float = 0.115,
+	limb_rad: float = 0.030
 ) -> void:
 	var pivot := Node3D.new()
 	pivot.name = limb_name
@@ -92,12 +94,17 @@ func _add_floppy_limb(
 	pivot.add_child(mesh)
 	_visual_root.add_child(pivot)
 	_limbs.append({
+		"name": limb_name,
 		"pivot": pivot,
+		"joint": joint_pos,
 		"bias": outward_bias.normalized(),
 		"dir": outward_bias.normalized(),
 		"vel": Vector3.ZERO,
 		"stiff": stiffness,
 		"damp": damping,
+		"len": limb_len,
+		"rad": limb_rad,
+		"is_tag": false,
 	})
 
 
@@ -106,24 +113,59 @@ func _add_alice_name_tag(joint_pos: Vector3) -> void:
 	pivot.name = "AlicePlushTag"
 	pivot.position = joint_pos
 
-	var tag_mat := AssetHelper.make_pixel_material("res://assets/textures/props/tag_alice.png", 0.85)
+	# Crisp linear-filtered handwritten "Alice" tag with hot-pink heart dot on 'i' (both front & back readable, ZERO cutoff!)
+	var tag_mat := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/props/tag_alice.png"):
+		tag_mat.albedo_texture = load("res://assets/textures/props/tag_alice.png")
+	tag_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	tag_mat.roughness = 0.84
 	tag_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var tag_mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.072, 0.036, 0.004)
-	bm.material = tag_mat
-	tag_mi.mesh = bm
-	tag_mi.position = Vector3(0.036, -0.012, 0.0)
-	pivot.add_child(tag_mi)
+
+	# Render tag as a crisp 2-sided woven cloth card hanging along local -Y (matching pendulum axis!)
+	var tag_front := MeshInstance3D.new()
+	var qf := QuadMesh.new()
+	qf.size = Vector2(0.082, 0.041)
+	qf.material = tag_mat
+	tag_front.mesh = qf
+	# Rotate so the left eyelet hole sits at pivot (0,0,0) and the tag hangs downward along -Y!
+	tag_front.rotation_degrees.z = -90.0
+	tag_front.position = Vector3(0.0, -0.042, 0.0018)
+	pivot.add_child(tag_front)
+
+	var tag_back := MeshInstance3D.new()
+	var qb := QuadMesh.new()
+	qb.size = Vector2(0.082, 0.041)
+	qb.material = tag_mat
+	tag_back.mesh = qb
+	tag_back.rotation_degrees = Vector3(0.0, 180.0, 90.0)
+	tag_back.position = Vector3(0.0, -0.042, -0.0018)
+	pivot.add_child(tag_back)
+
+	# Tiny stitched fabric cord loop connecting tag eyelet to plushie seam
+	var cord := MeshInstance3D.new()
+	var cbm := BoxMesh.new()
+	cbm.size = Vector3(0.004, 0.012, 0.004)
+	var cmat := StandardMaterial3D.new()
+	cmat.albedo_color = Color(0.95, 0.15, 0.55)
+	cbm.material = cmat
+	cord.mesh = cbm
+	cord.position = Vector3(0.0, -0.004, 0.0)
+	pivot.add_child(cord)
+
 	_visual_root.add_child(pivot)
 
 	_limbs.append({
+		"name": "AlicePlushTag",
 		"pivot": pivot,
-		"bias": Vector3(0.65, -0.75, 0.0).normalized(),
-		"dir": Vector3(0.65, -0.75, 0.0).normalized(),
+		"joint": joint_pos,
+		"bias": Vector3(0.68, -0.72, 0.05).normalized(),
+		"dir": Vector3(0.68, -0.72, 0.05).normalized(),
 		"vel": Vector3.ZERO,
-		"stiff": 42.0,
-		"damp": 8.2,
+		"stiff": 44.0,
+		"damp": 8.4,
+		"len": 0.082,
+		"rad": 0.018,
+		"is_tag": true,
 	})
 
 
@@ -140,20 +182,58 @@ func set_held(held: bool) -> void:
 		collision_mask = 1 | 4
 		freeze = false
 		sleeping = false
-		# Gentle gravity release drop!
-		linear_velocity = Vector3(0.0, -0.25, 0.0)
-		angular_velocity = Vector3(randf_range(-1.2, 1.2), randf_range(-1.0, 1.0), randf_range(-1.2, 1.2))
+		# Gentle gravity release settle!
+		linear_velocity = Vector3(0.0, -0.18, 0.0)
+		angular_velocity = Vector3(randf_range(-0.35, 0.35), randf_range(-0.25, 0.25), randf_range(-0.35, 0.35))
 
 
 func trigger_squeeze() -> void:
 	_squeeze_t = 1.0
 	# Give the limp limbs a cute little wiggle impulse when squeezed!
 	for l in _limbs:
-		l["vel"] = (l["vel"] as Vector3) + Vector3(randf_range(-2.6, 2.6), 1.9, randf_range(-2.6, 2.6))
+		l["vel"] = (l["vel"] as Vector3) + Vector3(randf_range(-2.4, 2.4), 1.8, randf_range(-2.4, 2.4))
 
 
 func _ready() -> void:
 	_prev_world_pos = global_position
+
+
+func _resolve_body_collision(joint: Vector3, cur_dir: Vector3, vel: Vector3, limb_len: float, limb_rad: float, outward_bias: Vector3) -> Array:
+	"""Analytical multi-point capsule/sphere exclusion against the plushie's torso & head so floppy limbs
+	and the sewn 'Alice' tag slide naturally around the body with ZERO clipping at any 360-degree rotation!"""
+	# Plushie torso + head exclusion spheres in _visual_root local space (matches all 5 plushie GLBs!)
+	const BODY_SPHERES := [
+		[Vector3(0.0, -0.032, 0.0), 0.104], # Plump torso core
+		[Vector3(0.0,  0.142, 0.0), 0.114], # Big cute plushie head
+	]
+	var dir := cur_dir.normalized()
+	var v := vel
+
+	# Check 3 points along the limb (mid, upper-tip, tip) across 2 solver iterations for rock-solid zero-clipping!
+	for _iter in range(2):
+		for frac_v in [0.45, 0.75, 1.0]:
+			var seg_len: float = limb_len * float(frac_v)
+			var pt: Vector3 = joint + dir * seg_len
+			for sp in BODY_SPHERES:
+				var c: Vector3 = sp[0]
+				var min_d: float = float(sp[1]) + limb_rad
+				var diff: Vector3 = pt - c
+				var dist: float = diff.length()
+				if dist < min_d:
+					var push_n: Vector3 = diff / dist if dist > 0.0005 else outward_bias
+					var pushed_pt: Vector3 = c + push_n * min_d
+					var new_vec: Vector3 = pushed_pt - joint
+					if new_vec.length_squared() > 0.0001:
+						dir = new_vec.normalized()
+					# Remove inward velocity component along collision normal so limb rests smoothly on the body!
+					var vn: float = v.dot(push_n)
+					if vn < 0.0:
+						v -= push_n * vn * 1.15
+					pt = joint + dir * seg_len
+
+	# Re-project velocity onto unit sphere tangent
+	v -= dir * v.dot(dir)
+	return [dir, v]
 
 
 func _physics_process(delta: float) -> void:
@@ -183,10 +263,12 @@ func _physics_process(delta: float) -> void:
 
 	for l in _limbs:
 		var pivot: Node3D = l["pivot"]
+		var joint: Vector3 = l["joint"]
 		var bias: Vector3 = l["bias"]
-		# Strong downward gravity (90%) + subtle outward drape (16%) so arms, legs, ears & tag
-		# fall visibly limp toward the floor at any orientation without clipping straight into the torso!
-		var target_dir := (local_grav * 0.90 + bias * 0.16).normalized()
+		var limb_len: float = float(l["len"])
+		var limb_rad: float = float(l["rad"])
+		# Strong downward gravity (92%) + gentle outward drape (12%) — real body collision prevents all clipping!
+		var target_dir := (local_grav * 0.92 + bias * 0.12).normalized()
 		var cur_dir: Vector3 = l["dir"]
 		var vel: Vector3 = l["vel"]
 		var stiff: float = float(l["stiff"])
@@ -204,6 +286,12 @@ func _physics_process(delta: float) -> void:
 		vel += (tan_dir * (ang * stiff) - vel * damp) * dt
 		cur_dir = (cur_dir + vel * dt).normalized()
 		vel -= cur_dir * vel.dot(cur_dir)
+
+		# Enforce solid torso & head collision so limbs & tag drape cleanly around the plushie with ZERO clipping!
+		var resolved := _resolve_body_collision(joint, cur_dir, vel, limb_len, limb_rad, bias)
+		cur_dir = resolved[0]
+		vel = resolved[1]
+
 		l["dir"] = cur_dir
 		l["vel"] = vel
 
