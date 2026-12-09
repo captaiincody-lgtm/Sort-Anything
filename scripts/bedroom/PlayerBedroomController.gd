@@ -100,8 +100,9 @@ var _bedroom_env: Environment
 var _pillow_fluff_nodes: Array[Dictionary] = []
 var _coffee_sips: int = 0
 
-# Closet + Working Full-Body Mirror + Floor/Wall Puzzle + Randomized Laundry
-var _closet_door_pivot: Node3D
+# Closet (double outward-swinging doors!) + Working Full-Body Mirror + Floor/Wall Puzzle + Randomized Laundry
+var _closet_door_s_pivot: Node3D
+var _closet_door_n_pivot: Node3D
 var _closet_open: bool = false
 var _mirror_viewport: SubViewport
 var _mirror_cam: Camera3D
@@ -367,13 +368,29 @@ func _build_personal_bedroom_furniture() -> void:
 	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.70)
 	var red_plaid := AssetHelper.make_pixel_material("res://assets/textures/props/red_black_plaid.png", 0.90, Vector3(2.2, 2.6, 1.0))
 
-	# 1. CUTE-GOTH BED (West-North corner: solid interactive red & black punk plaid mattress!)
-	_make_static_box(Vector3(1.75, 0.30, 2.25), Vector3(-2.35, 0.22, -1.85), dark_wood)
-	_make_static_box(Vector3(1.85, 1.18, 0.14), Vector3(-2.35, 0.62, -3.02), dark_wood)
-	var bed_mattress := _make_static_box(Vector3(1.62, 0.26, 2.08), Vector3(-2.35, 0.48, -1.85), red_plaid)
-	bed_mattress.collision_layer = 1 | 4
-	bed_mattress.set_meta("bed_interact", true)
-	bed_mattress.set_meta("footstep_surface", "bed")
+	# 1. SOFT, ROUNDED, LIVED-IN CUTE-GOTH BED (sculpted Blender gothic headboard, pillow-top mattress & puffy plaid duvet!)
+	var bed_body := StaticBody3D.new()
+	bed_body.name = "AlicePlushGothBed"
+	bed_body.collision_layer = 1 | 4
+	bed_body.position = Vector3(-2.35, 0.0, -1.85)
+	bed_body.set_meta("bed_interact", true)
+	bed_body.set_meta("footstep_surface", "bed")
+	# Mattress top collider sits right at y = 0.61 so plushies, pillows & footsteps rest cleanly on the plush bed!
+	var bcol_mat := CollisionShape3D.new()
+	var bbox_mat := BoxShape3D.new()
+	bbox_mat.size = Vector3(1.68, 0.61, 2.14)
+	bcol_mat.shape = bbox_mat
+	bcol_mat.position = Vector3(0.0, 0.305, 0.0)
+	bed_body.add_child(bcol_mat)
+	# Headboard backstop collider
+	var bcol_hb := CollisionShape3D.new()
+	var bbox_hb := BoxShape3D.new()
+	bbox_hb.size = Vector3(1.80, 1.24, 0.14)
+	bcol_hb.shape = bbox_hb
+	bcol_hb.position = Vector3(0.0, 0.62, -1.08)
+	bed_body.add_child(bcol_hb)
+	bed_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/goth_bed.glb", Vector3.ONE))
+	add_child(bed_body)
 
 	# Gothic bedside nightstand (interactive!) + interactive glowing skull lamp!
 	var ns_box := _make_static_box(Vector3(0.54, 0.56, 0.50), Vector3(-1.12, 0.28, -2.85), dark_wood)
@@ -758,9 +775,11 @@ func _build_closet_and_working_mirror() -> void:
 
 	_mirror_viewport = SubViewport.new()
 	_mirror_viewport.name = "MirrorViewport"
-	_mirror_viewport.size = Vector2i(384, 804) # Matches physical 0.84m x 1.76m mirror glass aspect ratio!
+	# High-resolution 768x1608 (exact 0.84:1.76 mirror aspect!) + 4x MSAA -> stays razor-sharp even up close!
+	_mirror_viewport.size = Vector2i(768, 1608)
 	_mirror_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	_mirror_viewport.msaa_3d = Viewport.MSAA_2X
+	_mirror_viewport.msaa_3d = Viewport.MSAA_4X
+	_mirror_viewport.scaling_3d_scale = 1.0
 	add_child(_mirror_viewport)
 
 	_mirror_cam = Camera3D.new()
@@ -777,6 +796,7 @@ func _build_closet_and_working_mirror() -> void:
 	var mmat := StandardMaterial3D.new()
 	mmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mmat.albedo_texture = _mirror_viewport.get_texture()
+	mmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	mmat.uv1_scale = Vector3(-1.0, 1.0, 1.0) # True optical mirror horizontal reflection!
 	mmat.uv1_offset = Vector3(1.0, 0.0, 0.0)
 	mq.material = mmat
@@ -786,13 +806,11 @@ func _build_closet_and_working_mirror() -> void:
 	mirror_glass.layers = 1 # Invisible to its own reflection camera so there's zero infinite feedback!
 	add_child(mirror_glass)
 
-	# --- 2. ALICE'S INTERACTIVE CLOSET (East-South corner, z = 2.08, door SHUT by default!) ---
-	# Closet cabinet box (depth 0.72m from x=2.78..3.50, width 1.24m z=1.46..2.70, height 2.44m)
+	# --- 2. ALICE'S INTERACTIVE CLOSET (East-South corner, z = 2.08, TWIN DOUBLE DOORS opening OUTWARD!) ---
 	_make_static_box(Vector3(0.72, 2.46, 0.08), Vector3(3.14, 1.23, 1.46), dark_wood) # North side
 	_make_static_box(Vector3(0.72, 2.46, 0.08), Vector3(3.14, 1.23, 2.70), dark_wood) # South side
 	_make_static_box(Vector3(0.72, 0.10, 1.32), Vector3(3.14, 2.44, 2.08), dark_wood) # Top cap
 
-	# Interior warm closet light + metal clothes rod
 	var rod := MeshInstance3D.new()
 	var rcyl := CylinderMesh.new()
 	rcyl.top_radius = 0.016
@@ -835,25 +853,34 @@ func _build_closet_and_working_mirror() -> void:
 		h_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/hanger_%s.glb" % oid, Vector3.ONE))
 		add_child(h_body)
 
-	# Hinged Closet Door (hinged at South edge z=2.66, x=2.76; SHUT by default, swings outward when opened!)
-	_closet_door_pivot = Node3D.new()
-	_closet_door_pivot.name = "ClosetDoorPivot"
-	_closet_door_pivot.position = Vector3(2.76, 0.0, 2.66)
-	_closet_door_pivot.rotation_degrees.y = 90.0 # Closed flush across z=1.50..2.66!
-	add_child(_closet_door_pivot)
+	# TWIN DOUBLE CLOSET DOORS (hinged at South z=2.66 & North z=1.50; closed flush in center z=2.08, BOTH swing OUTWARD into bedroom -X!)
+	_closet_door_s_pivot = Node3D.new()
+	_closet_door_s_pivot.name = "ClosetDoorSouthPivot"
+	_closet_door_s_pivot.position = Vector3(2.76, 0.0, 2.66)
+	_closet_door_s_pivot.rotation_degrees.y = 90.0 # Closed: local +X -> -Z (z=2.66..2.08); Open: +192 deg -> swings OUTWARD (-X)!
+	add_child(_closet_door_s_pivot)
 
-	var door_body := StaticBody3D.new()
-	door_body.name = "ClosetDoor"
-	door_body.collision_layer = 1 | 4
-	door_body.set_meta("closet_door", true)
-	var dcol := CollisionShape3D.new()
-	var dbox := BoxShape3D.new()
-	dbox.size = Vector3(1.16, 2.36, 0.09)
-	dcol.shape = dbox
-	dcol.position = Vector3(0.58, 1.18, 0.0)
-	door_body.add_child(dcol)
-	door_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/closet_door.glb", Vector3.ONE))
-	_closet_door_pivot.add_child(door_body)
+	_closet_door_n_pivot = Node3D.new()
+	_closet_door_n_pivot.name = "ClosetDoorNorthPivot"
+	_closet_door_n_pivot.position = Vector3(2.76, 0.0, 1.50)
+	_closet_door_n_pivot.rotation_degrees.y = -90.0 # Closed: local +X -> +Z (z=1.50..2.08); Open: -192 deg -> swings OUTWARD (-X)!
+	add_child(_closet_door_n_pivot)
+
+	for pair in [[_closet_door_s_pivot, "ClosetDoorSouth"], [_closet_door_n_pivot, "ClosetDoorNorth"]]:
+		var piv: Node3D = pair[0]
+		var dname: String = pair[1]
+		var door_body := StaticBody3D.new()
+		door_body.name = dname
+		door_body.collision_layer = 1 | 4
+		door_body.set_meta("closet_door", true)
+		var dcol := CollisionShape3D.new()
+		var dbox := BoxShape3D.new()
+		dbox.size = Vector3(0.58, 2.36, 0.08)
+		dcol.shape = dbox
+		dcol.position = Vector3(0.29, 1.18, 0.0)
+		door_body.add_child(dcol)
+		door_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/closet_door_half.glb", Vector3.ONE))
+		piv.add_child(door_body)
 
 
 func _build_floor_and_wall_puzzle() -> void:
@@ -1901,10 +1928,13 @@ func _process(delta: float) -> void:
 
 	var t := Time.get_ticks_msec() * 0.003
 
-	# Smoothly swing Alice's Closet Door open/closed on its hinges!
-	if _closet_door_pivot:
-		var target_deg := -15.0 if _closet_open else 90.0
-		_closet_door_pivot.rotation_degrees.y = lerpf(_closet_door_pivot.rotation_degrees.y, target_deg, clampf(delta * 8.0, 0.0, 1.0))
+	# Smoothly swing BOTH double Closet Doors OUTWARD into the bedroom (-X) when opened!
+	if _closet_door_s_pivot:
+		var target_s := 192.0 if _closet_open else 90.0
+		_closet_door_s_pivot.rotation_degrees.y = lerpf(_closet_door_s_pivot.rotation_degrees.y, target_s, clampf(delta * 8.0, 0.0, 1.0))
+	if _closet_door_n_pivot:
+		var target_n := -192.0 if _closet_open else -90.0
+		_closet_door_n_pivot.rotation_degrees.y = lerpf(_closet_door_n_pivot.rotation_degrees.y, target_n, clampf(delta * 8.0, 0.0, 1.0))
 
 	# Keep Gamer Chair rolling right underneath Alice facing FORWARD (-Z == _player.rotation.y, NO +PI!)
 	if _player.posture_mode == "chair_scoot" and not _ui_open and _gamer_chair_body:
