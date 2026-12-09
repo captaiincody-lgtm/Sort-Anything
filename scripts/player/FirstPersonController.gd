@@ -16,6 +16,9 @@ extends CharacterBody3D
 @export var standing_eye_y: float = 1.58
 @export var crouch_eye_y: float = 1.06
 @export var show_bucket: bool = false # Enables raised sorting hands when holding/interacting with candy
+const AliceAvatar = preload("res://scripts/player/AliceAvatar.gd")
+
+@export var enable_rigged_casual_goth := true
 @export var initial_outfit: String = "" # Empty -> uses GameState.equipped_bedroom_outfit
 
 var input_locked: bool = false
@@ -27,6 +30,7 @@ var posture_mode: String = "normal" # "normal", "bed_sit", "bed_lay", "tummy_puz
 var head: Node3D
 var camera: Camera3D
 
+var _alice_avatar: AliceAvatar
 var _body_root: Node3D
 var _torso_node: Node3D
 var _torso_mesh_slot: Node3D
@@ -271,6 +275,7 @@ func set_outfit(outfit_id: String) -> void:
 	if not GameState.OUTFIT_DEFS.has(outfit_id):
 		outfit_id = "pajamas"
 	current_outfit = outfit_id
+	_sync_alice_avatar_visibility()
 	var base := "res://assets/models/player/outfits/%s" % outfit_id
 
 	_clear_slot_children(_torso_mesh_slot)
@@ -323,12 +328,29 @@ func set_outfit(outfit_id: String) -> void:
 		_head_accessory_slot.add_child(acc)
 
 
+func _sync_alice_avatar_visibility() -> void:
+	var eligible := enable_rigged_casual_goth and current_outfit == "casual_goth" and posture_mode == "normal"
+	if eligible and _alice_avatar == null and ResourceLoader.exists(AliceAvatar.SCENE_PATH):
+		var avatar := AliceAvatar.new()
+		avatar.name = "AliceAvatar"
+		if avatar.build():
+			_alice_avatar = avatar
+			add_child(_alice_avatar)
+		else:
+			avatar.free()
+	if _alice_avatar != null:
+		_alice_avatar.visible = eligible
+	_body_root.visible = _alice_avatar == null or not eligible
+
+
 func set_looking_in_mirror(looking: bool) -> void:
 	_looking_in_mirror = looking
 
 
 func set_posture(mode: String) -> void:
 	posture_mode = mode
+	if _body_root:
+		_sync_alice_avatar_visibility()
 	if mode == "bed_lay":
 		_pitch = deg_to_rad(52.0)
 		head.rotation.x = _pitch
@@ -879,6 +901,12 @@ func _physics_process(delta: float) -> void:
 			_hip_r.rotation.y = lerpf(_hip_r.rotation.y, 0.0, clampf(delta * 14.0, 0.0, 1.0))
 			_hip_r.rotation.z = lerpf(_hip_r.rotation.z, 0.0, clampf(delta * 14.0, 0.0, 1.0))
 			_knee_r.rotation.x = lerpf(_knee_r.rotation.x, target_knee_r, clampf(delta * 14.0, 0.0, 1.0))
+
+	if _alice_avatar != null and _alice_avatar.visible:
+		var local_velocity := global_basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
+		_alice_avatar.update_pose(
+			delta, local_velocity, is_moving, is_on_floor(), _crouch_blend, show_side_arms, _pitch
+		)
 
 	# Animate sculpted first-person hands (pinch, cupped scoop, drop, head-pat!)
 	if _hands_root and _hands_root.visible:
