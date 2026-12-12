@@ -18,7 +18,7 @@ extends CharacterBody3D
 @export var show_bucket: bool = false # Enables raised sorting hands when holding/interacting with candy
 const AliceAvatar = preload("res://scripts/player/AliceAvatar.gd")
 
-@export var enable_rigged_casual_goth := true
+@export var enable_rigged_wardrobe := true
 @export var initial_outfit: String = "" # Empty -> uses GameState.equipped_bedroom_outfit
 
 var input_locked: bool = false
@@ -124,7 +124,16 @@ func _ready() -> void:
 	camera.current = true
 	head.add_child(camera)
 
-	_build_sculpted_pj_body()
+	if enable_rigged_wardrobe and ResourceLoader.exists(AliceAvatar.SCENE_PATH):
+		var avatar := AliceAvatar.new()
+		avatar.name = "AliceAvatar"
+		if avatar.build():
+			_alice_avatar = avatar
+			add_child(avatar)
+		else:
+			avatar.free()
+	if _alice_avatar == null:
+		_build_sculpted_pj_body()
 	_build_sculpted_hands()
 	_build_carried_jar_viewmodel()
 	_build_golden_bar_eat_rig()
@@ -275,7 +284,11 @@ func set_outfit(outfit_id: String) -> void:
 	if not GameState.OUTFIT_DEFS.has(outfit_id):
 		outfit_id = "pajamas"
 	current_outfit = outfit_id
-	_sync_alice_avatar_visibility()
+	_style_sorting_sleeves(outfit_id)
+	if _alice_avatar != null:
+		_alice_avatar.equip(outfit_id)
+		return
+	# Use the original segmented meshes if the wardrobe is disabled or unavailable.
 	var base := "res://assets/models/player/outfits/%s" % outfit_id
 
 	_clear_slot_children(_torso_mesh_slot)
@@ -328,29 +341,12 @@ func set_outfit(outfit_id: String) -> void:
 		_head_accessory_slot.add_child(acc)
 
 
-func _sync_alice_avatar_visibility() -> void:
-	var eligible := enable_rigged_casual_goth and current_outfit == "casual_goth" and posture_mode == "normal"
-	if eligible and _alice_avatar == null and ResourceLoader.exists(AliceAvatar.SCENE_PATH):
-		var avatar := AliceAvatar.new()
-		avatar.name = "AliceAvatar"
-		if avatar.build():
-			_alice_avatar = avatar
-			add_child(_alice_avatar)
-		else:
-			avatar.free()
-	if _alice_avatar != null:
-		_alice_avatar.visible = eligible
-	_body_root.visible = _alice_avatar == null or not eligible
-
-
 func set_looking_in_mirror(looking: bool) -> void:
 	_looking_in_mirror = looking
 
 
 func set_posture(mode: String) -> void:
 	posture_mode = mode
-	if _body_root:
-		_sync_alice_avatar_visibility()
 	if mode == "bed_lay":
 		_pitch = deg_to_rad(52.0)
 		head.rotation.x = _pitch
@@ -360,6 +356,30 @@ func set_posture(mode: String) -> void:
 	elif mode == "normal":
 		_pitch = clampf(_pitch, deg_to_rad(-80.0), deg_to_rad(82.0))
 		head.rotation.x = _pitch
+
+
+# The sorting hands are camera attachments, separate from Alice's skinned arms.
+const SORTING_COLORS := {
+	"casual_goth": [Color("211b29"), Color("be1539")],
+	"halloween": [Color("100d18"), Color("f41e83")],
+	"potion_witch": [Color("391853"), Color("ffbd5b")],
+}
+
+
+func _style_sorting_sleeves(outfit_id: String) -> void:
+	var colors: Array = SORTING_COLORS.get(outfit_id, [])
+	for part in _hands_root.find_children("*", "MeshInstance3D", true, false):
+		var mesh := part as MeshInstance3D
+		var index := ["PJ_Sleeve", "Sleeve_Cuff"].find(String(mesh.name))
+		if index < 0:
+			continue
+		if colors.is_empty():
+			mesh.material_override = null
+		else:
+			var cloth := StandardMaterial3D.new()
+			cloth.albedo_color = colors[index]
+			cloth.roughness = 0.78
+			mesh.material_override = cloth
 
 
 func _build_sculpted_hands() -> void:
@@ -800,7 +820,7 @@ func _physics_process(delta: float) -> void:
 		_shoulder_l.visible = show_side_arms
 		_shoulder_r.visible = show_side_arms
 
-	# Animate Alice's full-body rig across all postures!
+	# Segmented fallback for projects running without the wardrobe GLB.
 	if _body_root and _hip_l and _hip_r and _knee_l and _knee_r:
 		var lerp_t := clampf(delta * 12.0, 0.0, 1.0)
 		_hip_l.position = Vector3(-0.068, 0.90, 0.0)
@@ -905,7 +925,8 @@ func _physics_process(delta: float) -> void:
 	if _alice_avatar != null and _alice_avatar.visible:
 		var local_velocity := global_basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
 		_alice_avatar.update_pose(
-			delta, local_velocity, is_moving, is_on_floor(), _crouch_blend, show_side_arms, _pitch
+			delta, local_velocity, is_moving, is_on_floor(), _crouch_blend, show_side_arms,
+			_pitch, posture_mode, _looking_in_mirror or title_screen_mode
 		)
 
 	# Animate sculpted first-person hands (pinch, cupped scoop, drop, head-pat!)

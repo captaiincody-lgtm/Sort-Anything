@@ -19,7 +19,7 @@ Start on a cozy, colorful **Start Menu (`Sort Anything!`)** overlaid live on **Y
 - **Lived-In Gothic Teenager's Halloween Room (`CandyRoom.tscn`)**:
   - Cozy bed with patchwork quilt, pink throw pillow & sculpted edgy plushies; lava lamp nightstand, skateboard, vinyl crate, comic stack, toy blocks, shaggy rug, **6 jagged death-metal & horror posters**, and pink/purple/amber fairy lights.
   - Detailed coffered dark-wood plank ceiling with vintage chandelier, glow-in-the-dark ceiling stars, and **3 cute Jumping Spiders** safely exploring the recessed ceiling bays.
-  - **Sculpted Blender First-Person Character Model**: Smooth, rounded, non-blocky slim androgynous body in comfy plaid PJs, **barefoot with glossy black toenails**, smooth rounded hands with black nails, and a **one-knee kneeling crouch** (`C` / `Ctrl`) that pulls your knee up into first-person view!
+  - Alice wears the Halloween Goth Corset Costume in the candy room. Hold `C` or `Ctrl` to kneel while sorting.
   - **Retro Wall Telephone (`555-SORT`)**: Pick up the corded handset on the South wall (`[E]` / `[U]`) with DTMF dialing tones to phone in your upgrade orders!
   - **Old Retro CRT Static TV** (**strictly MUTED at 0% by default**; `[E]` turns volume dial) and **Animatronic Frankenstein** (`[E]` Try-Me button).
 - **Tactile Finger-Sorting, Pure Piles & Hireable Helper Rats**:
@@ -33,6 +33,26 @@ Start on a cozy, colorful **Start Menu (`Sort Anything!`)** overlaid live on **Y
   - Carry any 100% sealed Glass Candy Jar to the window sill → a Trick-or-Treater takes their favorite candy with a *"Thank you!"* and leaves one of **18 unique Halloween Trinkets** — added both to your **Two-Page Trinket Binder (`Tab`)** AND as a **3D decoration in your Personal Bedroom**!
 
 ---
+
+## Alice’s wardrobe
+
+![Alice wearing all four outfits in the Godot bedroom](art_pipeline/alice_wardrobe_godot.png)
+
+[View the Blender outfit sheet](art_pipeline/alice_wardrobe.png)
+
+Plaid Goth Pajamas and Goth Band Tee & Plaid Skirt are available in the bedroom from the start.
+Alice wears the Halloween Goth Corset Costume in the Halloween Candy Room and the Midnight Velvet Witch Dress in the Potion Pantry.
+Finish each room to unlock its outfit in the bedroom closet. The game remembers your bedroom selection.
+
+The [Blender source](blender_src/alice_wardrobe.blend) opens in pajamas. For another look, hide the pajamas and show the body, sleeves and optional headwear with the matching outfit ID in the Outliner. Keep AliceHead and AliceArms visible. The export script includes all outfits on the same skeleton, regardless of the preview selection.
+
+Run the following from the project root to rebuild the GLB with Blender 3.6 and test it with Godot 4.7.
+
+```sh
+blender -b blender_src/alice_wardrobe.blend --python-exit-code 1 -P art_pipeline/export_alice_wardrobe.py
+godot --headless --path . --import
+godot --headless --path . --fixed-fps 60 res://tests/alice_wardrobe.tscn
+```
 
 ## Controls (Also Available Anytime in `Esc` Pause Menu)
 
