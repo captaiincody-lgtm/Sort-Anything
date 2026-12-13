@@ -8,6 +8,84 @@ const POSTURES := {
 	"bed_lay": &"BedLay", "tummy_puzzle": &"Puzzle",
 }
 
+# Blender-verified anatomical prone forearm-crawl poses (rest-relative quaternions).
+# Keeps pelvis, thighs, shins & feet resting cleanly ON TOP of the floor (ZERO clipping!)
+# while elbows, forearms, and flat palms-down hands rest naturally in front of Alice's view.
+const PRONE_BONES := [
+	"Hips", "Clavicle.L", "Clavicle.R",
+	"Spine", "Chest", "Neck", "Head",
+	"UpperArm.L", "Forearm.L", "Hand.L",
+	"UpperArm.R", "Forearm.R", "Hand.R",
+	"Thigh.L", "Shin.L", "Foot.L",
+	"Thigh.R", "Shin.R", "Foot.R",
+]
+
+const PRONE_IDLE: Dictionary = {
+	"Hips": Quaternion.IDENTITY,
+	"Clavicle.L": Quaternion.IDENTITY,
+	"Clavicle.R": Quaternion.IDENTITY,
+	"Spine": Quaternion(-0.09585, +0.00000, +0.00000, +0.99540),
+	"Chest": Quaternion(-0.12187, +0.00000, +0.00000, +0.99255),
+	"Neck": Quaternion(-0.20791, +0.00000, +0.00000, +0.97815),
+	"Head": Quaternion(-0.30902, +0.00000, +0.00000, +0.95106),
+	"UpperArm.L": Quaternion(-0.73884, -0.28019, -0.27450, +0.54796),
+	"Forearm.L": Quaternion(-0.29754, +0.75544, -0.09868, +0.57537),
+	"Hand.L": Quaternion(-0.03031, +0.10431, -0.05654, +0.99247),
+	"UpperArm.R": Quaternion(-0.73884, +0.28019, +0.27450, +0.54796),
+	"Forearm.R": Quaternion(-0.29754, -0.75544, +0.09868, +0.57537),
+	"Hand.R": Quaternion(-0.03031, -0.10431, +0.05654, +0.99247),
+	"Thigh.L": Quaternion(-0.03383, +0.00368, -0.04000, +0.99862),
+	"Shin.L": Quaternion(+0.01744, +0.00048, +0.00045, +0.99985),
+	"Foot.L": Quaternion(+0.32557, +0.00000, -0.00000, +0.94552),
+	"Thigh.R": Quaternion(-0.03383, -0.00478, +0.03988, +0.99862),
+	"Shin.R": Quaternion(+0.01744, -0.00048, -0.00047, +0.99985),
+	"Foot.R": Quaternion(+0.32557, +0.00000, -0.00000, +0.94552),
+}
+
+const PRONE_REACH_L: Dictionary = {
+	"Hips": Quaternion.IDENTITY,
+	"Clavicle.L": Quaternion.IDENTITY,
+	"Clavicle.R": Quaternion.IDENTITY,
+	"Spine": Quaternion(-0.09582, +0.00367, -0.02150, +0.99516),
+	"Chest": Quaternion(-0.12181, +0.00372, -0.03031, +0.99208),
+	"Neck": Quaternion(-0.20791, +0.00000, +0.00000, +0.97815),
+	"Head": Quaternion(-0.30902, +0.00000, +0.00000, +0.95106),
+	"UpperArm.L": Quaternion(-0.77783, -0.18084, -0.38690, +0.46107),
+	"Forearm.L": Quaternion(-0.21049, +0.71844, -0.06375, +0.65990),
+	"Hand.L": Quaternion(-0.03744, +0.10437, -0.04062, +0.99300),
+	"UpperArm.R": Quaternion(-0.66370, +0.34962, +0.23446, +0.61830),
+	"Forearm.R": Quaternion(-0.37162, -0.72582, +0.15640, +0.55733),
+	"Hand.R": Quaternion(-0.03031, -0.10431, +0.05654, +0.99247),
+	"Thigh.L": Quaternion(-0.03383, +0.00368, -0.04000, +0.99862),
+	"Shin.L": Quaternion(+0.01744, +0.00048, +0.00045, +0.99985),
+	"Foot.L": Quaternion(+0.32557, +0.00000, -0.00000, +0.94552),
+	"Thigh.R": Quaternion(-0.03211, -0.01366, +0.10013, +0.99436),
+	"Shin.R": Quaternion(+0.01641, -0.00191, -0.03707, +0.99918),
+	"Foot.R": Quaternion(+0.32557, +0.00000, -0.00000, +0.94552),
+}
+
+const PRONE_REACH_R: Dictionary = {
+	"Hips": Quaternion.IDENTITY,
+	"Clavicle.L": Quaternion.IDENTITY,
+	"Clavicle.R": Quaternion.IDENTITY,
+	"Spine": Quaternion(-0.09582, -0.00367, +0.02150, +0.99516),
+	"Chest": Quaternion(-0.12181, -0.00372, +0.03031, +0.99208),
+	"Neck": Quaternion(-0.20791, +0.00000, +0.00000, +0.97815),
+	"Head": Quaternion(-0.30902, +0.00000, +0.00000, +0.95106),
+	"UpperArm.L": Quaternion(-0.66370, -0.34962, -0.23446, +0.61830),
+	"Forearm.L": Quaternion(-0.37162, +0.72582, -0.15640, +0.55733),
+	"Hand.L": Quaternion(-0.03031, +0.10431, -0.05654, +0.99247),
+	"UpperArm.R": Quaternion(-0.77783, +0.18084, +0.38690, +0.46107),
+	"Forearm.R": Quaternion(-0.21049, -0.71844, +0.06375, +0.65990),
+	"Hand.R": Quaternion(-0.03744, -0.10437, +0.04062, +0.99300),
+	"Thigh.L": Quaternion(-0.03210, +0.01086, -0.10048, +0.99436),
+	"Shin.L": Quaternion(+0.01641, +0.00286, +0.03700, +0.99918),
+	"Foot.L": Quaternion(+0.32557, +0.00000, -0.00000, +0.94552),
+	"Thigh.R": Quaternion(-0.03383, -0.00478, +0.03988, +0.99862),
+	"Shin.R": Quaternion(+0.01744, -0.00048, -0.00047, +0.99985),
+	"Foot.R": Quaternion(+0.32557, +0.00000, -0.00000, +0.94552),
+}
+
 var _model: Node3D
 var _animator: AnimationPlayer
 var _arms: GeometryInstance3D
@@ -16,16 +94,7 @@ var _head: MeshInstance3D
 var _skeleton: Skeleton3D
 var _head_index := -1
 var _neck_index := -1
-var _upper_arm_l := -1
-var _forearm_l := -1
-var _hand_l := -1
-var _upper_arm_r := -1
-var _forearm_r := -1
-var _hand_r := -1
-var _thigh_l := -1
-var _shin_l := -1
-var _thigh_r := -1
-var _shin_r := -1
+var _bone_indices: Dictionary = {}
 
 var _clip: StringName
 var _parts: Dictionary = {}
@@ -34,6 +103,7 @@ var _blink := -1
 var _smile := -1
 var _blink_timer := 2.5
 var _crawl_t := 0.0
+var _crawl_amp := 0.0
 var _prone_blend := 0.0
 var _bone_prev_poses: Dictionary = {} # bone_idx -> Quaternion before override
 var _mirror_yaw := 0.0
@@ -70,16 +140,9 @@ func build() -> bool:
 	_head.layers = 2
 	_head_index = _skeleton.find_bone("Head")
 	_neck_index = _skeleton.find_bone("Neck")
-	_upper_arm_l = _skeleton.find_bone("UpperArm.L")
-	_forearm_l = _skeleton.find_bone("Forearm.L")
-	_hand_l = _skeleton.find_bone("Hand.L")
-	_upper_arm_r = _skeleton.find_bone("UpperArm.R")
-	_forearm_r = _skeleton.find_bone("Forearm.R")
-	_hand_r = _skeleton.find_bone("Hand.R")
-	_thigh_l = _skeleton.find_bone("Thigh.L")
-	_shin_l = _skeleton.find_bone("Shin.L")
-	_thigh_r = _skeleton.find_bone("Thigh.R")
-	_shin_r = _skeleton.find_bone("Shin.R")
+	_bone_indices.clear()
+	for bname in PRONE_BONES:
+		_bone_indices[bname] = _skeleton.find_bone(bname)
 	_blink = _head.find_blend_shape_by_name("Blink")
 	_smile = _head.find_blend_shape_by_name("Smile")
 	for id in GameState.OUTFIT_DEFS:
@@ -139,7 +202,7 @@ func get_head_forward_local() -> Vector3:
 	return (p1 - p0).normalized()
 
 
-func _apply_bone_override(bone_idx: int, q: Quaternion, replace_anim: bool = false) -> void:
+func _apply_bone_override(bone_idx: int, q: Quaternion, replace_anim: bool = false, blend: float = 1.0) -> void:
 	if bone_idx < 0:
 		return
 	var cur := _skeleton.get_bone_pose_rotation(bone_idx)
@@ -147,9 +210,10 @@ func _apply_bone_override(bone_idx: int, q: Quaternion, replace_anim: bool = fal
 		_bone_prev_poses[bone_idx] = cur
 	if replace_anim:
 		var rest_q := _skeleton.get_bone_rest(bone_idx).basis.get_rotation_quaternion()
-		_skeleton.set_bone_pose_rotation(bone_idx, rest_q * q)
+		var target_q := (rest_q * q).normalized()
+		_skeleton.set_bone_pose_rotation(bone_idx, cur.slerp(target_q, clampf(blend, 0.0, 1.0)))
 	else:
-		_skeleton.set_bone_pose_rotation(bone_idx, cur * q)
+		_skeleton.set_bone_pose_rotation(bone_idx, (cur * q).normalized())
 
 
 func _clear_bone_overrides() -> void:
@@ -174,11 +238,12 @@ func _update_posture(posture: String, weight: float, crawl_phase: float = 0.0) -
 			var hips := Vector3(0, 0.18, -0.41) if lying else Vector3(0, 0.10, 0.35)
 			offset = hips - Vector3(0, 0.917, 0.13).rotated(Vector3.RIGHT, angle)
 		"prone_crawl":
-			# Belly-crawl with gentle chest lift so Alice's torso clears the floor & her head looks forward!
-			angle = -1.40
-			var hips := Vector3(0.0, 0.155, 0.56)
+			# Exact flat prone alignment (-PI/2) so pelvis, thighs, shins & feet rest 100% ON TOP of the floor (zero clipping!)
+			# while the Spine+Chest arch lifts Alice's upper chest & head naturally forward!
+			angle = -PI * 0.5
+			var hips := Vector3(0.0, 0.115, 0.42)
 			offset = hips - Vector3(0.0, 0.917, 0.13).rotated(Vector3.RIGHT, angle)
-			roll = sin(crawl_phase) * 0.055
+			roll = sin(crawl_phase) * 0.025 * _crawl_amp
 	position = position.lerp(offset, weight)
 	rotation.x = lerpf(rotation.x, angle, weight)
 	rotation.z = lerpf(rotation.z, roll, weight)
@@ -190,12 +255,13 @@ func update_pose(
 	mirror_look_dir_local: Vector3 = Vector3.ZERO
 ) -> void:
 	var is_prone_posture := (posture == "prone_crawl")
-	# Always show Alice's arms & sleeves in 1st-person POV when crawling prone so her hands on the floor are visible!
+	# Always show Alice's arms & sleeves in 1st-person POV when crawling prone so her forearms/palms on the floor are visible!
 	_arms.layers = 3 if (show_arms or is_prone_posture) else 2
 	if _sleeves:
 		_sleeves.layers = _arms.layers
 	if is_prone_posture and moving:
-		_crawl_t += delta * 6.4
+		_crawl_t += delta * 5.8
+	_crawl_amp = lerpf(_crawl_amp, 1.0 if (is_prone_posture and moving) else 0.0, clampf(delta * 8.0, 0.0, 1.0))
 	_prone_blend = lerpf(_prone_blend, 1.0 if is_prone_posture else 0.0, 1.0 if _clip == &"" else clampf(delta * 12.0, 0.0, 1.0))
 	_update_posture(posture, 1.0 if _clip == &"" else minf(delta * 12.0, 1.0), _crawl_t)
 
@@ -241,39 +307,28 @@ func update_pose(
 
 	if _prone_blend > 0.01:
 		var pb := _prone_blend
-		var c_sin := sin(_crawl_t)
-		var c_cos := cos(_crawl_t)
-		var move_amp := 1.0 if moving else 0.12
-
-		# 1. Lift Neck & Head comfortably UP so Alice looks level & straight ahead where she's crawling!
-		var neck_up := -0.54 * pb
-		var head_up := (-0.82 + clampf(-look_pitch * 0.36, -0.28, 0.32)) * pb
-		if mirror_look_dir_local.length_squared() > 0.01:
-			head_up += (-_mirror_pitch * 0.35) * pb
-		_apply_bone_override(_neck_index, Quaternion.from_euler(Vector3(neck_up, _mirror_yaw * 0.30, 0.0)), true)
-		_apply_bone_override(_head_index, Quaternion.from_euler(Vector3(head_up, _mirror_yaw * 0.65, 0.0)), true)
-
-		# 2. Reach BOTH arms symmetrically FORWARD ahead of shoulders so forearms & palms rest CLEANLY ON THE FLOOR
-		#    (visible in 1st-person POV, y ≈ +0.05m..+0.12m, ZERO clipping through y = 0!)
-		var reach_l := c_sin * 0.14 * move_amp
-		var reach_r := -c_sin * 0.14 * move_amp
-		var lift_l := maxf(0.0, c_cos) * 0.08 * move_amp
-		var lift_r := maxf(0.0, -c_cos) * 0.08 * move_amp
-
-		_apply_bone_override(_upper_arm_l, Quaternion.from_euler(Vector3((-2.54 - reach_l + lift_l) * pb, 0.12 * pb, -0.34 * pb)), true)
-		_apply_bone_override(_upper_arm_r, Quaternion.from_euler(Vector3((-2.64 - reach_r + lift_r) * pb, -0.12 * pb, 0.34 * pb)), true)
-		_apply_bone_override(_forearm_l, Quaternion.from_euler(Vector3((0.12 - lift_l * 0.4) * pb, 0.0, 0.32 * pb)), true)
-		_apply_bone_override(_forearm_r, Quaternion.from_euler(Vector3((0.16 - lift_r * 0.4) * pb, 0.0, -0.32 * pb)), true)
-		_apply_bone_override(_hand_l, Quaternion.from_euler(Vector3(0.42 * pb, 0.0, 0.0)), true)
-		_apply_bone_override(_hand_r, Quaternion.from_euler(Vector3(0.42 * pb, 0.0, 0.0)), true)
-
-		# 3. Gentle alternating knee-crawl behind Alice (bent slightly UP so shins/feet never sink into floor)
-		var leg_l := maxf(0.0, -c_sin) * 0.24 * move_amp
-		var leg_r := maxf(0.0, c_sin) * 0.24 * move_amp
-		_apply_bone_override(_thigh_l, Quaternion.from_euler(Vector3((-0.06 - leg_l * 0.35) * pb, 0.0, -0.10 * pb)), true)
-		_apply_bone_override(_thigh_r, Quaternion.from_euler(Vector3((-0.06 - leg_r * 0.35) * pb, 0.0, 0.10 * pb)), true)
-		_apply_bone_override(_shin_l, Quaternion.from_euler(Vector3((-0.24 - leg_l * 0.6) * pb, 0.0, 0.0)), true)
-		_apply_bone_override(_shin_r, Quaternion.from_euler(Vector3((-0.24 - leg_r * 0.6) * pb, 0.0, 0.0)), true)
+		var c_phase := sin(_crawl_t) * _crawl_amp
+		for bname in PRONE_BONES:
+			var bidx: int = int(_bone_indices.get(bname, -1))
+			if bidx < 0:
+				continue
+			var q_idle: Quaternion = PRONE_IDLE[bname]
+			var q_target := q_idle
+			if c_phase > 0.001:
+				q_target = q_idle.slerp(PRONE_REACH_L[bname], c_phase)
+			elif c_phase < -0.001:
+				q_target = q_idle.slerp(PRONE_REACH_R[bname], -c_phase)
+			# Layer gentle live head look-pitch & mirror eye-contact right on top of the anatomical prone head pose!
+			if bname == "Neck":
+				var extra_n := Quaternion.from_euler(Vector3(0.0, _mirror_yaw * 0.30, 0.0))
+				q_target = (q_target * extra_n).normalized()
+			elif bname == "Head":
+				var extra_pitch := clampf(-look_pitch * 0.32, -0.26, 0.28)
+				if mirror_look_dir_local.length_squared() > 0.01:
+					extra_pitch += -_mirror_pitch * 0.32
+				var extra_h := Quaternion.from_euler(Vector3(extra_pitch, _mirror_yaw * 0.65, 0.0))
+				q_target = (q_target * extra_h).normalized()
+			_apply_bone_override(bidx, q_target, true, pb)
 	else:
 		# Standing / Seated / Mirror Eye Contact head tracking!
 		var pitch_rad := clampf(-look_pitch * 0.48, -0.42, 0.42)
