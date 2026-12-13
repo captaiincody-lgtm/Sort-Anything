@@ -44,7 +44,7 @@ const OUTFIT_DEFS: Dictionary = {
 		"name": "Mermaid Goth Diving Suit",
 		"room_req": "aquarium_gallery",
 		"room_label": "Aquarium Gallery",
-		"desc": "Iridescent mermaid-scale wetsuit, calf fins, seashell trim & pink dive goggles",
+		"desc": "Pearl shell swim top, iridescent scale leggings, fins, goggles & snorkel",
 	},
 }
 
