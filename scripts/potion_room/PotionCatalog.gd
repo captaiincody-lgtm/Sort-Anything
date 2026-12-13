@@ -1,8 +1,8 @@
 class_name PotionCatalog
 extends RefCounted
 
-## Catalog of 8 glowing mystical potions for Room 2: The Potion Pantry!
-## Each potion maps to a uniquely sculpted Giant Stylized Collector Vial.
+## Catalog of 8 glowing mystical potions + 5 distinct Blender-sculpted apothecary vial shapes
+## (holding 2, 3, 4, 5, and 6 doses respectively) for Room 2: The Cozy Alchemist's Potion Library!
 
 const POTIONS: Array[Dictionary] = [
 	{
@@ -63,6 +63,69 @@ const POTIONS: Array[Dictionary] = [
 	},
 ]
 
+const VIAL_SHAPES: Array[Dictionary] = [
+	{
+		"id": "teardrop",
+		"name": "Teardrop Vial",
+		"capacity": 2,
+		"glb": "res://assets/models/potions/vial_teardrop.glb",
+		"col_h": 0.26,
+		"col_r": 0.082,
+		"badge_y": 0.265,
+		"layer_y": [0.044, 0.094],
+		"layer_r": [0.056, 0.046],
+		"layer_h": 0.043,
+	},
+	{
+		"id": "round",
+		"name": "Alchemist Flask",
+		"capacity": 3,
+		"glb": "res://assets/models/potions/vial_round.glb",
+		"col_h": 0.30,
+		"col_r": 0.086,
+		"badge_y": 0.305,
+		"layer_y": [0.046, 0.092, 0.136],
+		"layer_r": [0.062, 0.065, 0.054],
+		"layer_h": 0.041,
+	},
+	{
+		"id": "cylinder",
+		"name": "Apothecary Tube",
+		"capacity": 4,
+		"glb": "res://assets/models/potions/vial_cylinder.glb",
+		"col_h": 0.37,
+		"col_r": 0.078,
+		"badge_y": 0.375,
+		"layer_y": [0.044, 0.096, 0.148, 0.200],
+		"layer_r": [0.047, 0.047, 0.047, 0.047],
+		"layer_h": 0.047,
+	},
+	{
+		"id": "diamond",
+		"name": "Crystal Decanter",
+		"capacity": 5,
+		"glb": "res://assets/models/potions/vial_diamond.glb",
+		"col_h": 0.40,
+		"col_r": 0.088,
+		"badge_y": 0.405,
+		"layer_y": [0.046, 0.092, 0.138, 0.184, 0.228],
+		"layer_r": [0.048, 0.060, 0.064, 0.056, 0.044],
+		"layer_h": 0.041,
+	},
+	{
+		"id": "tall_urn",
+		"name": "Spire Carafe",
+		"capacity": 6,
+		"glb": "res://assets/models/potions/vial_tall_urn.glb",
+		"col_h": 0.47,
+		"col_r": 0.086,
+		"badge_y": 0.475,
+		"layer_y": [0.066, 0.116, 0.166, 0.216, 0.266, 0.314],
+		"layer_r": [0.052, 0.058, 0.056, 0.045, 0.054, 0.045],
+		"layer_h": 0.044,
+	},
+]
+
 
 static func get_by_index(idx: int) -> Dictionary:
 	if idx < 0 or idx >= POTIONS.size():
@@ -76,3 +139,9 @@ static func get_color(idx: int) -> Color:
 
 static func get_potion_name(idx: int) -> String:
 	return str(get_by_index(idx)["name"])
+
+
+static func get_shape_def(shape_idx: int) -> Dictionary:
+	if shape_idx < 0 or shape_idx >= VIAL_SHAPES.size():
+		return VIAL_SHAPES[2]
+	return VIAL_SHAPES[shape_idx]

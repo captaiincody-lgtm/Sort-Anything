@@ -26,7 +26,7 @@ func check_outfit(id: String) -> void:
 	check(player.get_node("AliceAvatar") == avatar, "Rig was replaced")
 	for other in GameState.OUTFIT_DEFS:
 		for suffix in ["_body", "_sleeves", "_headwear"]:
-			if suffix == "_headwear" and other not in ["potion_witch", "halloween"]:
+			if suffix == "_headwear" and other not in ["potion_witch", "halloween", "mermaid_diver"]:
 				continue
 			var item := piece(other + suffix)
 			check(item != null and item.is_visible_in_tree() == (other == id), other + suffix + " visibility")

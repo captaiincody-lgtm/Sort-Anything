@@ -225,17 +225,23 @@ func _build_cute_ceiling_jumping_spiders() -> void:
 		})
 
 
+const DEFAULT_RAT_DROP_SPOTS: Array[Vector3] = [
+	Vector3(-2.12, 0.02, -4.95), # Right in front of Left Candy Jar bookcase bay!
+	Vector3( 0.00, 0.02, -4.95), # Right in front of Center Candy Jar bookcase bay!
+	Vector3( 2.12, 0.02, -4.95), # Right in front of Right Candy Jar bookcase bay!
+]
+
+
 func _build_bedroom_rats() -> void:
 	"""3 bedroom mouse-holes with cute interactive Rats!
-	- Cheddar's mouse-hole is tucked behind the wooden dresser, and he stands right ON TOP of the dresser
-	  looking at you inquisitively with cute head-tilts!
-	- Strictly respects GameState.get_helper_rat_count() so ONLY 1 rat helps until you unlock Rat #2 & #3!"""
+	- Default drop-off spots sit right in front of the 3 North Candy Jar bookcase bays so piles are
+	  super convenient to scoop straight into jars, and players can relocate any rat's drop spot!"""
 	var hole_defs := [
 		{
 			"home": Vector3(-6.75, 0.0, -2.5),
 			"hole_pos": Vector3(-7.11, 0.12, -2.5),
 			"floor_entry": Vector3(-6.75, 0.0, -2.5),
-			"pile": Vector3(-3.3, 0.02, -4.2),
+			"pile": DEFAULT_RAT_DROP_SPOTS[0],
 			"on_dresser": false,
 		},
 		{
@@ -243,14 +249,14 @@ func _build_bedroom_rats() -> void:
 			"home": Vector3(-6.44, 0.85, 3.10),
 			"hole_pos": Vector3(-7.11, 0.12, 3.60),
 			"floor_entry": Vector3(-5.78, 0.0, 3.10),
-			"pile": Vector3(-0.2, 0.02, -4.2),
+			"pile": DEFAULT_RAT_DROP_SPOTS[1],
 			"on_dresser": true,
 		},
 		{
 			"home": Vector3(6.75, 0.0, -2.8),
 			"hole_pos": Vector3(7.11, 0.12, -2.8),
 			"floor_entry": Vector3(6.75, 0.0, -2.8),
-			"pile": Vector3(2.5, 0.02, -4.2),
+			"pile": DEFAULT_RAT_DROP_SPOTS[2],
 			"on_dresser": false,
 		},
 	]
@@ -262,6 +268,8 @@ func _build_bedroom_rats() -> void:
 		var hd: Dictionary = hole_defs[i]
 		var hpos: Vector3 = hd["home"]
 		var on_dresser: bool = bool(hd["on_dresser"])
+		var saved_drop = GameState.get_rat_drop_spot(i)
+		var drop_spot: Vector3 = saved_drop if saved_drop is Vector3 else hd["pile"]
 
 		# Visual Mouse-Hole along the baseboard (Cheddar's stays tucked behind the dresser!)
 		var hole_body := StaticBody3D.new()
@@ -342,6 +350,53 @@ func _build_bedroom_rats() -> void:
 
 		add_child(rat_body)
 
+		# Interactive Floor Drop-Off Spot Marker (shown once this rat is hired — movable by player!)
+		var pad_body := StaticBody3D.new()
+		pad_body.name = "RatDropPad_%s" % RAT_NAMES[i]
+		pad_body.collision_layer = 0 # Enabled to 4 when hired!
+		pad_body.position = Vector3(drop_spot.x, 0.014, drop_spot.z)
+		pad_body.visible = false
+		pad_body.set_meta("rat_drop_pad", {"decor": self, "rat_idx": i})
+		var pcol := CollisionShape3D.new()
+		var pcyl := CylinderShape3D.new()
+		pcyl.radius = 0.34
+		pcyl.height = 0.08
+		pcol.shape = pcyl
+		pcol.position = Vector3(0.0, 0.04, 0.0)
+		pad_body.add_child(pcol)
+
+		var pad_ring := MeshInstance3D.new()
+		var pr_m := TorusMesh.new()
+		pr_m.inner_radius = 0.25
+		pr_m.outer_radius = 0.30
+		var pad_col := RAT_BANDANA_COLORS[i % RAT_BANDANA_COLORS.size()]
+		var pr_mat := StandardMaterial3D.new()
+		pr_mat.albedo_color = pad_col
+		pr_mat.emission_enabled = true
+		pr_mat.emission = pad_col
+		pr_mat.emission_energy_multiplier = 0.95
+		pr_m.material = pr_mat
+		pad_ring.mesh = pr_m
+		pad_body.add_child(pad_ring)
+
+		var pad_disc := MeshInstance3D.new()
+		var pd_m := CylinderMesh.new()
+		pd_m.top_radius = 0.25
+		pd_m.bottom_radius = 0.25
+		pd_m.height = 0.008
+		var pd_mat := StandardMaterial3D.new()
+		pd_mat.albedo_color = Color(pad_col.r, pad_col.g, pad_col.b, 0.22)
+		pd_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pd_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pd_m.material = pd_mat
+		pad_disc.mesh = pd_m
+		pad_body.add_child(pad_disc)
+		add_child(pad_body)
+
+		var pad_lbl_id := -1
+		if _world_labels != null:
+			pad_lbl_id = _world_labels.register_label(pad_body, Vector3(0.0, 0.28, 0.0), "", 11, pad_col.lightened(0.25), 6.2, true)
+
 		var lbl_id := -1
 		if _world_labels != null:
 			var init_txt := "%s (On the Dresser!)" % RAT_NAMES[i] if on_dresser else "%s (Mouse-Hole Rat)" % RAT_NAMES[i]
@@ -354,10 +409,14 @@ func _build_bedroom_rats() -> void:
 			"bandana": bandana,
 			"hearts": hearts,
 			"label_id": lbl_id,
+			"pad_node": pad_body,
+			"pad_ring": pad_ring,
+			"pad_disc": pad_disc,
+			"pad_label_id": pad_lbl_id,
 			"home": hpos,
 			"floor_entry": hd["floor_entry"],
 			"on_dresser": on_dresser,
-			"pile_pos": hd["pile"],
+			"pile_pos": drop_spot,
 			"hired": false,
 			"target_type": -1,
 			"state": "peeking",
@@ -536,6 +595,53 @@ func interact_with_rat(rat_idx: int, held_candy_type: int = -1) -> Dictionary:
 	}
 
 
+func _tint_rat_drop_pad(r: Dictionary, col: Color) -> void:
+	var pr: MeshInstance3D = r.get("pad_ring")
+	if pr and pr.mesh and pr.mesh.material is StandardMaterial3D:
+		var m := pr.mesh.material as StandardMaterial3D
+		m.albedo_color = col
+		m.emission = col
+	var pd: MeshInstance3D = r.get("pad_disc")
+	if pd and pd.mesh and pd.mesh.material is StandardMaterial3D:
+		var dm := pd.mesh.material as StandardMaterial3D
+		dm.albedo_color = Color(col.r, col.g, col.b, 0.22)
+
+
+func get_rat_drop_spot(rat_idx: int) -> Vector3:
+	if rat_idx < 0 or rat_idx >= _rats.size():
+		return Vector3(0.0, 0.02, -4.95)
+	return Vector3(_rats[rat_idx]["pile_pos"])
+
+
+func set_rat_drop_spot(rat_idx: int, new_pos: Vector3) -> void:
+	if rat_idx < 0 or rat_idx >= _rats.size():
+		return
+	var r: Dictionary = _rats[rat_idx]
+	var clamped := Vector3(clampf(new_pos.x, -5.6, 5.6), 0.02, clampf(new_pos.z, -5.15, 4.95))
+	r["pile_pos"] = clamped
+	var pad: StaticBody3D = r.get("pad_node")
+	if pad:
+		pad.position = Vector3(clamped.x, 0.014, clamped.z)
+	GameState.set_rat_drop_spot(rat_idx, clamped)
+	_update_rat_label(r)
+	SoundManager.play_sfx("candy_drop", 1.18, -5.0)
+
+
+func reset_rat_drop_spot(rat_idx: int) -> Vector3:
+	if rat_idx < 0 or rat_idx >= _rats.size():
+		return Vector3(0.0, 0.02, -4.95)
+	var def_pos := DEFAULT_RAT_DROP_SPOTS[rat_idx % DEFAULT_RAT_DROP_SPOTS.size()]
+	var r: Dictionary = _rats[rat_idx]
+	r["pile_pos"] = def_pos
+	var pad: StaticBody3D = r.get("pad_node")
+	if pad:
+		pad.position = Vector3(def_pos.x, 0.014, def_pos.z)
+	GameState.clear_rat_drop_spot(rat_idx)
+	_update_rat_label(r)
+	SoundManager.play_sfx("candy_drop", 1.05, -5.0)
+	return def_pos
+
+
 func _activate_helper_rat(r: Dictionary, with_pat: bool) -> void:
 	# Release any mischievously carried candy first
 	for cid in r["carried_cids"]:
@@ -544,11 +650,16 @@ func _activate_helper_rat(r: Dictionary, with_pat: bool) -> void:
 
 	r["hired"] = true
 	(r["bandana"] as MeshInstance3D).visible = true
+	var pad: StaticBody3D = r.get("pad_node")
+	if pad:
+		pad.visible = true
+		pad.collision_layer = 4
 	var node: Node3D = r["node"]
 	node.visible = true
 	node.rotation.x = 0.0
 	node.rotation.z = 0.0
 	_pick_new_type_for_rat(r)
+	GameState.check_progress_badges()
 
 	# If Cheddar is standing on top of the dresser, let him joyfully hop down to the floor first!
 	if bool(r["on_dresser"]) and node.position.y > 0.25:
@@ -578,77 +689,17 @@ func _play_rat_pat_effect(r: Dictionary) -> void:
 	SoundManager.play_sfx("rat_pat", randf_range(0.95, 1.08), -1.0)
 
 
-const RAT_PILE_SPOTS: Array[Vector3] = [
-	Vector3(-4.2, 0.02, -4.4),
-	Vector3(-2.1, 0.02, -4.4),
-	Vector3( 0.0, 0.02, -4.4),
-	Vector3( 2.1, 0.02, -4.4),
-	Vector3( 4.2, 0.02, -4.4),
-	Vector3(-4.2, 0.02, -2.5),
-	Vector3(-2.1, 0.02, -2.5),
-	Vector3( 0.0, 0.02, -2.5),
-	Vector3( 2.1, 0.02, -2.5),
-	Vector3( 4.2, 0.02, -2.5),
-	Vector3(-4.2, 0.02,  3.8),
-	Vector3(-2.1, 0.02,  3.8),
-	Vector3( 0.0, 0.02,  3.8),
-	Vector3( 2.1, 0.02,  3.8),
-	Vector3( 4.2, 0.02,  3.8),
-]
-
-
-func _is_spot_too_close_to_other_rat(r: Dictionary, pos: Vector3, min_dist: float = 1.75) -> bool:
-	for other in _rats:
-		if other["idx"] == r["idx"] or not other["hired"]:
-			continue
-		var op: Vector3 = other["pile_pos"]
-		if Vector2(op.x - pos.x, op.z - pos.z).length() < min_dist:
-			return true
-	return false
-
-
 func _choose_clean_pile_spot_for_rat(r: Dictionary) -> void:
-	"""Picks a spacious, foreign-candy-free floor spot (>= 1.75m from other rats and well outside
-	GameState.get_pile_radius()) so every rat-sorted pile stays 100% pure and effortlessly scoopable!"""
-	if not _candy_mgr:
-		return
+	"""Respects the rat's set Drop-Off Spot (defaults right in front of the Candy Jar shelves,
+	or wherever the player placed it!) and keeps its visual floor pad synced."""
+	var pad: StaticBody3D = r.get("pad_node")
+	var pile_p: Vector3 = r["pile_pos"]
+	if pad:
+		pad.position = Vector3(pile_p.x, 0.014, pile_p.z)
 	var t_idx: int = int(r["target_type"])
-	if t_idx < 0:
-		return
-	var clear_r := maxf(1.25, GameState.get_pile_radius() + 0.55)
-
-	# 1. If rat's current pile spot is already clean & well-separated, keep adding neatly to it!
-	var cur_p: Vector3 = r["pile_pos"]
-	if not _is_spot_too_close_to_other_rat(r, cur_p, 1.70) and not _candy_mgr.has_foreign_candy_near(cur_p, t_idx, clear_r):
-		return
-
-	# 2. Prefer an existing clean pure pile of this exact type at any candidate spot!
-	for sp in RAT_PILE_SPOTS:
-		if _is_spot_too_close_to_other_rat(r, sp, 1.70):
-			continue
-		if _candy_mgr.has_foreign_candy_near(sp, t_idx, clear_r):
-			continue
-		var info := _candy_mgr.inspect_floor_pile(sp)
-		if info["valid"] and int(info["type_idx"]) == t_idx and int(info["count"]) < GameState.get_hand_scoop_capacity():
-			r["pile_pos"] = sp
-			return
-
-	# 3. Otherwise pick a completely clean open spot with zero foreign candies nearby!
-	var start_off: int = int(r["idx"]) * 5
-	for k in range(RAT_PILE_SPOTS.size()):
-		var sp: Vector3 = RAT_PILE_SPOTS[(start_off + k) % RAT_PILE_SPOTS.size()]
-		if _is_spot_too_close_to_other_rat(r, sp, 1.70):
-			continue
-		if not _candy_mgr.has_foreign_candy_near(sp, t_idx, clear_r):
-			r["pile_pos"] = sp
-			return
-
-	# 4. Relaxed fallback (still keeps >= 0.95m clearance from foreign candies so scoops stay pure!)
-	for k in range(RAT_PILE_SPOTS.size()):
-		var sp: Vector3 = RAT_PILE_SPOTS[(start_off + k) % RAT_PILE_SPOTS.size()]
-		if not _candy_mgr.has_foreign_candy_near(sp, t_idx, GameState.get_pile_radius() + 0.25):
-			r["pile_pos"] = sp
-			return
+	if t_idx >= 0:
+		var ccol: Color = CandyCatalog.get_by_index(t_idx).get("color", RAT_BANDANA_COLORS[int(r["idx"]) % RAT_BANDANA_COLORS.size()])
+		_tint_rat_drop_pad(r, ccol)
 
 
 func _pick_new_type_for_rat(r: Dictionary) -> void:
@@ -664,11 +715,17 @@ func _pick_new_type_for_rat(r: Dictionary) -> void:
 func _update_rat_label(r: Dictionary) -> void:
 	if _world_labels == null or int(r["label_id"]) < 0:
 		return
+	var pad_lbl_id: int = int(r.get("pad_label_id", -1))
 	if r["hired"]:
 		var t_idx: int = int(r["target_type"])
 		var cname: String = CandyCatalog.get_by_index(t_idx).get("name", "Candy") if t_idx >= 0 else "Candies"
-		_world_labels.update_label(r["label_id"], "★ Helper %s ★\nSorting %s" % [r["name"], cname], Color(0.36, 0.82, 0.64), true)
+		_world_labels.update_label(r["label_id"], "★ Helper %s ★\nSorting %s • [R] Move Drop" % [r["name"], cname], Color(0.36, 0.82, 0.64), true)
+		if pad_lbl_id >= 0:
+			var ccol: Color = CandyCatalog.get_by_index(t_idx).get("color", Color(1.0, 0.85, 0.45)).lightened(0.18) if t_idx >= 0 else Color(1.0, 0.85, 0.45)
+			_world_labels.update_label(pad_lbl_id, "▼ %s's Drop Spot (%s)\n[E/R] Move • [F] Reset" % [r["name"], cname], ccol, true)
 	else:
+		if pad_lbl_id >= 0:
+			_world_labels.update_label(pad_lbl_id, "", Color.WHITE, false)
 		var allowed := GameState.get_helper_rat_count()
 		var active := get_active_hired_rat_count()
 		if active < allowed:

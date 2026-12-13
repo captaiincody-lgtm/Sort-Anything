@@ -9,6 +9,8 @@ signal settings_changed()
 signal progress_updated(sorted_count: int, total_count: int)
 signal potion_progress_updated(filled_count: int, total_count: int)
 signal trinkets_changed()
+signal badges_changed()
+signal badge_unlocked(badge_info: Dictionary)
 signal outfit_changed(outfit_id: String)
 
 const SAVE_PATH := "user://sort_anything_save.json"
@@ -38,7 +40,30 @@ const OUTFIT_DEFS: Dictionary = {
 		"room_label": "Potion Pantry",
 		"desc": "Velvet gothic witch dress, lace collar & crooked witch hat",
 	},
+	"mermaid_diver": {
+		"name": "Mermaid Goth Diving Suit",
+		"room_req": "aquarium_gallery",
+		"room_label": "Aquarium Gallery",
+		"desc": "Iridescent mermaid-scale wetsuit, calf fins, seashell trim & pink dive goggles",
+	},
 }
+
+const BADGE_DEFS: Array[Dictionary] = [
+	{"id": "first_candy", "room": "Halloween Candy", "icon": "🍬", "name": "First Sweet Sort", "desc": "Sort your very first piece of Halloween candy into a jar.", "secret": false},
+	{"id": "candy_500", "room": "Halloween Candy", "icon": "🍭", "name": "Sugar Rush!", "desc": "Sort 500 pieces of Halloween candy.", "secret": false},
+	{"id": "first_jar", "room": "Halloween Candy", "icon": "🏺", "name": "Candy Connoisseur", "desc": "Seal & deliver your first full Candy Jar at the Left Window.", "secret": false},
+	{"id": "golden_ticket", "room": "Halloween Candy", "icon": "✨", "name": "Golden Ticket", "desc": "Find & crunch a rare King-Size Golden Candy Bar.", "secret": false},
+	{"id": "rat_whisperer", "room": "Halloween Candy", "icon": "🐀", "name": "Rat Whisperer", "desc": "Recruit a Helper Rat to sort candies alongside you.", "secret": false},
+	{"id": "squeak_squad", "room": "Halloween Candy", "icon": "👑", "name": "Full Squeak Squad", "desc": "Recruit all 3 Helper Rats (Pip, Cheddar & Bramble).", "secret": false},
+	{"id": "trinket_collector", "room": "Halloween Candy", "icon": "🎀", "name": "Trinket Keeper", "desc": "Collect 9 thank-you trinkets from neighborhood kids.", "secret": false},
+	{"id": "halloween_complete", "room": "Halloween Candy", "icon": "🎃", "name": "Halloween Legend", "desc": "Complete the Halloween Candy Room (100% sorted!).", "secret": false},
+	{"id": "first_potion", "room": "Potion Pantry", "icon": "🧪", "name": "Apprentice Alchemist", "desc": "Pour & purify your first full potion vial.", "secret": false},
+	{"id": "first_vessel", "room": "Potion Pantry", "icon": "⚗️", "name": "Grand Distiller", "desc": "Fill one of the 8 Giant Collector Vessels to 100%.", "secret": false},
+	{"id": "five_flasks", "room": "Potion Pantry", "icon": "🔮", "name": "Five-Flask Virtuoso", "desc": "Purify potions across all 5 distinct apothecary vial shapes.", "secret": false},
+	{"id": "potion_complete", "room": "Potion Pantry", "icon": "🌙", "name": "Master Apothecary", "desc": "Complete the Potion Pantry (all 8 Giant Vessels filled!).", "secret": false},
+	{"id": "kitty_puzzler", "room": "Bedroom", "icon": "🧩", "name": "Goth Kitty Puzzler", "desc": "Finish Alice's Goth Hello Kitty floor puzzle.", "secret": false},
+	{"id": "under_the_bed", "room": "Secret", "icon": "👁", "name": "Under the Bed...", "desc": "Crawl beneath Alice's bed and uncover what she hid there.", "secret": true},
+]
 
 var sugar_coins: int = 0
 var moon_drops: int = 0
@@ -46,17 +71,23 @@ var halloween_sorted: int = 0
 var halloween_total: int = 10000
 var halloween_sets_completed: int = 0
 var potions_purified: int = 0
-var potions_total: int = 32
+var potions_total: int = 320
+var potions_doses_poured: int = 0
+var vessels_filled_count: int = 0
+var purified_vial_shapes: Array[String] = []
 var golden_candies_found: int = 0
 var best_combo: int = 0
 
 var trinkets_collected: Array[String] = []
+var unlocked_badges: Array[String] = []
 var delivered_types: Array[int] = []
 var hired_rat_indices: Array[int] = []
+var rat_drop_spots: Dictionary = {} # str(rat_idx) -> [x, y, z]
 var completed_rooms: Array[String] = []
 var unlocked_outfits: Array[String] = ["pajamas", "casual_goth"]
 var equipped_bedroom_outfit: String = "pajamas"
 var kitty_puzzle_completed: bool = false
+var discovered_underbed_secret: bool = false
 
 # Streamlined tactile bedroom-sorting upgrades!
 var upgrades: Dictionary = {
@@ -361,14 +392,113 @@ func complete_room(room_id: String) -> String:
 		if str(def.get("room_req", "")) == room_id and not unlocked_outfits.has(oid):
 			unlocked_outfits.append(oid)
 			unlocked_name = str(def.get("name", oid))
+	if room_id == "halloween":
+		unlock_badge("halloween_complete")
+	elif room_id == "potion_pantry":
+		unlock_badge("potion_complete")
 	save_game()
 	return unlocked_name
+
+
+func is_room_completed(room_id: String) -> bool:
+	return completed_rooms.has(room_id)
 
 
 func mark_kitty_puzzle_completed() -> void:
 	if not kitty_puzzle_completed:
 		kitty_puzzle_completed = true
+		unlock_badge("kitty_puzzler")
 		save_game()
+
+
+func mark_underbed_secret_found() -> void:
+	if not discovered_underbed_secret:
+		discovered_underbed_secret = true
+		unlock_badge("under_the_bed")
+		save_game()
+
+
+func has_badge(badge_id: String) -> bool:
+	return unlocked_badges.has(badge_id)
+
+
+func get_badge_def(badge_id: String) -> Dictionary:
+	for b in BADGE_DEFS:
+		if str(b.get("id", "")) == badge_id:
+			return b
+	return {}
+
+
+func unlock_badge(badge_id: String) -> bool:
+	if badge_id == "" or unlocked_badges.has(badge_id):
+		return false
+	var def := get_badge_def(badge_id)
+	if def.is_empty():
+		return false
+	unlocked_badges.append(badge_id)
+	badges_changed.emit()
+	badge_unlocked.emit(def)
+	save_game()
+	return true
+
+
+func check_progress_badges() -> void:
+	if halloween_sorted >= 1:
+		unlock_badge("first_candy")
+	if halloween_sorted >= 500:
+		unlock_badge("candy_500")
+	if delivered_types.size() >= 1:
+		unlock_badge("first_jar")
+	if golden_candies_found >= 1:
+		unlock_badge("golden_ticket")
+	if hired_rat_indices.size() >= 1:
+		unlock_badge("rat_whisperer")
+	if hired_rat_indices.size() >= 3:
+		unlock_badge("squeak_squad")
+	if trinkets_collected.size() >= 9:
+		unlock_badge("trinket_collector")
+	if completed_rooms.has("halloween"):
+		unlock_badge("halloween_complete")
+	if potions_purified >= 1:
+		unlock_badge("first_potion")
+	if vessels_filled_count >= 1:
+		unlock_badge("first_vessel")
+	if purified_vial_shapes.size() >= 5:
+		unlock_badge("five_flasks")
+	if completed_rooms.has("potion_pantry"):
+		unlock_badge("potion_complete")
+	if kitty_puzzle_completed:
+		unlock_badge("kitty_puzzler")
+	if discovered_underbed_secret:
+		unlock_badge("under_the_bed")
+
+
+func record_potion_shape_purified(shape_id: String) -> void:
+	if shape_id != "" and not purified_vial_shapes.has(shape_id):
+		purified_vial_shapes.append(shape_id)
+	unlock_badge("first_potion")
+	if purified_vial_shapes.size() >= 5:
+		unlock_badge("five_flasks")
+	save_game()
+
+
+func set_rat_drop_spot(rat_idx: int, pos: Vector3) -> void:
+	rat_drop_spots[str(rat_idx)] = [pos.x, pos.y, pos.z]
+	save_game()
+
+
+func clear_rat_drop_spot(rat_idx: int) -> void:
+	rat_drop_spots.erase(str(rat_idx))
+	save_game()
+
+
+func get_rat_drop_spot(rat_idx: int) -> Variant:
+	var key := str(rat_idx)
+	if rat_drop_spots.has(key):
+		var arr = rat_drop_spots[key]
+		if typeof(arr) == TYPE_ARRAY and arr.size() >= 3:
+			return Vector3(float(arr[0]), float(arr[1]), float(arr[2]))
+	return null
 
 
 func save_game() -> void:
@@ -378,15 +508,21 @@ func save_game() -> void:
 		"halloween_sorted": halloween_sorted,
 		"halloween_sets_completed": halloween_sets_completed,
 		"potions_purified": potions_purified,
+		"potions_doses_poured": potions_doses_poured,
+		"vessels_filled_count": vessels_filled_count,
+		"purified_vial_shapes": purified_vial_shapes,
 		"golden_candies_found": golden_candies_found,
 		"best_combo": best_combo,
 		"trinkets_collected": trinkets_collected,
+		"unlocked_badges": unlocked_badges,
 		"delivered_types": delivered_types,
 		"hired_rat_indices": hired_rat_indices,
+		"rat_drop_spots": rat_drop_spots,
 		"completed_rooms": completed_rooms,
 		"unlocked_outfits": unlocked_outfits,
 		"equipped_bedroom_outfit": equipped_bedroom_outfit,
 		"kitty_puzzle_completed": kitty_puzzle_completed,
+		"discovered_underbed_secret": discovered_underbed_secret,
 		"upgrades": upgrades,
 		"settings": {
 			"pet_chaos_enabled": pet_chaos_enabled,
@@ -420,6 +556,13 @@ func load_game() -> void:
 	halloween_sorted = int(parsed.get("halloween_sorted", 0))
 	halloween_sets_completed = int(parsed.get("halloween_sets_completed", 0))
 	potions_purified = int(parsed.get("potions_purified", 0))
+	potions_doses_poured = int(parsed.get("potions_doses_poured", 0))
+	vessels_filled_count = int(parsed.get("vessels_filled_count", 0))
+	purified_vial_shapes.clear()
+	var pvs = parsed.get("purified_vial_shapes", [])
+	if typeof(pvs) == TYPE_ARRAY:
+		for s in pvs:
+			purified_vial_shapes.append(str(s))
 	golden_candies_found = int(parsed.get("golden_candies_found", 0))
 	best_combo = int(parsed.get("best_combo", 0))
 	trinkets_collected.clear()
@@ -427,6 +570,11 @@ func load_game() -> void:
 	if typeof(tc) == TYPE_ARRAY:
 		for item in tc:
 			trinkets_collected.append(str(item))
+	unlocked_badges.clear()
+	var ub = parsed.get("unlocked_badges", [])
+	if typeof(ub) == TYPE_ARRAY:
+		for item in ub:
+			unlocked_badges.append(str(item))
 	delivered_types.clear()
 	var dt = parsed.get("delivered_types", [])
 	if typeof(dt) == TYPE_ARRAY:
@@ -447,6 +595,9 @@ func load_game() -> void:
 	var eq := str(parsed.get("equipped_bedroom_outfit", "pajamas"))
 	equipped_bedroom_outfit = eq if is_outfit_unlocked(eq) else "pajamas"
 	kitty_puzzle_completed = bool(parsed.get("kitty_puzzle_completed", false))
+	discovered_underbed_secret = bool(parsed.get("discovered_underbed_secret", false))
+	var rds = parsed.get("rat_drop_spots", {})
+	rat_drop_spots = rds if typeof(rds) == TYPE_DICTIONARY else {}
 	var u = parsed.get("upgrades", {})
 	if typeof(u) == TYPE_DICTIONARY:
 		for k in upgrades.keys():
@@ -470,6 +621,7 @@ func load_game() -> void:
 	var rs = parsed.get("room_state", {})
 	if typeof(rs) == TYPE_DICTIONARY:
 		saved_room_state = rs
+	check_progress_badges()
 
 
 func has_save_file() -> bool:
@@ -482,15 +634,21 @@ func reset_all_progress() -> void:
 	halloween_sorted = 0
 	halloween_sets_completed = 0
 	potions_purified = 0
+	potions_doses_poured = 0
+	vessels_filled_count = 0
+	purified_vial_shapes.clear()
 	golden_candies_found = 0
 	best_combo = 0
 	trinkets_collected.clear()
+	unlocked_badges.clear()
 	delivered_types.clear()
 	hired_rat_indices.clear()
+	rat_drop_spots = {}
 	completed_rooms.clear()
 	unlocked_outfits = ["pajamas", "casual_goth"]
 	equipped_bedroom_outfit = "pajamas"
 	kitty_puzzle_completed = false
+	discovered_underbed_secret = false
 	for k in upgrades.keys():
 		upgrades[k] = 0
 	saved_room_state = {}
@@ -500,6 +658,7 @@ func reset_all_progress() -> void:
 	progress_updated.emit(0, halloween_total)
 	potion_progress_updated.emit(0, potions_total)
 	trinkets_changed.emit()
+	badges_changed.emit()
 	outfit_changed.emit("pajamas")
 	save_game()
 
@@ -510,6 +669,7 @@ func reset_halloween_room() -> void:
 	golden_candies_found = 0
 	trinkets_collected.clear()
 	delivered_types.clear()
+	rat_drop_spots = {}
 	saved_room_state = {}
 	progress_updated.emit(0, halloween_total)
 	trinkets_changed.emit()

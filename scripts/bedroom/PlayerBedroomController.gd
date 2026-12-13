@@ -377,29 +377,102 @@ func _build_personal_bedroom_furniture() -> void:
 	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.70)
 	var red_plaid := AssetHelper.make_pixel_material("res://assets/textures/props/red_black_plaid.png", 0.90, Vector3(2.2, 2.6, 1.0))
 
-	# 1. SOFT, ROUNDED, LIVED-IN CUTE-GOTH BED (sculpted Blender gothic headboard, pillow-top mattress & puffy plaid duvet!)
+	# 1. SOFT, ROUNDED, LIVED-IN CUTE-GOTH BED (hollow under-bed crawlspace so Alice can crawl prone underneath!)
 	var bed_body := StaticBody3D.new()
 	bed_body.name = "AlicePlushGothBed"
 	bed_body.collision_layer = 1 | 4
 	bed_body.position = Vector3(-2.35, 0.0, -1.85)
 	bed_body.set_meta("bed_interact", true)
 	bed_body.set_meta("footstep_surface", "bed")
-	# Mattress top collider sits right at y = 0.61 so plushies, pillows & footsteps rest cleanly on the plush bed!
+	# Elevated mattress & side-rail deck (leaves y = 0.00..0.38 completely OPEN underneath for prone crawling!)
 	var bcol_mat := CollisionShape3D.new()
 	var bbox_mat := BoxShape3D.new()
-	bbox_mat.size = Vector3(1.68, 0.61, 2.14)
+	bbox_mat.size = Vector3(1.68, 0.44, 2.14)
 	bcol_mat.shape = bbox_mat
-	bcol_mat.position = Vector3(0.0, 0.305, 0.0)
+	bcol_mat.position = Vector3(0.0, 0.60, 0.0)
 	bed_body.add_child(bcol_mat)
+	# 4 corner bedpost colliders down to floor
+	for px in [-0.82, 0.82]:
+		for pz in [-1.06, 1.06]:
+			var pcol := CollisionShape3D.new()
+			var pbox := BoxShape3D.new()
+			pbox.size = Vector3(0.11, 0.78, 0.11)
+			pcol.shape = pbox
+			pcol.position = Vector3(px, 0.39, pz)
+			bed_body.add_child(pcol)
 	# Headboard backstop collider
 	var bcol_hb := CollisionShape3D.new()
 	var bbox_hb := BoxShape3D.new()
-	bbox_hb.size = Vector3(1.80, 1.24, 0.14)
+	bbox_hb.size = Vector3(1.80, 1.05, 0.14)
 	bcol_hb.shape = bbox_hb
-	bcol_hb.position = Vector3(0.0, 0.62, -1.08)
+	bcol_hb.position = Vector3(0.0, 0.92, -1.08)
 	bed_body.add_child(bcol_hb)
 	bed_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/goth_bed.glb", Vector3.ONE))
 	add_child(bed_body)
+
+	# --- SUBTLE HIDDEN HORROR SECRET (Deep underneath Alice's bed — only visible if you double-tap C & crawl under!) ---
+	# 1. Sloppy dried-crimson "HELP" scrawled low on the shadowy West wall underneath the bed!
+	var scrawl_mi := MeshInstance3D.new()
+	scrawl_mi.name = "UnderbedHelpScrawl"
+	var scrawl_q := QuadMesh.new()
+	scrawl_q.size = Vector2(0.54, 0.27)
+	var scrawl_mat := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/props/underbed_help_scrawl.png"):
+		scrawl_mat.albedo_texture = load("res://assets/textures/props/underbed_help_scrawl.png")
+	scrawl_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	scrawl_mat.roughness = 0.92
+	scrawl_mat.albedo_color = Color(0.86, 0.78, 0.78, 0.92)
+	scrawl_q.material = scrawl_mat
+	scrawl_mi.mesh = scrawl_q
+	scrawl_mi.position = Vector3(-3.44, 0.19, -1.86)
+	scrawl_mi.rotation_degrees = Vector3(0.0, 90.0, -4.0)
+	add_child(scrawl_mi)
+
+	# 2. Dusty Polaroid photograph of Alice & the tall Shadow Woman tucked on the dark floorboards under her bed!
+	var photo_body := StaticBody3D.new()
+	photo_body.name = "UnderbedShadowPhoto"
+	photo_body.collision_layer = 4
+	photo_body.position = Vector3(-2.82, 0.012, -1.84)
+	photo_body.rotation_degrees = Vector3(0.0, 62.0, 0.0)
+	photo_body.set_meta("underbed_photo", true)
+	var ph_col := CollisionShape3D.new()
+	var ph_box := BoxShape3D.new()
+	ph_box.size = Vector3(0.24, 0.05, 0.28)
+	ph_col.shape = ph_box
+	photo_body.add_child(ph_col)
+	var ph_mi := MeshInstance3D.new()
+	var ph_q := QuadMesh.new()
+	ph_q.size = Vector2(0.19, 0.23)
+	var ph_mat := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/props/underbed_shadow_photo.png"):
+		ph_mat.albedo_texture = load("res://assets/textures/props/underbed_shadow_photo.png")
+	ph_mat.roughness = 0.78
+	ph_mat.albedo_color = Color(0.92, 0.90, 0.88)
+	ph_q.material = ph_mat
+	ph_mi.mesh = ph_q
+	ph_mi.rotation_degrees.x = -90.0
+	photo_body.add_child(ph_mi)
+	add_child(photo_body)
+
+	# Subtle dim shadow-pocket bounce light just enough to make out the secret once your eyes are down underneath the bed
+	var under_light := OmniLight3D.new()
+	under_light.position = Vector3(-2.88, 0.22, -1.84)
+	under_light.light_color = Color(0.74, 0.62, 0.70)
+	under_light.light_energy = 0.22
+	under_light.omni_range = 1.45
+	add_child(under_light)
+
+	# 3. Tiny subtle breadcrumb: faint nervous tally scratches carved low on the North wall beneath the desk!
+	var tally_lbl := Label3D.new()
+	tally_lbl.name = "UnderdeskTally"
+	tally_lbl.text = "||||  ||||  |||\ndon't fall asleep"
+	tally_lbl.position = Vector3(2.15, 0.24, -3.28)
+	tally_lbl.font_size = 18
+	tally_lbl.pixel_size = 0.0024
+	tally_lbl.modulate = Color(0.45, 0.34, 0.42, 0.65)
+	tally_lbl.outline_size = 0
+	tally_lbl.shaded = true
+	add_child(tally_lbl)
 
 	# Gothic bedside nightstand (interactive!) + interactive glowing skull lamp!
 	var ns_box := _make_static_box(Vector3(0.54, 0.56, 0.50), Vector3(-1.12, 0.28, -2.85), dark_wood)
@@ -435,12 +508,12 @@ func _build_personal_bedroom_furniture() -> void:
 	lamp_body.add_child(lbulb)
 	add_child(lamp_body)
 
-	# Soft, lived-in Blender-sculpted pillows with woven fabric textures, piped seams & pinched corners (fluffable!)
+	# Soft, lived-in Blender-sculpted pillows resting cleanly on top of the lifted mattress!
 	_pillow_fluff_nodes.clear()
 	var pillow_specs := [
-		["Hot-Pink Velvet Pillow", "res://assets/models/props/pillow_hotpink.glb", Vector3(-2.68, 0.70, -2.66), Vector3(16.0, 8.0, 0.0)],
-		["Charcoal Goth Pillow", "res://assets/models/props/pillow_charcoal.glb", Vector3(-2.00, 0.70, -2.64), Vector3(14.0, -10.0, 0.0)],
-		["Plaid Backrest Cushion", "res://assets/models/props/pillow_backrest.glb", Vector3(-2.95, 0.80, -2.26), Vector3(0.0, 6.0, -56.0)],
+		["Hot-Pink Velvet Pillow", "res://assets/models/props/pillow_hotpink.glb", Vector3(-2.68, 0.91, -2.66), Vector3(16.0, 8.0, 0.0)],
+		["Charcoal Goth Pillow", "res://assets/models/props/pillow_charcoal.glb", Vector3(-2.00, 0.91, -2.64), Vector3(14.0, -10.0, 0.0)],
+		["Plaid Backrest Cushion", "res://assets/models/props/pillow_backrest.glb", Vector3(-2.95, 1.01, -2.26), Vector3(0.0, 6.0, -56.0)],
 	]
 	for pspec in pillow_specs:
 		var pb := StaticBody3D.new()
@@ -465,14 +538,14 @@ func _build_personal_bedroom_furniture() -> void:
 		"res://assets/models/props/plushies/kitty_bow_body.glb",
 		"res://assets/models/props/plushies/kitty_bow_arm.glb",
 		"res://assets/models/props/plushies/kitty_bow_leg.glb",
-		Vector3(-2.02, 0.86, -1.24), 22.0, 1.12
+		Vector3(-2.02, 1.07, -1.24), 22.0, 1.12
 	)
 	_spawn_floppy_plush(
 		"Hot-Pink Goth Bunny Plush",
 		"res://assets/models/props/plushies/goth_bunny_body.glb",
 		"res://assets/models/props/plushies/goth_bunny_arm.glb",
 		"res://assets/models/props/plushies/goth_bunny_leg.glb",
-		Vector3(-2.74, 0.86, -1.36), 44.0, 1.08,
+		Vector3(-2.74, 1.07, -1.36), 44.0, 1.08,
 		"res://assets/models/props/plushies/goth_bunny_ear.glb"
 	)
 	_spawn_floppy_plush(
@@ -480,7 +553,7 @@ func _build_personal_bedroom_furniture() -> void:
 		"res://assets/models/props/plushies/horned_kitty_body.glb",
 		"res://assets/models/props/plushies/horned_kitty_arm.glb",
 		"res://assets/models/props/plushies/horned_kitty_leg.glb",
-		Vector3(-1.86, 0.86, -2.54), -32.0, 1.06
+		Vector3(-1.86, 1.07, -2.54), -32.0, 1.06
 	)
 	_spawn_floppy_plush(
 		"Stitched Goth Bear Plush",
@@ -852,11 +925,11 @@ void fragment() {
 	cl_light.omni_range = 2.4
 	add_child(cl_light)
 
-	# 4 Detailed Sculpted Hanging 3D Outfits spaced cleanly across the closet rod!
-	var outfit_order := ["pajamas", "casual_goth", "halloween", "potion_witch"]
+	# 5 Detailed Sculpted Hanging 3D Outfits spaced cleanly across the closet rod!
+	var outfit_order := ["pajamas", "casual_goth", "halloween", "potion_witch", "mermaid_diver"]
 	for i in range(outfit_order.size()):
 		var oid: String = outfit_order[i]
-		var oz := 1.63 + float(i) * 0.30
+		var oz := 1.58 + float(i) * 0.25
 		var h_body := StaticBody3D.new()
 		h_body.name = "ClosetOutfit_%s" % oid
 		h_body.collision_layer = 4
@@ -865,7 +938,7 @@ void fragment() {
 		h_body.set_meta("closet_outfit", oid)
 		var hcol := CollisionShape3D.new()
 		var hbox := BoxShape3D.new()
-		hbox.size = Vector3(0.28, 0.95, 0.24)
+		hbox.size = Vector3(0.24, 0.95, 0.22)
 		hcol.shape = hbox
 		hcol.position = Vector3(0.0, -0.48, 0.0)
 		h_body.add_child(hcol)
@@ -1387,10 +1460,10 @@ func _ensure_title_camera() -> void:
 	add_child(_title_cam)
 
 
-const BED_SIT_POS := Vector3(-2.54, 0.61, -2.26)
+const BED_SIT_POS := Vector3(-2.54, 0.82, -2.26)
 const BED_SIT_YAW_DEG := -86.0 # Faces straight across the bedroom toward Alice's glowing CRT computer!
-const TITLE_CAM_BASE := Vector3(-1.12, 1.38, -1.14)
-const TITLE_CAM_LOOK := Vector3(-2.12, 1.00, -2.14)
+const TITLE_CAM_BASE := Vector3(-1.12, 1.59, -1.14)
+const TITLE_CAM_LOOK := Vector3(-2.12, 1.21, -2.14)
 
 
 func _enter_title_mode() -> void:
@@ -1555,13 +1628,73 @@ func _sit_on_bed() -> void:
 	_show_toast("Cozy knees-to-chest sit! [R] Lay Down & Sleep  •  [E / Space] Stand Up", 3.5)
 
 
+var _photo_overlay: CanvasLayer = null
+
+
+func _open_shadow_photo_overlay() -> void:
+	_ui_open = true
+	_player.input_locked = true
+	_player.set_mouse_captured(false)
+	GameState.mark_underbed_secret_found()
+	SoundManager.play_sfx("paper_rustle", 0.72, -6.0)
+	if _photo_overlay != null and is_instance_valid(_photo_overlay):
+		_photo_overlay.queue_free()
+	_photo_overlay = CanvasLayer.new()
+	_photo_overlay.layer = 30
+	add_child(_photo_overlay)
+
+	var bg := ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.03, 0.02, 0.05, 0.88)
+	_photo_overlay.add_child(bg)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_photo_overlay.add_child(center)
+
+	var vbox := VBoxContainer.new()
+	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_theme_constant_override("separation", 14)
+	center.add_child(vbox)
+
+	var tr := TextureRect.new()
+	if ResourceLoader.exists("res://assets/textures/props/underbed_shadow_photo.png"):
+		tr.texture = load("res://assets/textures/props/underbed_shadow_photo.png")
+	tr.custom_minimum_size = Vector2(360, 432)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	vbox.add_child(tr)
+
+	var cap := Label.new()
+	cap.text = "...I don't remember taking this."
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	CuteUI.apply_body_font(cap, 15, Color(0.78, 0.74, 0.80))
+	vbox.add_child(cap)
+
+	var close_btn := Button.new()
+	close_btn.text = "Put Photo Back Down"
+	close_btn.custom_minimum_size = Vector2(220, 42)
+	CuteUI.style_jelly_button(close_btn, Color(0.24, 0.16, 0.28), Color(0.55, 0.36, 0.50), 14, false, 16)
+	close_btn.pressed.connect(func():
+		if _photo_overlay != null and is_instance_valid(_photo_overlay):
+			_photo_overlay.queue_free()
+			_photo_overlay = null
+		_ui_open = false
+		_player.input_locked = false
+		_player.set_mouse_captured(true)
+	)
+	var btn_c := CenterContainer.new()
+	btn_c.add_child(close_btn)
+	vbox.add_child(btn_c)
+
+
 func _lay_and_sleep() -> void:
 	if _sleeping:
 		return
 	_sleeping = true
 	if _player.posture_mode == "normal":
 		_saved_stand_pos = _player.global_position
-	_player.global_position = Vector3(-2.32, 0.52, -2.25)
+	_player.global_position = Vector3(-2.32, 0.73, -2.25)
 	_player.rotation_degrees.y = 180.0
 	_player.set_posture("bed_lay")
 	_player.input_locked = true
@@ -2184,6 +2317,12 @@ func _process(delta: float) -> void:
 		_hud_sub.text = "[E] Sit & Use Computer (MXN / GothMail)"
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
 			_open_computer()
+	elif col.has_meta("underbed_photo"):
+		_prompt_panel.visible = true
+		_hud_prompt.text = "Dusty Polaroid Photo"
+		_hud_sub.text = "[E] Look Closer"
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			_open_shadow_photo_overlay()
 	elif col.has_meta("dad_letter"):
 		_prompt_panel.visible = true
 		_hud_prompt.text = "Handwritten Letter From Dad"

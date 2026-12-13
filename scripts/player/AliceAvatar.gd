@@ -7,6 +7,7 @@ const POSTURES := {
 	"bed_lay": &"BedLay", "tummy_puzzle": &"Puzzle",
 }
 
+var _model: Node3D
 var _animator: AnimationPlayer
 var _arms: GeometryInstance3D
 var _head: MeshInstance3D
@@ -18,6 +19,7 @@ var _sleeves: GeometryInstance3D
 var _blink := -1
 var _smile := -1
 var _blink_timer := 2.5
+var _crawl_t := 0.0
 var _nod := Quaternion.IDENTITY
 
 
@@ -26,6 +28,7 @@ func build() -> bool:
 	if packed == null:
 		return false
 	var model := packed.instantiate() as Node3D
+	_model = model
 	add_child(model)
 	model.rotation.y = PI
 	model.position.z = 0.11
@@ -53,27 +56,49 @@ func build() -> bool:
 		var sleeves := model.find_child(id + "_sleeves", true, false) as GeometryInstance3D
 		var hat := model.find_child(id + "_headwear", true, false) as GeometryInstance3D
 		if body == null or sleeves == null:
-			return false
+			continue
 		_parts[id] = [body, sleeves]
 		if hat:
 			hat.layers = 2  # Only visible in the mirror and title camera.
 			_parts[id].append(hat)
+	if not _parts.has("pajamas"):
+		return false
 	_animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	return true
 
 
 func equip(outfit_id: String) -> void:
+	var target_id := outfit_id if _parts.has(outfit_id) else "pajamas"
 	for id in _parts:
 		for part in _parts[id]:
-			part.visible = id == outfit_id
-	_sleeves = _parts[outfit_id][1]
+			part.visible = id == target_id
+	_sleeves = _parts[target_id][1]
 	_sleeves.layers = _arms.layers
 
 
-func _update_posture(posture: String, weight: float) -> void:
-	# Lay the model around the hips so the rotation doesn't swing Alice off the bed or rug.
+func get_eye_local_position() -> Vector3:
+	"""Returns Alice V7's exact eye position in FirstPersonController local space from the live Head bone."""
+	if _skeleton == null or _head_index < 0 or _model == null:
+		return Vector3(0.0, 1.413, 0.0)
+	# Alice V7 eyes sit at +0.038m above Head bone base (1.375 -> 1.413m) and +0.068m forward along face!
+	var bone_pose := _skeleton.get_bone_global_pose(_head_index)
+	var eye_in_skel := bone_pose * Vector3(0.0, 0.038, 0.068)
+	# Walk transforms up through Skeleton -> Model -> AliceAvatar (which is a direct child of FirstPersonController)
+	var xform := _skeleton.transform
+	var n := _skeleton.get_parent()
+	while n != null and n != self:
+		if n is Node3D:
+			xform = (n as Node3D).transform * xform
+		n = n.get_parent()
+	xform = self.transform * xform
+	return xform * eye_in_skel
+
+
+func _update_posture(posture: String, weight: float, crawl_phase: float = 0.0) -> void:
+	# Lay the model around the hips so the rotation doesn't swing Alice off the bed, rug, or floor.
 	var offset := Vector3.ZERO
 	var angle := 0.0
+	var roll := 0.0
 	match posture:
 		"bed_sit":
 			offset = Vector3(0, -0.807, 0.0)
@@ -84,8 +109,15 @@ func _update_posture(posture: String, weight: float) -> void:
 			angle = 1.48 if lying else -1.43
 			var hips := Vector3(0, 0.18, -0.41) if lying else Vector3(0, 0.10, 0.35)
 			offset = hips - Vector3(0, 0.917, 0.13).rotated(Vector3.RIGHT, angle)
+		"prone_crawl":
+			# Flat belly-crawl close to the floor so Alice cleanly slides under beds & desks!
+			angle = -1.46
+			var hips := Vector3(0.0, 0.12, 0.56)
+			offset = hips - Vector3(0.0, 0.917, 0.13).rotated(Vector3.RIGHT, angle)
+			roll = sin(crawl_phase) * 0.075
 	position = position.lerp(offset, weight)
 	rotation.x = lerpf(rotation.x, angle, weight)
+	rotation.z = lerpf(rotation.z, roll, weight)
 
 
 func update_pose(
@@ -93,10 +125,15 @@ func update_pose(
 	crouch: float, show_arms: bool, look_pitch: float, posture: String, smiling: bool
 ) -> void:
 	_arms.layers = 3 if show_arms else 2
-	_sleeves.layers = _arms.layers
-	_update_posture(posture, 1.0 if _clip == &"" else minf(delta * 12.0, 1.0))
+	if _sleeves:
+		_sleeves.layers = _arms.layers
+	if posture == "prone_crawl" and moving:
+		_crawl_t += delta * 6.8
+	_update_posture(posture, 1.0 if _clip == &"" else minf(delta * 12.0, 1.0), _crawl_t)
 	var next_clip: StringName = &"Idle"
-	if POSTURES.has(posture):
+	if posture == "prone_crawl":
+		next_clip = &"Puzzle"
+	elif POSTURES.has(posture):
 		next_clip = POSTURES[posture]
 	elif not grounded:
 		next_clip = &"Airborne"
@@ -114,6 +151,8 @@ func update_pose(
 		var reference_speed := 2.05 if _clip == &"Walk" else 1.35
 		var direction := -1.0 if local_velocity.z > 0.2 else 1.0
 		_animator.speed_scale = clampf(local_velocity.length() / reference_speed, 0.45, 2.6) * direction
+	elif posture == "prone_crawl":
+		_animator.speed_scale = 1.65 if moving else 0.35
 	else:
 		_animator.speed_scale = 1.0
 

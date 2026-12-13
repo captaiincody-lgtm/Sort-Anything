@@ -38,13 +38,13 @@ const DOOR_DEFS: Array[Dictionary] = [
 		"accent": Color(0.68, 0.32, 0.98),
 	},
 	{
-		"id": "retro_toys",
-		"title": "DOOR 3: RETRO TOY BOX",
-		"subtitle": "Coming Soon — Pixel Blocks & Ducks!",
+		"id": "aquarium_gallery",
+		"title": "DOOR 3: AQUARIUM GALLERY",
+		"subtitle": "Coming Soon — Dive & Sort Tropical Fish with a Net!",
 		"playable": false,
 		"side": -1,
 		"z": -6.0,
-		"accent": Color(0.24, 0.82, 0.98),
+		"accent": Color(0.14, 0.86, 0.92),
 	},
 	{
 		"id": "button_tin",
@@ -227,11 +227,12 @@ func _build_doors() -> void:
 
 		var is_halloween: bool = (d["id"] == "halloween_candy")
 		var is_potion: bool = (d["id"] == "potion_pantry")
-		var door_glb := "res://assets/models/props/halloween_candy_door.glb" if is_halloween else ("res://assets/models/props/potion_pantry_door.glb" if is_potion else "res://assets/models/props/hallway_door.glb")
+		var is_aquarium: bool = (d["id"] == "aquarium_gallery")
+		var door_glb := "res://assets/models/props/halloween_candy_door.glb" if is_halloween else ("res://assets/models/props/potion_pantry_door.glb" if is_potion else ("res://assets/models/props/aquarium_door.glb" if is_aquarium else "res://assets/models/props/hallway_door.glb"))
 		var model := AssetHelper.instantiate_glb(door_glb, Vector3.ONE)
 		door_root.add_child(model)
 
-		if not is_halloween and not is_potion:
+		if not is_halloween and not is_potion and not is_aquarium:
 			var trim_mat := StandardMaterial3D.new()
 			trim_mat.albedo_color = accent
 			trim_mat.roughness = 0.55
@@ -252,6 +253,13 @@ func _build_doors() -> void:
 			pl.light_energy = 1.9
 			pl.omni_range = 4.6
 			door_root.add_child(pl)
+		elif is_aquarium:
+			var al := OmniLight3D.new()
+			al.position = Vector3(0.0, 1.95, 0.90)
+			al.light_color = Color(0.18, 0.88, 0.96)
+			al.light_energy = 2.0
+			al.omni_range = 4.8
+			door_root.add_child(al)
 
 		add_child(door_root)
 
@@ -260,16 +268,18 @@ func _build_doors() -> void:
 		if is_halloween:
 			sign_txt += "\n%d / %d" % [GameState.halloween_sorted, GameState.halloween_total]
 		elif is_potion:
-			sign_txt += "\n%d / %d PURIFIED" % [GameState.potions_purified, GameState.potions_total]
+			sign_txt += "\n%d / %d DOSES" % [GameState.potions_purified, GameState.potions_total]
+		elif is_aquarium:
+			sign_txt += "\nCOMING SOON • FISH SORT"
 		else:
 			sign_txt += "\nCOMING SOON"
 		_make_3d_plaque(
 			door_root,
-			Vector3(0.0, 2.92 if (is_halloween or is_potion) else 2.80, 0.14),
-			Vector2(1.48, 0.40),
+			Vector3(0.0, 2.92 if (is_halloween or is_potion or is_aquarium) else 2.80, 0.14),
+			Vector2(1.54, 0.40),
 			sign_txt,
-			Color(1.0, 0.90, 0.45) if d["playable"] else Color(0.88, 0.84, 0.92),
-			20
+			Color(1.0, 0.90, 0.45) if d["playable"] else (Color(0.55, 0.96, 1.0) if is_aquarium else Color(0.88, 0.84, 0.92)),
+			19
 		)
 
 	_build_player_bedroom_door()

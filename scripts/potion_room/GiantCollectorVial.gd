@@ -114,12 +114,13 @@ func is_complete() -> bool:
 	return filled_count >= target_count
 
 
-func add_purified_potion() -> bool:
-	if is_complete():
-		return false
-	filled_count += 1
+func add_purified_potion(doses: int = 4) -> int:
+	if is_complete() or doses <= 0:
+		return 0
+	var added := mini(doses, target_count - filled_count)
+	filled_count += added
 	_refresh_visuals()
-	return true
+	return added
 
 
 func set_match_highlight(active: bool) -> void:
@@ -142,10 +143,10 @@ func _refresh_visuals() -> void:
 	if is_complete():
 		_label_3d.text = "★ %s ★\nCOMPLETE!" % info["name"]
 	else:
-		_label_3d.text = "%s\n%d / %d" % [info["name"], filled_count, target_count]
+		_label_3d.text = "%s\n%d / %d doses" % [info["name"], filled_count, target_count]
 
 	if filled_count > 0:
-		var frac := clampf(float(filled_count) / float(target_count), 0.15, 1.0)
+		var frac := clampf(float(filled_count) / float(target_count), 0.12, 1.0)
 		_fill_mesh.visible = true
 		_fill_mesh.scale = Vector3(1.0, frac, 1.0)
 		_fill_mesh.position.y = 0.12 + 0.28 * frac

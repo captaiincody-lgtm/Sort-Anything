@@ -13,8 +13,9 @@ extends CharacterBody3D
 @export var sprint_multiplier: float = 1.55
 @export var jump_velocity: float = 4.5
 @export var gravity: float = 13.5
-@export var standing_eye_y: float = 1.58
-@export var crouch_eye_y: float = 1.06
+@export var standing_eye_y: float = 1.413
+@export var crouch_eye_y: float = 0.92
+@export var prone_eye_y: float = 0.21
 @export var show_bucket: bool = false # Enables raised sorting hands when holding/interacting with candy
 const AliceAvatar = preload("res://scripts/player/AliceAvatar.gd")
 
@@ -26,10 +27,13 @@ var inspect_lock: bool = false
 var title_screen_mode: bool = false
 var current_outfit: String = "pajamas"
 var posture_mode: String = "normal" # "normal", "bed_sit", "bed_lay", "tummy_puzzle", "chair_scoot"
+var is_prone: bool = false
 
 var head: Node3D
 var camera: Camera3D
 
+var _col_shape: CollisionShape3D
+var _capsule: CapsuleShape3D
 var _alice_avatar: AliceAvatar
 var _body_root: Node3D
 var _torso_node: Node3D
@@ -79,11 +83,13 @@ var _pitch: float = 0.0
 var _bob_t: float = 0.0
 var _stride_t: float = 0.0
 var _crouch_blend: float = 0.0
+var _prone_blend: float = 0.0
+var _last_c_tap_ms: int = -9999
 var _title_t: float = 0.0
 var _hand_anim_t: float = 0.0
 var _hand_anim_mode: String = ""
 var _hands_raised_timer: float = 0.0
-var _eye_y: float = 1.58
+var _eye_y: float = 1.413
 
 # Tactile footstep surface tracking & Alice's very rare gentle sniffle!
 var default_floor_surface: String = "wood" # "wood" or "stone"
@@ -102,13 +108,13 @@ func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 1
 
-	var col := CollisionShape3D.new()
-	var cap := CapsuleShape3D.new()
-	cap.radius = 0.30
-	cap.height = 1.65
-	col.shape = cap
-	col.position = Vector3(0.0, 0.825, 0.0)
-	add_child(col)
+	_col_shape = CollisionShape3D.new()
+	_capsule = CapsuleShape3D.new()
+	_capsule.radius = 0.28
+	_capsule.height = 1.58
+	_col_shape.shape = _capsule
+	_col_shape.position = Vector3(0.0, 0.79, 0.0)
+	add_child(_col_shape)
 
 	head = Node3D.new()
 	head.name = "Head"
@@ -118,7 +124,7 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	camera.name = "Camera3D"
 	camera.fov = 74.0
-	camera.near = 0.04
+	camera.near = 0.03
 	camera.far = 140.0
 	camera.cull_mask = 1 | 4 # Sees world/body (Layer 1) + East mirror wall (Layer 3); Layer 2 head/hair renders in Mirror!
 	camera.current = true
@@ -363,6 +369,7 @@ const SORTING_COLORS := {
 	"casual_goth": [Color("211b29"), Color("be1539")],
 	"halloween": [Color("100d18"), Color("f41e83")],
 	"potion_witch": [Color("391853"), Color("ffbd5b")],
+	"mermaid_diver": [Color("0f3246"), Color("ff3b9a")],
 }
 
 
@@ -678,6 +685,27 @@ func _input(event: InputEvent) -> void:
 	if inspect_lock:
 		return
 
+	if event is InputEventKey and not (event as InputEventKey).echo and (event as InputEventKey).pressed:
+		var kc := (event as InputEventKey).physical_keycode
+		if kc == KEY_C and posture_mode == "normal":
+			var now := Time.get_ticks_msec()
+			if is_prone:
+				if _has_headroom(1.05):
+					is_prone = false
+					SoundManager.play_sfx("step_rug", 1.05, -10.0)
+				_last_c_tap_ms = -9999
+			else:
+				if (now - _last_c_tap_ms) <= 340:
+					is_prone = true
+					_last_c_tap_ms = -9999
+					SoundManager.play_sfx("step_rug", 0.78, -9.0)
+				else:
+					_last_c_tap_ms = now
+		elif kc == KEY_SPACE and is_prone and posture_mode == "normal":
+			if _has_headroom(1.05):
+				is_prone = false
+				SoundManager.play_sfx("step_rug", 1.05, -10.0)
+
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
 		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
 			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
@@ -689,6 +717,20 @@ func _input(event: InputEvent) -> void:
 		rotate_y(-mm.relative.x * sens)
 		_pitch = clampf(_pitch - mm.relative.y * sens, deg_to_rad(-80.0), deg_to_rad(82.0))
 		head.rotation.x = _pitch
+
+
+func _has_headroom(needed_height: float) -> bool:
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return true
+	for off: Vector3 in [Vector3.ZERO, Vector3(0.14, 0, 0), Vector3(-0.14, 0, 0), Vector3(0, 0, 0.14), Vector3(0, 0, -0.14)]:
+		var from_p: Vector3 = global_position + off + Vector3(0.0, 0.16, 0.0)
+		var to_p: Vector3 = global_position + off + Vector3(0.0, needed_height, 0.0)
+		var q := PhysicsRayQueryParameters3D.create(from_p, to_p, 1)
+		q.exclude = [get_rid()]
+		if not space.intersect_ray(q).is_empty():
+			return false
+	return true
 
 
 func _physics_process(delta: float) -> void:
@@ -741,6 +783,8 @@ func _physics_process(delta: float) -> void:
 
 	var seated_static := (posture_mode == "bed_sit" or posture_mode == "bed_lay" or posture_mode == "tummy_puzzle")
 	var scooting_chair := (posture_mode == "chair_scoot")
+	if seated_static or scooting_chair:
+		is_prone = false
 
 	if not seated_static:
 		if not is_on_floor():
@@ -752,61 +796,59 @@ func _physics_process(delta: float) -> void:
 	var is_crouching := false
 
 	if not input_locked and not inspect_lock and not seated_static:
-		if not scooting_chair and Input.is_action_just_pressed("jump") and is_on_floor():
+		if not scooting_chair and not is_prone and Input.is_action_just_pressed("jump") and is_on_floor():
 			velocity.y = jump_velocity
-		is_crouching = (not scooting_chair) and Input.is_action_pressed("crouch")
+		is_crouching = (not scooting_chair) and (not is_prone) and Input.is_action_pressed("crouch")
 
 		var input_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		move_dir = (transform.basis * Vector3(input_vec.x, 0.0, input_vec.y)).normalized()
 
 		var speed := (3.1 if scooting_chair else base_walk_speed * GameState.get_walk_speed_mult())
-		if not scooting_chair and Input.is_action_pressed("sprint") and not is_crouching:
+		if is_prone:
+			speed = 1.42
+		elif not scooting_chair and Input.is_action_pressed("sprint") and not is_crouching:
 			speed *= sprint_multiplier
 		elif is_crouching:
 			speed *= 0.58
 
-		var accel_rate := 5.5 if scooting_chair else 14.0
+		var accel_rate := 5.5 if scooting_chair else (9.5 if is_prone else 14.0)
 		velocity.x = lerpf(velocity.x, move_dir.x * speed, clampf(delta * accel_rate, 0.0, 1.0))
 		velocity.z = lerpf(velocity.z, move_dir.z * speed, clampf(delta * accel_rate, 0.0, 1.0))
 	else:
 		velocity.x = lerpf(velocity.x, 0.0, clampf(delta * 12.0, 0.0, 1.0))
 		velocity.z = lerpf(velocity.z, 0.0, clampf(delta * 12.0, 0.0, 1.0))
 
+	# Smoothly adapt capsule collider height & radius so Alice fits under beds & desks while prone!
+	_crouch_blend = lerpf(_crouch_blend, 1.0 if is_crouching else 0.0, clampf(delta * 10.0, 0.0, 1.0))
+	_prone_blend = lerpf(_prone_blend, 1.0 if is_prone else 0.0, clampf(delta * 9.0, 0.0, 1.0))
+	if _capsule and _col_shape:
+		var target_h := lerpf(lerpf(1.58, 1.08, _crouch_blend), 0.32, _prone_blend)
+		var target_r := lerpf(0.28, 0.15, _prone_blend)
+		_capsule.radius = target_r
+		_capsule.height = maxf(target_h, target_r * 2.02)
+		_col_shape.position.y = _capsule.height * 0.5
+
 	if not seated_static:
 		move_and_slide()
 
-	# Smooth crouch blend (0 = standing, 1 = one-knee pulled-up kneeling crouch!)
-	_crouch_blend = lerpf(_crouch_blend, 1.0 if is_crouching else 0.0, clampf(delta * 10.0, 0.0, 1.0))
-	_eye_y = lerpf(standing_eye_y, crouch_eye_y, _crouch_blend)
+	_eye_y = lerpf(lerpf(standing_eye_y, crouch_eye_y, _crouch_blend), prone_eye_y, _prone_blend)
 
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
 	var is_moving := (not seated_static) and (not scooting_chair) and is_on_floor() and horiz_speed > 0.22
 	var crouch_move_blend := clampf((horiz_speed - 0.18) / 1.15, 0.0, 1.0) * _crouch_blend if is_on_floor() else 0.0
 	if is_moving:
-		var cadence := lerpf(2.6, 3.8, _crouch_blend)
-		_bob_t += delta * horiz_speed * lerpf(2.1, 3.6, _crouch_blend)
+		var cadence := 4.4 if is_prone else lerpf(2.6, 3.8, _crouch_blend)
+		_bob_t += delta * horiz_speed * (4.2 if is_prone else lerpf(2.1, 3.6, _crouch_blend))
 		_stride_t += delta * horiz_speed * cadence
 	else:
 		_bob_t = lerpf(_bob_t, 0.0, delta * 4.0)
 
 	_update_footsteps_and_sniffle(delta, horiz_speed, is_moving, seated_static, scooting_chair)
 
-	var bob_amp_y := lerpf(0.022, 0.032, _crouch_blend)
-	var bob_amp_x := lerpf(0.013, 0.022, _crouch_blend)
+	var bob_amp_y := 0.012 if is_prone else lerpf(0.020, 0.028, _crouch_blend)
+	var bob_amp_x := 0.024 if is_prone else lerpf(0.012, 0.020, _crouch_blend)
 	var bob_y := sin(_bob_t) * bob_amp_y if is_moving else 0.0
 	var bob_x := cos(_bob_t * 0.5) * bob_amp_x if is_moving else 0.0
-
-	if posture_mode == "bed_sit":
-		# Matches Alice's V4 seated 3D eye height directly above her pillow-propped butt!
-		head.position = head.position.lerp(Vector3(0.0, 0.61, 0.14), clampf(delta * 10.0, 0.0, 1.0))
-	elif posture_mode == "bed_lay":
-		head.position = head.position.lerp(Vector3(0.0, 0.86, 0.10), clampf(delta * 10.0, 0.0, 1.0))
-	elif posture_mode == "tummy_puzzle":
-		head.position = head.position.lerp(Vector3(0.0, 0.52, -0.18), clampf(delta * 10.0, 0.0, 1.0))
-	elif posture_mode == "chair_scoot":
-		head.position = head.position.lerp(Vector3(0.0, 1.22, -0.02), clampf(delta * 10.0, 0.0, 1.0))
-	else:
-		head.position = Vector3(bob_x, _eye_y + bob_y, -0.10 * _crouch_blend)
 
 	# Switch seamlessly between relaxed side arms & raised sorting hands
 	_hands_raised_timer = maxf(0.0, _hands_raised_timer - delta)
@@ -820,6 +862,38 @@ func _physics_process(delta: float) -> void:
 		_shoulder_l.visible = show_side_arms
 		_shoulder_r.visible = show_side_arms
 
+	# Update Alice V7 rig BEFORE placing camera so head.position locks straight onto her live eyes!
+	var avatar_posture := "prone_crawl" if (posture_mode == "normal" and is_prone) else posture_mode
+	if _alice_avatar != null and _alice_avatar.visible:
+		var local_velocity := global_basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
+		_alice_avatar.update_pose(
+			delta, local_velocity, is_moving, is_on_floor(), _crouch_blend, show_side_arms,
+			_pitch, avatar_posture, _looking_in_mirror or title_screen_mode
+		)
+
+	# Place first-person camera directly at Alice V7's live animated eye height!
+	if _alice_avatar != null and _alice_avatar.visible:
+		var live_eye := _alice_avatar.get_eye_local_position()
+		if posture_mode == "bed_sit" or posture_mode == "bed_lay" or posture_mode == "tummy_puzzle" or posture_mode == "chair_scoot":
+			head.position = head.position.lerp(live_eye, clampf(delta * 12.0, 0.0, 1.0))
+		elif is_prone:
+			var prone_target := Vector3(bob_x, clampf(live_eye.y, 0.19, 0.28) + bob_y, -0.08)
+			head.position = head.position.lerp(prone_target, clampf(delta * 12.0, 0.0, 1.0))
+		else:
+			var stand_target := Vector3(bob_x, live_eye.y + bob_y, live_eye.z)
+			head.position = head.position.lerp(stand_target, clampf(delta * 18.0, 0.0, 1.0))
+	else:
+		if posture_mode == "bed_sit":
+			head.position = head.position.lerp(Vector3(0.0, 0.61, 0.14), clampf(delta * 10.0, 0.0, 1.0))
+		elif posture_mode == "bed_lay":
+			head.position = head.position.lerp(Vector3(0.0, 0.86, 0.10), clampf(delta * 10.0, 0.0, 1.0))
+		elif posture_mode == "tummy_puzzle":
+			head.position = head.position.lerp(Vector3(0.0, 0.52, -0.18), clampf(delta * 10.0, 0.0, 1.0))
+		elif posture_mode == "chair_scoot":
+			head.position = head.position.lerp(Vector3(0.0, 1.22, -0.02), clampf(delta * 10.0, 0.0, 1.0))
+		else:
+			head.position = Vector3(bob_x, _eye_y + bob_y, -0.10 * _crouch_blend)
+
 	# Segmented fallback for projects running without the wardrobe GLB.
 	if _body_root and _hip_l and _hip_r and _knee_l and _knee_r:
 		var lerp_t := clampf(delta * 12.0, 0.0, 1.0)
@@ -827,8 +901,6 @@ func _physics_process(delta: float) -> void:
 		_hip_r.position = Vector3(0.068, 0.90, 0.0)
 
 		if posture_mode == "bed_sit":
-			# Seated firmly & comfortably ON the plaid mattress, reclined softly into her pillows,
-			# knees pulled up naturally with heels resting right on the comforter & arms resting warmly around her legs!
 			_body_root.position = _body_root.position.lerp(Vector3(0.0, -0.84, 0.06), lerp_t)
 			_body_root.rotation.x = lerpf(_body_root.rotation.x, 0.0, lerp_t)
 			var breathe_lean := 0.14 + sin(_life_t * 1.45) * 0.014
@@ -841,7 +913,6 @@ func _physics_process(delta: float) -> void:
 				_shoulder_l.rotation = _shoulder_l.rotation.lerp(Vector3(0.95, -0.18, 0.22), lerp_t)
 				_shoulder_r.rotation = _shoulder_r.rotation.lerp(Vector3(0.88, 0.20, -0.20), lerp_t)
 		elif posture_mode == "bed_lay":
-			# Lying peacefully back on Alice's bed pillow
 			_body_root.position = _body_root.position.lerp(Vector3(0.0, 0.72, 0.45), lerp_t)
 			_body_root.rotation.x = lerpf(_body_root.rotation.x, -1.48, lerp_t)
 			_torso_node.rotation = _torso_node.rotation.lerp(Vector3.ZERO, lerp_t)
@@ -852,20 +923,18 @@ func _physics_process(delta: float) -> void:
 			if _shoulder_l and _shoulder_r:
 				_shoulder_l.rotation = _shoulder_l.rotation.lerp(Vector3(0.0, 0.0, -0.22), lerp_t)
 				_shoulder_r.rotation = _shoulder_r.rotation.lerp(Vector3(0.0, 0.0, 0.22), lerp_t)
-		elif posture_mode == "tummy_puzzle":
-			# Lying comfortably on her tummy on the hot-pink rug with ankles kicking gently!
-			_body_root.position = _body_root.position.lerp(Vector3(0.0, 0.20, 0.55), lerp_t)
-			_body_root.rotation.x = lerpf(_body_root.rotation.x, 1.38, lerp_t)
-			_torso_node.rotation = _torso_node.rotation.lerp(Vector3(-0.35, 0.0, 0.0), lerp_t)
+		elif posture_mode == "tummy_puzzle" or is_prone:
+			_body_root.position = _body_root.position.lerp(Vector3(0.0, 0.14, 0.55), lerp_t)
+			_body_root.rotation.x = lerpf(_body_root.rotation.x, 1.44, lerp_t)
+			_torso_node.rotation = _torso_node.rotation.lerp(Vector3(-0.25, 0.0, 0.0), lerp_t)
 			_hip_l.rotation = _hip_l.rotation.lerp(Vector3(-0.05, 0.0, 0.0), lerp_t)
-			_knee_l.rotation.x = lerpf(_knee_l.rotation.x, -0.95 + sin(_life_t * 2.2) * 0.22, lerp_t)
+			_knee_l.rotation.x = lerpf(_knee_l.rotation.x, -0.35, lerp_t)
 			_hip_r.rotation = _hip_r.rotation.lerp(Vector3(-0.05, 0.0, 0.0), lerp_t)
-			_knee_r.rotation.x = lerpf(_knee_r.rotation.x, -0.95 - sin(_life_t * 2.2) * 0.22, lerp_t)
+			_knee_r.rotation.x = lerpf(_knee_r.rotation.x, -0.35, lerp_t)
 			if _shoulder_l and _shoulder_r:
 				_shoulder_l.rotation = _shoulder_l.rotation.lerp(Vector3(0.85, 0.0, -0.22), lerp_t)
 				_shoulder_r.rotation = _shoulder_r.rotation.lerp(Vector3(0.85, 0.0, 0.22), lerp_t)
 		elif posture_mode == "chair_scoot":
-			# Seated cleanly in the Hot-Pink Cat-Ear Gamer Chair!
 			_body_root.position = _body_root.position.lerp(Vector3(0.0, -0.38, 0.16), lerp_t)
 			_body_root.rotation.x = lerpf(_body_root.rotation.x, 0.0, lerp_t)
 			_torso_node.rotation = _torso_node.rotation.lerp(Vector3(0.05, 0.0, 0.0), lerp_t)
@@ -921,13 +990,6 @@ func _physics_process(delta: float) -> void:
 			_hip_r.rotation.y = lerpf(_hip_r.rotation.y, 0.0, clampf(delta * 14.0, 0.0, 1.0))
 			_hip_r.rotation.z = lerpf(_hip_r.rotation.z, 0.0, clampf(delta * 14.0, 0.0, 1.0))
 			_knee_r.rotation.x = lerpf(_knee_r.rotation.x, target_knee_r, clampf(delta * 14.0, 0.0, 1.0))
-
-	if _alice_avatar != null and _alice_avatar.visible:
-		var local_velocity := global_basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
-		_alice_avatar.update_pose(
-			delta, local_velocity, is_moving, is_on_floor(), _crouch_blend, show_side_arms,
-			_pitch, posture_mode, _looking_in_mirror or title_screen_mode
-		)
 
 	# Animate sculpted first-person hands (pinch, cupped scoop, drop, head-pat!)
 	if _hands_root and _hands_root.visible:

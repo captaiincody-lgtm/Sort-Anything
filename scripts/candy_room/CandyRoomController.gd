@@ -31,6 +31,7 @@ var _carried_jar: CandyJar = null
 var _carried_jar_prev_pos: Vector3 = Vector3.ZERO
 var _carried_jar_prev_rot_y: float = 0.0
 var _jar_place_ring: MeshInstance3D = null
+var _moving_rat_drop_idx: int = -1
 var _phone_handset: Node3D = null
 var _on_phone: bool = false
 
@@ -83,6 +84,10 @@ func _ready() -> void:
 	_pet_event.name = "PetChaosEvent"
 	add_child(_pet_event)
 	_pet_event.setup(_candy_mgr, Vector3(0.0, 0.0, 5.7))
+	GameState.badge_unlocked.connect(func(b: Dictionary):
+		if _hud:
+			_hud.show_toast("★ Badge Unlocked: %s %s ★" % [str(b.get("icon", "★")), str(b.get("name", ""))], 3.8, CuteUI.GOLD_BORDER)
+	)
 	_pet_event.pet_arrived.connect(_on_pet_arrived)
 	_pet_event.pet_calmed.connect(_on_pet_calmed)
 	_pet_event.pet_left.connect(_on_pet_left)
@@ -868,7 +873,49 @@ func _handle_aim_and_interactions() -> void:
 			_put_down_carried_jar()
 		return
 
-	# 2. Bedroom Helper Rat / Mouse-Hole (Hire, Pat, OR Assign Held Candy [E]!)
+	# 1b. Relocating a Helper Rat's Drop-Off Spot on the floor!
+	if _moving_rat_drop_idx >= 0:
+		var rname := _decor.get_rat_name(_moving_rat_drop_idx)
+		var can_drop := (collider != null and hit_normal.y > 0.75 and hit_pos.y >= -0.05 and hit_pos.y <= 0.12)
+		var drop_p := Vector3(clampf(hit_pos.x, -5.6, 5.6), 0.02, clampf(hit_pos.z, -5.15, 4.95))
+		if _jar_place_ring:
+			_jar_place_ring.visible = can_drop
+			if can_drop:
+				_jar_place_ring.position = Vector3(drop_p.x, 0.018, drop_p.z)
+		_hud.set_prompt("Move %s's Drop Spot" % rname, "[LMB/E] Set Here  •  [F] Reset Front of Jars  •  [RMB] Cancel", Color(0.45, 0.96, 0.78))
+		if can_drop and (Input.is_action_just_pressed("primary_action") or Input.is_action_just_pressed("interact")):
+			_decor.set_rat_drop_spot(_moving_rat_drop_idx, drop_p)
+			_hud.show_toast("★ %s will now drop candies here! ★" % rname, 2.5, CuteUI.MINT_BORDER)
+			_moving_rat_drop_idx = -1
+			if _jar_place_ring:
+				_jar_place_ring.visible = false
+		elif Input.is_action_just_pressed("drop_candy"):
+			_decor.reset_rat_drop_spot(_moving_rat_drop_idx)
+			_hud.show_toast("★ Reset %s's drop spot right in front of the Jars! ★" % rname, 2.5, CuteUI.GOLD_BORDER)
+			_moving_rat_drop_idx = -1
+			if _jar_place_ring:
+				_jar_place_ring.visible = false
+		elif Input.is_action_just_pressed("secondary_action"):
+			_moving_rat_drop_idx = -1
+			if _jar_place_ring:
+				_jar_place_ring.visible = false
+		return
+
+	# 1c. Aiming at a Rat's Floor Drop-Off Spot Pad!
+	if collider and collider.has_meta("rat_drop_pad"):
+		var pmeta: Dictionary = collider.get_meta("rat_drop_pad")
+		var r_idx: int = int(pmeta["rat_idx"])
+		var rname := _decor.get_rat_name(r_idx)
+		_hud.set_prompt("%s's Drop Spot" % rname, "[E / R] Move Drop Spot  •  [F] Reset Front of Jars", Color(0.45, 0.96, 0.78))
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("scoop_pile"):
+			_moving_rat_drop_idx = r_idx
+			_hud.show_toast("Aim anywhere on the floor & click to move %s's drop spot!" % rname, 2.6, CuteUI.MINT_BORDER)
+		elif Input.is_action_just_pressed("drop_candy"):
+			_decor.reset_rat_drop_spot(r_idx)
+			_hud.show_toast("★ Reset %s's drop spot right in front of the Jars! ★" % rname, 2.4, CuteUI.GOLD_BORDER)
+		return
+
+	# 2. Bedroom Helper Rat / Mouse-Hole (Hire, Pat, Assign Held Candy [E], OR Move Drop Spot [R]!)
 	if collider and collider.has_meta("bedroom_rat"):
 		var rmeta: Dictionary = collider.get_meta("bedroom_rat")
 		var r_idx: int = int(rmeta["rat_idx"])
@@ -879,10 +926,10 @@ func _handle_aim_and_interactions() -> void:
 		if _decor.is_rat_hired(r_idx):
 			if held_t >= 0:
 				var cname: String = CandyCatalog.get_by_index(held_t).get("name", "Candy")
-				sub = "[E] Assign %s to sort %s ♥" % [_decor.get_rat_name(r_idx), cname]
+				sub = "[E] Assign %s  •  [R] Move Drop Spot" % cname
 				prompt_col = CandyCatalog.get_by_index(held_t).get("color", Color(0.45, 0.92, 0.72)).lightened(0.15)
 			else:
-				sub = "[E] Pat %s ♥ (hold candy to assign!)" % _decor.get_rat_name(r_idx)
+				sub = "[E] Pat %s ♥  •  [R] Move Drop Spot" % _decor.get_rat_name(r_idx)
 				prompt_col = Color(0.45, 0.92, 0.72)
 		elif _decor.has_open_rat_slot():
 			sub = "[E] Pat to recruit %s ♥" % _decor.get_rat_name(r_idx)
@@ -894,6 +941,10 @@ func _handle_aim_and_interactions() -> void:
 			sub = "[E] Pat  •  [T] Unlock another rat slot"
 			prompt_col = Color(0.84, 0.68, 1.0)
 		_hud.set_prompt(status, sub, prompt_col)
+		if _decor.is_rat_hired(r_idx) and Input.is_action_just_pressed("scoop_pile"):
+			_moving_rat_drop_idx = r_idx
+			_hud.show_toast("Aim on the floor & click to move %s's drop spot!" % _decor.get_rat_name(r_idx), 2.6, CuteUI.MINT_BORDER)
+			return
 		if Input.is_action_just_pressed("interact"):
 			var res := _decor.interact_with_rat(r_idx, held_t)
 			match res.get("action", ""):
@@ -1316,6 +1367,7 @@ func _refresh_progress_hud() -> void:
 		var unlocked := GameState.complete_room("halloween")
 		if unlocked != "":
 			_hud.show_toast("★ ROOM COMPLETE! Permanently unlocked '%s' in Alice's Bedroom Closet! ★" % unlocked, 5.5)
+	GameState.check_progress_badges()
 	_hud.set_progress(GameState.halloween_sorted, _candy_mgr.total_candies, sealed_cnt, GameState.golden_candies_found, GameState.trinkets_collected.size())
 
 
