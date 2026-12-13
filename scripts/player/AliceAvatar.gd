@@ -35,7 +35,7 @@ var _smile := -1
 var _blink_timer := 2.5
 var _crawl_t := 0.0
 var _prone_blend := 0.0
-var _bone_overrides: Dictionary = {} # bone_idx -> Quaternion applied post-animation
+var _bone_prev_poses: Dictionary = {} # bone_idx -> Quaternion before override
 var _mirror_yaw := 0.0
 var _mirror_pitch := 0.0
 
@@ -139,20 +139,23 @@ func get_head_forward_local() -> Vector3:
 	return (p1 - p0).normalized()
 
 
-func _apply_bone_override(bone_idx: int, q: Quaternion) -> void:
+func _apply_bone_override(bone_idx: int, q: Quaternion, replace_anim: bool = false) -> void:
 	if bone_idx < 0:
 		return
-	var pose := _skeleton.get_bone_pose_rotation(bone_idx)
-	_skeleton.set_bone_pose_rotation(bone_idx, pose * q)
-	_bone_overrides[bone_idx] = q
+	var cur := _skeleton.get_bone_pose_rotation(bone_idx)
+	if not _bone_prev_poses.has(bone_idx):
+		_bone_prev_poses[bone_idx] = cur
+	if replace_anim:
+		var rest_q := _skeleton.get_bone_rest(bone_idx).basis.get_rotation_quaternion()
+		_skeleton.set_bone_pose_rotation(bone_idx, rest_q * q)
+	else:
+		_skeleton.set_bone_pose_rotation(bone_idx, cur * q)
 
 
 func _clear_bone_overrides() -> void:
-	for bidx in _bone_overrides.keys():
-		var q: Quaternion = _bone_overrides[bidx]
-		var cur := _skeleton.get_bone_pose_rotation(int(bidx))
-		_skeleton.set_bone_pose_rotation(int(bidx), cur * q.inverse())
-	_bone_overrides.clear()
+	for bidx in _bone_prev_poses.keys():
+		_skeleton.set_bone_pose_rotation(int(bidx), _bone_prev_poses[bidx])
+	_bone_prev_poses.clear()
 
 
 func _update_posture(posture: String, weight: float, crawl_phase: float = 0.0) -> void:
@@ -198,8 +201,7 @@ func update_pose(
 
 	var next_clip: StringName = &"Idle"
 	if is_prone_posture:
-		# Use clean neutral Idle base so our exact procedural crawl pose keeps arms/hands resting ON the floor with ZERO clipping!
-		next_clip = &"Idle"
+		next_clip = &"Puzzle"
 	elif POSTURES.has(posture):
 		next_clip = POSTURES[posture]
 	elif not grounded:
@@ -229,8 +231,6 @@ func update_pose(
 	var want_m_pitch := 0.0
 	if mirror_look_dir_local.length_squared() > 0.01:
 		var d := mirror_look_dir_local.normalized()
-		# In FirstPersonController local space: forward is -Z, right is +X, up is +Y.
-		# In AliceRig bone space (rotated PI around Y): +Y yaw turns head right (-X in FPC), -X pitch looks UP!
 		var horiz_len := maxf(0.05, sqrt(d.x * d.x + d.z * d.z))
 		var yaw_from_fwd := atan2(d.x, -d.z)
 		want_m_yaw = clampf(-yaw_from_fwd, -0.62, 0.62)
@@ -250,30 +250,30 @@ func update_pose(
 		var head_up := (-0.82 + clampf(-look_pitch * 0.36, -0.28, 0.32)) * pb
 		if mirror_look_dir_local.length_squared() > 0.01:
 			head_up += (-_mirror_pitch * 0.35) * pb
-		_apply_bone_override(_neck_index, Quaternion.from_euler(Vector3(neck_up, _mirror_yaw * 0.30, 0.0)))
-		_apply_bone_override(_head_index, Quaternion.from_euler(Vector3(head_up, _mirror_yaw * 0.65, 0.0)))
+		_apply_bone_override(_neck_index, Quaternion.from_euler(Vector3(neck_up, _mirror_yaw * 0.30, 0.0)), true)
+		_apply_bone_override(_head_index, Quaternion.from_euler(Vector3(head_up, _mirror_yaw * 0.65, 0.0)), true)
 
 		# 2. Reach BOTH arms symmetrically FORWARD ahead of shoulders so forearms & palms rest CLEANLY ON THE FLOOR
-		#    (visible in 1st-person POV, y ≈ +0.05m..+0.11m, ZERO clipping through y = 0!)
+		#    (visible in 1st-person POV, y ≈ +0.05m..+0.12m, ZERO clipping through y = 0!)
 		var reach_l := c_sin * 0.14 * move_amp
 		var reach_r := -c_sin * 0.14 * move_amp
 		var lift_l := maxf(0.0, c_cos) * 0.08 * move_amp
 		var lift_r := maxf(0.0, -c_cos) * 0.08 * move_amp
 
-		_apply_bone_override(_upper_arm_l, Quaternion.from_euler(Vector3((-2.54 - reach_l + lift_l) * pb, 0.12 * pb, -0.34 * pb)))
-		_apply_bone_override(_upper_arm_r, Quaternion.from_euler(Vector3((-2.64 - reach_r + lift_r) * pb, -0.12 * pb, 0.34 * pb)))
-		_apply_bone_override(_forearm_l, Quaternion.from_euler(Vector3((0.12 - lift_l * 0.4) * pb, 0.0, 0.32 * pb)))
-		_apply_bone_override(_forearm_r, Quaternion.from_euler(Vector3((0.16 - lift_r * 0.4) * pb, 0.0, -0.32 * pb)))
-		_apply_bone_override(_hand_l, Quaternion.from_euler(Vector3(0.42 * pb, 0.0, 0.0)))
-		_apply_bone_override(_hand_r, Quaternion.from_euler(Vector3(0.42 * pb, 0.0, 0.0)))
+		_apply_bone_override(_upper_arm_l, Quaternion.from_euler(Vector3((-2.54 - reach_l + lift_l) * pb, 0.12 * pb, -0.34 * pb)), true)
+		_apply_bone_override(_upper_arm_r, Quaternion.from_euler(Vector3((-2.64 - reach_r + lift_r) * pb, -0.12 * pb, 0.34 * pb)), true)
+		_apply_bone_override(_forearm_l, Quaternion.from_euler(Vector3((0.12 - lift_l * 0.4) * pb, 0.0, 0.32 * pb)), true)
+		_apply_bone_override(_forearm_r, Quaternion.from_euler(Vector3((0.16 - lift_r * 0.4) * pb, 0.0, -0.32 * pb)), true)
+		_apply_bone_override(_hand_l, Quaternion.from_euler(Vector3(0.42 * pb, 0.0, 0.0)), true)
+		_apply_bone_override(_hand_r, Quaternion.from_euler(Vector3(0.42 * pb, 0.0, 0.0)), true)
 
 		# 3. Gentle alternating knee-crawl behind Alice (bent slightly UP so shins/feet never sink into floor)
 		var leg_l := maxf(0.0, -c_sin) * 0.24 * move_amp
 		var leg_r := maxf(0.0, c_sin) * 0.24 * move_amp
-		_apply_bone_override(_thigh_l, Quaternion.from_euler(Vector3((-0.06 - leg_l * 0.35) * pb, 0.0, -0.10 * pb)))
-		_apply_bone_override(_thigh_r, Quaternion.from_euler(Vector3((-0.06 - leg_r * 0.35) * pb, 0.0, 0.10 * pb)))
-		_apply_bone_override(_shin_l, Quaternion.from_euler(Vector3((-0.24 - leg_l * 0.6) * pb, 0.0, 0.0)))
-		_apply_bone_override(_shin_r, Quaternion.from_euler(Vector3((-0.24 - leg_r * 0.6) * pb, 0.0, 0.0)))
+		_apply_bone_override(_thigh_l, Quaternion.from_euler(Vector3((-0.06 - leg_l * 0.35) * pb, 0.0, -0.10 * pb)), true)
+		_apply_bone_override(_thigh_r, Quaternion.from_euler(Vector3((-0.06 - leg_r * 0.35) * pb, 0.0, 0.10 * pb)), true)
+		_apply_bone_override(_shin_l, Quaternion.from_euler(Vector3((-0.24 - leg_l * 0.6) * pb, 0.0, 0.0)), true)
+		_apply_bone_override(_shin_r, Quaternion.from_euler(Vector3((-0.24 - leg_r * 0.6) * pb, 0.0, 0.0)), true)
 	else:
 		# Standing / Seated / Mirror Eye Contact head tracking!
 		var pitch_rad := clampf(-look_pitch * 0.48, -0.42, 0.42)
