@@ -10,7 +10,7 @@ Builds & exports:
   - assets/models/props/animatronic_frank.glb    (Chunky animatronic Frankenstein decoration)
   - assets/models/props/crt_tv.glb               (Retro 1980s CRT TV with bunny ears)
   - assets/models/props/spider.glb               (Chunky 8-legged crawling pixel spider)
-  - assets/models/props/rat.glb                  (Scurrying mischievous pixel rat)
+  - The playable rat is exported separately by export_halloween_helpers.py.
   - assets/models/props/trick_or_treater.glb     (Smiling Halloween trick-or-treater kid)
   - assets/models/props/trinket_drop.glb         (Gleaming miniature trinket charm on window sill)
 Saves source blend to blender_src/gothic_room_pack.blend.
@@ -387,7 +387,7 @@ def main():
         p.location.x -= 1.5
 
     rat = build_rat()
-    export_glb(rat, os.path.join(PROP_OUT, "rat.glb"))
+    # Keep this placeholder in the room pack only. The helper has a fitted bandana.
     for p in rat:
         p.location.x -= 0.4
 

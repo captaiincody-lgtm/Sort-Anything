@@ -331,27 +331,22 @@ func _build_bedroom_rats() -> void:
 		var rmesh := AssetHelper.instantiate_glb("res://assets/models/props/rat.glb", Vector3(1.16, 1.16, 1.16))
 		rat_body.add_child(rmesh)
 
-		# Cute Helper Rat Bandana Collar (revealed when hired!)
-		var bandana := MeshInstance3D.new()
-		var bmesh := TorusMesh.new()
-		bmesh.inner_radius = 0.045
-		bmesh.outer_radius = 0.078
+		# Fitted over the cape. Each rat gets its own assignment color.
+		var bandana := rmesh.find_child("HelperBandana", true, false) as MeshInstance3D
 		var bmat := StandardMaterial3D.new()
 		bmat.albedo_color = RAT_BANDANA_COLORS[i % RAT_BANDANA_COLORS.size()]
 		bmat.emission_enabled = true
 		bmat.emission = RAT_BANDANA_COLORS[i % RAT_BANDANA_COLORS.size()]
 		bmat.emission_energy_multiplier = 0.45
-		bmesh.material = bmat
-		bandana.mesh = bmesh
-		bandana.position = Vector3(0.0, 0.09, 0.08)
-		bandana.rotation_degrees.x = 75.0
-		bandana.visible = false
-		rat_body.add_child(bandana)
+		if bandana:
+			bandana.material_override = bmat
+			bandana.visible = false
 
 		# Adorable miniature Halloween Pumpkin Trick-or-Treat Bucket (shown when Rat Pumpkin Buckets upgrade is owned!)
-		var bucket_node := AssetHelper.instantiate_glb("res://assets/models/props/rat_pumpkin_bucket.glb", Vector3(0.88, 0.88, 0.88))
+		var bucket_node := AssetHelper.instantiate_glb("res://assets/models/props/rat_pumpkin_bucket.glb", Vector3.ONE * 0.495)
 		bucket_node.name = "RatPumpkinBucket"
 		bucket_node.position = Vector3(0.0, 0.02, 0.25)
+		bucket_node.rotation_degrees.x = -16.0 # Seat the handle between the fangs.
 		bucket_node.visible = false
 		rat_body.add_child(bucket_node)
 
@@ -556,8 +551,8 @@ func assign_rat_candy_type(rat_idx: int, candy_type_idx: int) -> String:
 	# Tint rat's cute bandana collar to match its newly assigned candy!
 	var info := CandyCatalog.get_by_index(candy_type_idx)
 	var bnode: MeshInstance3D = r["bandana"]
-	if bnode and bnode.mesh and bnode.mesh.material is StandardMaterial3D:
-		var bmat := bnode.mesh.material as StandardMaterial3D
+	if bnode and bnode.material_override is StandardMaterial3D:
+		var bmat := bnode.material_override as StandardMaterial3D
 		var ccol: Color = info.get("color", Color(1.0, 0.25, 0.65))
 		bmat.albedo_color = ccol
 		bmat.emission = ccol
@@ -685,7 +680,8 @@ func _activate_helper_rat(r: Dictionary, with_pat: bool) -> void:
 	(r["carried_cids"] as Array).clear()
 
 	r["hired"] = true
-	(r["bandana"] as MeshInstance3D).visible = true
+	if r["bandana"]:
+		(r["bandana"] as MeshInstance3D).visible = true
 	var bnode: Node3D = r.get("bucket_node")
 	if bnode:
 		bnode.visible = GameState.has_rat_buckets()
@@ -1123,7 +1119,9 @@ func _step_helper_rat(r: Dictionary, delta: float) -> void:
 				var carry_pos: Vector3
 				if has_bkt:
 					var b_ang := float(ci) * TAU / 5.0
-					carry_pos = node.global_position + node.global_transform.basis.z * 0.25 + Vector3(cos(b_ang) * 0.032, 0.14 + float(ci) * 0.018, sin(b_ang) * 0.032)
+					var bucket: Node3D = r["bucket_node"]
+					# Stack from the bucket rim in its local coordinates as it tilts.
+					carry_pos = bucket.to_global(Vector3(cos(b_ang) * 0.053, 0.17 + float(ci) * 0.036, sin(b_ang) * 0.053))
 				else:
 					carry_pos = node.global_position + node.global_transform.basis.z * 0.22 + Vector3(0.0, 0.07 + float(ci) * 0.045, 0.0)
 				_candy_mgr.rat_carry_update(cid, carry_pos, node.rotation.y)
