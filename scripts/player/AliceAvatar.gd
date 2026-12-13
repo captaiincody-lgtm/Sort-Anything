@@ -2,6 +2,7 @@ extends Node3D
 ## A single skeleton keeps its current animation and expression across wardrobe changes.
 
 const SCENE_PATH := "res://assets/models/player/alice_wardrobe.glb"
+const BAREFOOT_OUTFITS := ["pajamas", "mermaid_diver"]
 const POSTURES := {
 	"bed_sit": &"BedSit", "chair_scoot": &"Chair",
 	"bed_lay": &"BedLay", "tummy_puzzle": &"Puzzle",
@@ -10,6 +11,7 @@ const POSTURES := {
 var _model: Node3D
 var _animator: AnimationPlayer
 var _arms: GeometryInstance3D
+var _bare_feet: GeometryInstance3D
 var _head: MeshInstance3D
 var _skeleton: Skeleton3D
 var _head_index := -1
@@ -35,6 +37,9 @@ func build() -> bool:
 	_animator = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	_arms = model.find_child("AliceArms", true, false) as GeometryInstance3D
 	_skeleton = model.find_child("Skeleton3D", true, false) as Skeleton3D
+	_bare_feet = model.find_child("AliceFeet", true, false) as GeometryInstance3D
+	if _bare_feet == null or not model.find_child("AliceFoundation", true, false):
+		return false
 	_head = model.find_child("AliceHead", true, false) as MeshInstance3D
 	if _animator == null or _arms == null or _skeleton == null or _head == null:
 		return false
@@ -72,6 +77,7 @@ func equip(outfit_id: String) -> void:
 	for id in _parts:
 		for part in _parts[id]:
 			part.visible = id == target_id
+	_bare_feet.visible = target_id in BAREFOOT_OUTFITS
 	_sleeves = _parts[target_id][1]
 	_sleeves.layers = _arms.layers
 

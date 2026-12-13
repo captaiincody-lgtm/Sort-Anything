@@ -24,6 +24,10 @@ func piece(id: String) -> GeometryInstance3D:
 func check_outfit(id: String) -> void:
 	check(player.current_outfit == id, "Wrong selection for " + id)
 	check(player.get_node("AliceAvatar") == avatar, "Rig was replaced")
+	check(piece("AliceFoundation").is_visible_in_tree(), id + " lost shared base")
+	check(not piece("FittingLegs"), "Editor form in runtime model")
+	check(piece("AliceFeet").visible == player.is_barefoot(), "Footsteps and outfit disagree")
+	check(piece("AliceFeet").visible == (id in ["pajamas", "mermaid_diver"]), "Incorrect visible feet")
 	for other in GameState.OUTFIT_DEFS:
 		for suffix in ["_body", "_sleeves", "_headwear"]:
 			if suffix == "_headwear" and other not in ["potion_witch", "halloween", "mermaid_diver"]:
@@ -89,25 +93,25 @@ func _ready() -> void:
 	check(anim.assigned_animation == "Kneel", "No kneel")
 	var hip := skeleton.find_bone("Hips")
 	check(skeleton.get_bone_global_pose(hip).origin.y < 0.55, "Kneel did not lower skeleton")
-	player.set_outfit("potion_witch")
-	check_outfit("potion_witch")
+	player.set_outfit("mermaid_diver")
+	check_outfit("mermaid_diver")
 	check(anim.assigned_animation == "Kneel", "Changing outfit reset the pose")
 	Input.action_release("crouch")
 	await wait_frames(45)
 	check(anim.assigned_animation == "Idle", "Failed to release crouch")
 	check(skeleton.get_bone_global_pose(hip).origin.y > 0.85, "Failed to stand up")
-	check(arms.layers == 3 and piece("potion_witch_sleeves").layers == 3, "Side arms failed to return")
+	check(arms.layers == 3 and piece("mermaid_diver_sleeves").layers == 3, "Side arms failed to return")
 	Input.action_press("jump")
 	await wait_frames(5)
 	check(anim.assigned_animation == "Airborne", "No jump")
 	Input.action_release("jump")
 	player.set_looking_in_mirror(true)
-	var clips := {"bed_sit": "BedSit", "bed_lay": "BedLay", "chair_scoot": "Chair", "tummy_puzzle": "Puzzle"}
+	var clips := {"bed_sit": "BedSit", "bed_lay": "BedLay", "chair_scoot": "Chair", "tummy_puzzle": "Puzzle", "prone_crawl": "Puzzle"}
 	for mode in clips:
 		player.set_posture(mode)
 		await wait_frames(20)
 		check(anim.assigned_animation == clips[mode], mode + " pose missing")
-		check_outfit("potion_witch")
+		check_outfit("mermaid_diver")
 		check(avatar.transform.is_finite(), mode + " invalid transform")
 	var smile := head.find_blend_shape_by_name("Smile")
 	check(smile >= 0 and head.get_blend_shape_value(smile) > 0.95, "Missing mirror smile")

@@ -12,7 +12,7 @@ from mathutils import Matrix
 
 destination = Path(bpy.data.filepath).resolve().parents[1] / "assets/models/player/alice_wardrobe.glb"
 armature = bpy.data.objects["AliceRig"]
-pieces = [obj for obj in armature.children if obj.type == "MESH"]
+pieces = [obj for obj in armature.children if obj.type == "MESH" and not obj.get("editor_only")]
 clips = {track.name for track in armature.animation_data.nla_tracks}
 bpy.ops.object.select_all(action="DESELECT")
 bpy.context.view_layer.objects.active = armature
@@ -24,6 +24,7 @@ for obj in pieces:
     assert any(m.type == "ARMATURE" and m.object == armature for m in obj.modifiers), obj.name
     assert all(abs(sum(g.weight for g in v.groups) - 1) < .001 for v in obj.data.vertices), obj.name
 
+assert {"AliceFoundation", "AliceFeet", "AliceArms", "AliceHead"} <= {obj.name for obj in pieces}
 armature.animation_data.action = None
 bpy.context.scene.frame_set(1)
 for bone in armature.pose.bones:

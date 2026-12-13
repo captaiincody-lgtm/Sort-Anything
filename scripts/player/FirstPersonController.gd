@@ -369,7 +369,7 @@ const SORTING_COLORS := {
 	"casual_goth": [Color("211b29"), Color("be1539")],
 	"halloween": [Color("100d18"), Color("f41e83")],
 	"potion_witch": [Color("391853"), Color("ffbd5b")],
-	"mermaid_diver": [Color("0f3246"), Color("ff3b9a")],
+	"mermaid_diver": [Color("17112e"), Color("27cfc4")],
 }
 
 
@@ -1073,7 +1073,7 @@ func get_aim_ray(max_dist: float = 4.8, mask: int = 0xFFFFFFFF) -> Dictionary:
 
 
 func is_barefoot() -> bool:
-	return current_outfit == "pajamas"
+	return current_outfit in AliceAvatar.BAREFOOT_OUTFITS
 
 
 func _sample_foot_surface() -> Dictionary:
