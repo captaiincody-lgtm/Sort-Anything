@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Adorable Fuzzy Jumping Spider Texture & Blender 4 Model Builder for Sort Anything!
-Replaces creepy floor spiders with cute, fuzzy, puppy-eyed Jumping Spiders living on the ceiling!
+Legacy blockout and textures for the original box-shaped jumping spider.
+Use export_halloween_helpers.py to re-export the playable spider from Blender.
 Run via:
   python3 art_pipeline/generate_jumping_spider.py  (or inside Blender: blender --background --python ...)
 """
@@ -157,15 +157,16 @@ def build_jumping_spider_glb():
         p.select_set(True)
     bpy.context.view_layer.objects.active = parts[0]
     bpy.ops.export_scene.gltf(
-        filepath=os.path.join(PROP_OUT, "jumping_spider.glb"),
+        # Preserve this blockout without replacing the playable Blender model.
+        filepath=os.path.join(BLEND_OUT, "jumping_spider_blockout.glb"),
         export_format="GLB",
         use_selection=True,
         export_yup=True,
         export_apply=True,
         export_materials="EXPORT",
     )
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(BLEND_OUT, "jumping_spider.blend"))
-    print("Exported adorable jumping_spider.glb & jumping_spider.blend!")
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(BLEND_OUT, "jumping_spider_blockout.blend"))
+    print("Exported legacy spider blockout. Use export_halloween_helpers.py for the in-game models.")
 
 
 if __name__ == "__main__":
