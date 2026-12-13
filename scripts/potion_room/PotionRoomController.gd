@@ -244,31 +244,6 @@ func _build_cozy_library_architecture() -> void:
 		win.rotation_degrees.y = float(wspec[1])
 		add_child(win)
 
-	# Gently Drifting Warm Golden Dust Motes floating through the library air!
-	var motes := CPUParticles3D.new()
-	motes.position = Vector3(0.0, 2.3, 0.0)
-	motes.amount = 75
-	motes.lifetime = 6.5
-	motes.preprocess = 3.0
-	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	motes.emission_box_extents = Vector3(7.0, 1.8, 7.0)
-	motes.direction = Vector3(0.0, 0.15, 0.0)
-	motes.spread = 180.0
-	motes.gravity = Vector3(0.0, 0.02, 0.0)
-	motes.initial_velocity_min = 0.02
-	motes.initial_velocity_max = 0.08
-	var mm := SphereMesh.new()
-	mm.radius = 0.012
-	mm.radial_segments = 6
-	mm.rings = 4
-	var mmat := StandardMaterial3D.new()
-	mmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mmat.albedo_color = Color(1.0, 0.88, 0.56, 0.72)
-	mmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mm.material = mmat
-	motes.mesh = mm
-	add_child(motes)
-
 	# Exit Hallway Door on South Wall!
 	var door := StaticBody3D.new()
 	door.collision_layer = 1 | 4

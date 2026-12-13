@@ -17,6 +17,8 @@ var _pool: Array[AudioStreamPlayer] = []
 var _pool_idx: int = 0
 var _bgm_player: AudioStreamPlayer
 var _current_music_key: String = ""
+var _bgm_fade_tween: Tween = null
+const BGM_NORMAL_DB := -10.5
 
 
 func _ready() -> void:
@@ -32,7 +34,7 @@ func _ready() -> void:
 
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.bus = "Master"
-	_bgm_player.volume_db = -10.5
+	_bgm_player.volume_db = BGM_NORMAL_DB
 	add_child(_bgm_player)
 
 	GameState.settings_changed.connect(_apply_audio_settings)
@@ -60,17 +62,54 @@ func _load_music() -> void:
 			_music_streams[key] = stream
 
 
+func _cancel_bgm_fade() -> void:
+	if _bgm_fade_tween != null and _bgm_fade_tween.is_valid():
+		_bgm_fade_tween.kill()
+	_bgm_fade_tween = null
+
+
 func play_music(track_key: String) -> void:
 	if track_key == _current_music_key and _bgm_player.playing:
+		_cancel_bgm_fade()
+		_bgm_player.volume_db = BGM_NORMAL_DB
 		return
 	if not _music_streams.has(track_key):
 		return
+	_cancel_bgm_fade()
 	_current_music_key = track_key
 	_bgm_player.stream = _music_streams[track_key]
+	_bgm_player.volume_db = BGM_NORMAL_DB
 	if GameState.bgm_enabled:
 		_bgm_player.play()
 	else:
 		_bgm_player.stop()
+
+
+func abrupt_stop_music() -> void:
+	"""Instantly cuts background music dead silent (used when inspecting hidden horror Polaroids)."""
+	_cancel_bgm_fade()
+	if _bgm_player:
+		_bgm_player.stop()
+
+
+func fade_in_music(duration: float = 2.6) -> void:
+	"""Gradually fades the current room's background music back up to normal volume."""
+	_cancel_bgm_fade()
+	if not _bgm_player or not GameState.bgm_enabled:
+		return
+	if _bgm_player.stream == null and _current_music_key != "" and _music_streams.has(_current_music_key):
+		_bgm_player.stream = _music_streams[_current_music_key]
+	if _bgm_player.stream == null:
+		return
+	_bgm_player.volume_db = -42.0
+	if not _bgm_player.playing:
+		_bgm_player.play()
+	_bgm_fade_tween = create_tween()
+	_bgm_fade_tween.tween_property(_bgm_player, "volume_db", BGM_NORMAL_DB, maxf(0.25, duration)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+func is_music_playing() -> bool:
+	return _bgm_player != null and _bgm_player.playing
 
 
 func _load_streams() -> void:

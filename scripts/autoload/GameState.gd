@@ -62,8 +62,24 @@ const BADGE_DEFS: Array[Dictionary] = [
 	{"id": "five_flasks", "room": "Potion Pantry", "icon": "🔮", "name": "Five-Flask Virtuoso", "desc": "Purify potions across all 5 distinct apothecary vial shapes.", "secret": false},
 	{"id": "potion_complete", "room": "Potion Pantry", "icon": "🌙", "name": "Master Apothecary", "desc": "Complete the Potion Pantry (all 8 Giant Vessels filled!).", "secret": false},
 	{"id": "kitty_puzzler", "room": "Bedroom", "icon": "🧩", "name": "Goth Kitty Puzzler", "desc": "Finish Alice's Goth Hello Kitty floor puzzle.", "secret": false},
-	{"id": "under_the_bed", "room": "Secret", "icon": "👁", "name": "Under the Bed...", "desc": "Crawl beneath Alice's bed and uncover what she hid there.", "secret": true},
+	{"id": "under_the_bed", "room": "Secret", "icon": "👁", "name": "Under the Bed...", "desc": "Crawl beneath Alice's bed and uncover the Polaroid hidden there.", "secret": true},
+	{"id": "window_watcher", "room": "Secret", "icon": "⚡", "name": "Outside the Window", "desc": "Follow the lightning silhouette out the Halloween window and recover the second Polaroid.", "secret": true},
 ]
+
+const HIDDEN_PHOTO_DEFS: Dictionary = {
+	"underbed_polaroid": {
+		"title": "Polaroid #1 — Under the Bed",
+		"location": "Alice's Bedroom (underneath her bed frame)",
+		"texture": "res://assets/textures/props/underbed_shadow_photo.png",
+		"caption": "...I don't remember taking this. Who is standing behind me?",
+	},
+	"halloween_window_polaroid": {
+		"title": "Polaroid #2 — Watching From Below",
+		"location": "Halloween Room Porch (outside the Left Window)",
+		"texture": "res://assets/textures/props/halloween_window_photo.png",
+		"caption": "\"she is always watching\" — It was taken from inside my room while I was asleep.",
+	},
+}
 
 var sugar_coins: int = 0
 var moon_drops: int = 0
@@ -88,59 +104,100 @@ var unlocked_outfits: Array[String] = ["pajamas", "casual_goth"]
 var equipped_bedroom_outfit: String = "pajamas"
 var kitty_puzzle_completed: bool = false
 var discovered_underbed_secret: bool = false
+var discovered_photos: Array[String] = []
 
-# Streamlined tactile bedroom-sorting upgrades!
+# Expanded tactile bedroom-sorting upgrades + 5 specialty high-tier Sugar Cube upgrades!
 var upgrades: Dictionary = {
-	"finger_pull": 0,  # Hold LMB to pull matching candies into fingers: 1 -> 2 -> 3 -> 4 -> 5
-	"hand_scoop": 0,   # Scoop pure same-type floor piles: 12 -> 16 -> 20 -> 24
-	"helper_rats": 0,  # Max Helper Rats allowed at once: 0 -> 1 -> 2 -> 3
-	"rat_speed": 0,    # Gourmet cheddar boosts Helper Rat speed & multi-carry!
-	"tidy_aura": 0,    # Pure floor piles snap neater & easier to scoop!
-	"comfy_socks": 0,  # Cozy PJ walking speed around the bedroom!
+	"finger_pull": 0,      # Assorted finger hold capacity: 1 -> 8
+	"hand_scoop": 0,       # Pure floor-pile cupped scoop: 6 -> 42
+	"helper_rats": 0,      # Max Helper Rats: 0 -> 3
+	"rat_speed": 0,        # Gourmet cheddar rat speed & base carry: 1x -> 3.1x
+	"tidy_aura": 0,        # Cozy pile snap & scoop radius: 0.42m -> 1.05m
+	"comfy_socks": 0,      # Cozy PJ agility: 100% -> 185%
+	"rat_buckets": 0,      # Halloween pumpkin buckets for rats (up to 5 pcs lump-sum!)
+	"lucky_shot": 0,       # 1% / 2% / 3% (max 3%!) instant auto-sort on candy pickup
+	"selective_grab": 0,   # LMB same-type magnet grab (strictly <= half of scoop!)
+	"pet_distraction": 0,  # Cat Tree (Mochi) & Stuffed Goose (Barnaby) auto-distraction
+	"spider_helpers": 0,   # Jumping spiders string up hanging web bundles of up to 5 matching candies!
 }
 
 const UPGRADE_DEFS: Dictionary = {
 	"finger_pull": {
 		"name": "Assorted Finger Hold",
-		"desc": "Hold more assorted candies in your fingers at once (1 → 5 pcs) & hold LMB to grab nearby!",
-		"max": 4,
-		"costs": [45, 130, 300, 620],
-		"values_label": ["1 pc", "2 pcs", "3 pcs", "4 pcs", "5 pcs"],
+		"desc": "Hold more assorted candies in your fingertips at once (1 → 8 pcs) & hold LMB to grab!",
+		"max": 6,
+		"costs": [45, 130, 300, 620, 1150, 1950],
+		"values_label": ["1 pc", "2 pcs", "3 pcs", "4 pcs", "5 pcs", "6 pcs", "8 pcs"],
 	},
 	"hand_scoop": {
 		"name": "Cupped-Hand Pile Scoop",
-		"desc": "Scoop bigger pure same-type floor piles into your cupped hands in one sweep!",
-		"max": 4,
-		"costs": [90, 210, 390, 650],
-		"values_label": ["6 pcs", "10 pcs", "14 pcs", "18 pcs", "24 pcs"],
+		"desc": "Scoop huge pure same-type floor piles into your cupped hands in a single sweep!",
+		"max": 6,
+		"costs": [90, 210, 390, 650, 1100, 1800],
+		"values_label": ["6 pcs", "10 pcs", "14 pcs", "18 pcs", "24 pcs", "32 pcs", "42 pcs"],
 	},
 	"helper_rats": {
 		"name": "Helper Rat Crew",
-		"desc": "Unlock another Helper Rat slot (1 → 2 → 3), then pat a bedroom rat on the head [E] to recruit them!",
+		"desc": "Unlock another Helper Rat slot (1 → 2 → 3), then pat a rat [E] to recruit them!",
 		"max": 3,
-		"costs": [80, 220, 450],
+		"costs": [80, 220, 480],
 		"values_label": ["0 Rats", "1 Rat", "2 Rats", "3 Rats"],
 	},
 	"rat_speed": {
 		"name": "Cheese-Powered Rats",
-		"desc": "Feed your Helper Rats gourmet cheddar so they scurry faster & carry up to 3 candies at once!",
-		"max": 3,
-		"costs": [120, 300, 620],
-		"values_label": ["1x (1pc)", "1.4x", "1.8x (2pc)", "2.2x (3pc)"],
+		"desc": "Gourmet cheddar boosts Helper Rat scurry speed & base carry up to 3.1x!",
+		"max": 5,
+		"costs": [120, 300, 620, 1050, 1650],
+		"values_label": ["1.0x", "1.35x", "1.75x", "2.15x", "2.60x", "3.10x"],
 	},
 	"tidy_aura": {
 		"name": "Cozy Pile Snap",
-		"desc": "Dropped candies tuck tightly into nearby matching piles with a wider scoop detection zone!",
-		"max": 3,
-		"costs": [90, 230, 500],
-		"values_label": ["0.42m", "0.52m", "0.62m", "0.74m"],
+		"desc": "Dropped candies tuck tightly into nearby matching piles with a wider scoop zone!",
+		"max": 5,
+		"costs": [90, 230, 500, 920, 1500],
+		"values_label": ["0.42m", "0.52m", "0.62m", "0.74m", "0.88m", "1.05m"],
 	},
 	"comfy_socks": {
 		"name": "Comfy PJ Agility",
-		"desc": "Zip effortlessly barefoot across your bedroom floor between piles, shelves, and the window!",
+		"desc": "Zip effortlessly around the room between candy piles, shelves, and the window!",
+		"max": 5,
+		"costs": [85, 210, 460, 840, 1380],
+		"values_label": ["100%", "116%", "132%", "148%", "166%", "185%"],
+	},
+	"rat_buckets": {
+		"name": "Rat Pumpkin Buckets",
+		"desc": "Equips your Helper Rats with tiny Halloween buckets to scoop up to 5 candies & dump them fast!",
+		"max": 2,
+		"costs": [1100, 2200],
+		"values_label": ["None", "3 pc Bucket", "5 pc Bucket"],
+	},
+	"lucky_shot": {
+		"name": "Lucky Shot Charm",
+		"desc": "Rare chance (max 3%!) that grabbing a candy instantly zips & sorts it straight into its jar!",
 		"max": 3,
-		"costs": [85, 210, 460],
-		"values_label": ["100%", "118%", "136%", "155%"],
+		"costs": [650, 1450, 2600],
+		"values_label": ["0%", "1% Chance", "2% Chance", "3% Max"],
+	},
+	"selective_grab": {
+		"name": "Selective Magnet Grab",
+		"desc": "LMB pulls nearby candies of the SAME type without aiming directly (capped at ½ Scoop size)!",
+		"max": 3,
+		"costs": [950, 1950, 3400],
+		"values_label": ["Off", "Up to 4", "Up to 8", "Up to ½ Scoop"],
+	},
+	"pet_distraction": {
+		"name": "Cat Tree & Stuffed Goose",
+		"desc": "Adds a goth Cat Tree for Mochi & plush Goose for Barnaby — pets play there instead of making a mess!",
+		"max": 1,
+		"costs": [1600],
+		"values_label": ["None", "Placed ★"],
+	},
+	"spider_helpers": {
+		"name": "Web-Sorting Spiders",
+		"desc": "Jumping spiders web down & hang neat ceiling bundles of up to 5 matching candies to easily scoop!",
+		"max": 3,
+		"costs": [1250, 2400, 3900],
+		"values_label": ["Idle", "3 pc Webs", "4 pc Webs", "5 pc Webs"],
 	},
 }
 
@@ -273,12 +330,12 @@ func buy_upgrade(key: String) -> bool:
 # ---------------- Tactile Progression Getters ----------------
 
 func get_finger_pull_limit() -> int:
-	var limits := [1, 2, 3, 4, 5]
+	var limits := [1, 2, 3, 4, 5, 6, 8]
 	return limits[clampi(int(upgrades.get("finger_pull", 0)), 0, limits.size() - 1)]
 
 
 func get_hand_scoop_capacity() -> int:
-	var caps := [6, 10, 14, 18, 24]
+	var caps := [6, 10, 14, 18, 24, 32, 42]
 	return caps[clampi(int(upgrades.get("hand_scoop", 0)), 0, caps.size() - 1)]
 
 
@@ -302,23 +359,64 @@ func get_helper_rat_count() -> int:
 
 
 func get_rat_speed_mult() -> float:
-	var mults := [1.0, 1.38, 1.78, 2.22]
+	var mults := [1.0, 1.35, 1.75, 2.15, 2.60, 3.10]
 	var base: float = mults[clampi(int(upgrades.get("rat_speed", 0)), 0, mults.size() - 1)]
-	return base * (2.0 if golden_rush_timer > 0.0 else 1.0)
+	var bucket_boost := 1.18 if has_rat_buckets() else 1.0
+	return base * bucket_boost * (2.0 if golden_rush_timer > 0.0 else 1.0)
+
+
+func has_rat_buckets() -> bool:
+	return int(upgrades.get("rat_buckets", 0)) >= 1
+
+
+func get_rat_bucket_capacity() -> int:
+	var caps := [0, 3, 5]
+	return caps[clampi(int(upgrades.get("rat_buckets", 0)), 0, caps.size() - 1)]
 
 
 func get_rat_carry_capacity() -> int:
-	var caps := [1, 1, 2, 3]
-	return caps[clampi(int(upgrades.get("rat_speed", 0)), 0, caps.size() - 1)]
+	var speed_caps := [1, 1, 2, 2, 3, 3]
+	var base_cap: int = speed_caps[clampi(int(upgrades.get("rat_speed", 0)), 0, speed_caps.size() - 1)]
+	return maxi(base_cap, get_rat_bucket_capacity())
+
+
+func get_lucky_shot_chance() -> float:
+	"""Strictly capped at 3% maximum (0.03) so lucky instant-sorts always feel rare & thrilling!"""
+	var chances := [0.0, 0.01, 0.02, 0.03]
+	return minf(0.03, chances[clampi(int(upgrades.get("lucky_shot", 0)), 0, chances.size() - 1)])
+
+
+func get_selective_grab_limit() -> int:
+	"""Max same-type candies pulled via Selective Magnet Grab — STRICTLY capped at half of Scoop capacity!"""
+	var lvl := clampi(int(upgrades.get("selective_grab", 0)), 0, 3)
+	if lvl <= 0:
+		return 0
+	var half_scoop := maxi(1, int(floor(float(get_hand_scoop_capacity()) * 0.5)))
+	var tier_caps := [0, 4, 8, half_scoop]
+	return mini(tier_caps[lvl], half_scoop)
+
+
+func get_selective_grab_radius() -> float:
+	var radii := [0.0, 0.55, 0.80, 1.05]
+	return radii[clampi(int(upgrades.get("selective_grab", 0)), 0, radii.size() - 1)]
+
+
+func has_pet_distraction() -> bool:
+	return int(upgrades.get("pet_distraction", 0)) >= 1
+
+
+func get_spider_bundle_size() -> int:
+	var sizes := [0, 3, 4, 5]
+	return sizes[clampi(int(upgrades.get("spider_helpers", 0)), 0, sizes.size() - 1)]
 
 
 func get_pile_radius() -> float:
-	var radii := [0.42, 0.52, 0.62, 0.74]
+	var radii := [0.42, 0.52, 0.62, 0.74, 0.88, 1.05]
 	return radii[clampi(int(upgrades.get("tidy_aura", 0)), 0, radii.size() - 1)]
 
 
 func get_walk_speed_mult() -> float:
-	var mults := [1.0, 1.18, 1.36, 1.55]
+	var mults := [1.0, 1.16, 1.32, 1.48, 1.66, 1.85]
 	var base: float = mults[clampi(int(upgrades.get("comfy_socks", 0)), 0, mults.size() - 1)]
 	return base * (1.35 if golden_rush_timer > 0.0 else 1.0)
 
@@ -412,10 +510,35 @@ func mark_kitty_puzzle_completed() -> void:
 
 
 func mark_underbed_secret_found() -> void:
+	var changed := false
 	if not discovered_underbed_secret:
 		discovered_underbed_secret = true
-		unlock_badge("under_the_bed")
+		changed = true
+	if record_photo_discovered("underbed_polaroid"):
+		changed = true
+	unlock_badge("under_the_bed")
+	if changed:
 		save_game()
+
+
+func record_photo_discovered(photo_id: String) -> bool:
+	if photo_id == "" or not HIDDEN_PHOTO_DEFS.has(photo_id):
+		return false
+	if discovered_photos.has(photo_id):
+		return false
+	discovered_photos.append(photo_id)
+	if photo_id == "underbed_polaroid":
+		discovered_underbed_secret = true
+		unlock_badge("under_the_bed")
+	elif photo_id == "halloween_window_polaroid":
+		unlock_badge("window_watcher")
+	badges_changed.emit()
+	save_game()
+	return true
+
+
+func has_discovered_photo(photo_id: String) -> bool:
+	return discovered_photos.has(photo_id)
 
 
 func has_badge(badge_id: String) -> bool:
@@ -469,8 +592,10 @@ func check_progress_badges() -> void:
 		unlock_badge("potion_complete")
 	if kitty_puzzle_completed:
 		unlock_badge("kitty_puzzler")
-	if discovered_underbed_secret:
+	if discovered_underbed_secret or discovered_photos.has("underbed_polaroid"):
 		unlock_badge("under_the_bed")
+	if discovered_photos.has("halloween_window_polaroid"):
+		unlock_badge("window_watcher")
 
 
 func record_potion_shape_purified(shape_id: String) -> void:
@@ -523,6 +648,7 @@ func save_game() -> void:
 		"equipped_bedroom_outfit": equipped_bedroom_outfit,
 		"kitty_puzzle_completed": kitty_puzzle_completed,
 		"discovered_underbed_secret": discovered_underbed_secret,
+		"discovered_photos": discovered_photos,
 		"upgrades": upgrades,
 		"settings": {
 			"pet_chaos_enabled": pet_chaos_enabled,
@@ -596,6 +722,15 @@ func load_game() -> void:
 	equipped_bedroom_outfit = eq if is_outfit_unlocked(eq) else "pajamas"
 	kitty_puzzle_completed = bool(parsed.get("kitty_puzzle_completed", false))
 	discovered_underbed_secret = bool(parsed.get("discovered_underbed_secret", false))
+	discovered_photos.clear()
+	var dp = parsed.get("discovered_photos", [])
+	if typeof(dp) == TYPE_ARRAY:
+		for item in dp:
+			var pid := str(item)
+			if HIDDEN_PHOTO_DEFS.has(pid) and not discovered_photos.has(pid):
+				discovered_photos.append(pid)
+	if discovered_underbed_secret and not discovered_photos.has("underbed_polaroid"):
+		discovered_photos.append("underbed_polaroid")
 	var rds = parsed.get("rat_drop_spots", {})
 	rat_drop_spots = rds if typeof(rds) == TYPE_DICTIONARY else {}
 	var u = parsed.get("upgrades", {})
@@ -649,6 +784,7 @@ func reset_all_progress() -> void:
 	equipped_bedroom_outfit = "pajamas"
 	kitty_puzzle_completed = false
 	discovered_underbed_secret = false
+	discovered_photos.clear()
 	for k in upgrades.keys():
 		upgrades[k] = 0
 	saved_room_state = {}

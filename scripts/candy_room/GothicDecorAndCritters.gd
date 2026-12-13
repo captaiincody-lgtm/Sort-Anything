@@ -33,6 +33,7 @@ var _frank_active_t: float = 0.0
 var _frank_idle_t: float = 0.0
 
 var _spiders: Array[Dictionary] = []
+var _web_bundles: Array[Dictionary] = []
 var _rats: Array[Dictionary] = []
 var _candy_mgr: CandyManager
 var _player_node: Node3D = null
@@ -199,29 +200,52 @@ func trigger_frankenstein() -> void:
 
 
 func _build_cute_ceiling_jumping_spiders() -> void:
-	"""3 adorable, fuzzy Jumping Spiders strictly confined inside open recessed ceiling plank bays
-	BETWEEN wooden beams (beams at z = -4.2, -1.4, 1.4, 4.2 and x = -3.8, 0.0, 3.8 -> ZERO clipping!)."""
+	"""3 adorable, fuzzy Jumping Spiders on the ceiling bays — when Web-Sorting Spiders is unlocked,
+	they rappel down on silk threads to string up bunches of up to 5 matching candies in hanging webs!"""
 	var safe_bays := [
 		{"min_x": -3.15, "max_x": -0.65, "min_z": -3.55, "max_z": -2.05},
 		{"min_x": 0.65, "max_x": 3.15, "min_z": -0.75, "max_z": 0.75},
 		{"min_x": -3.15, "max_x": -0.65, "min_z": 2.05, "max_z": 3.55},
 	]
-	for bay in safe_bays:
+	var silk_mat := StandardMaterial3D.new()
+	silk_mat.albedo_color = Color(0.96, 0.94, 1.0, 0.80)
+	silk_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	silk_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	for idx in range(safe_bays.size()):
+		var bay: Dictionary = safe_bays[idx]
 		var sp := AssetHelper.instantiate_glb("res://assets/models/props/jumping_spider.glb", Vector3(1.10, 1.10, 1.10))
 		var start_x := _rng.randf_range(bay["min_x"], bay["max_x"])
 		var start_z := _rng.randf_range(bay["min_z"], bay["max_z"])
-		# Ceiling underside is at Y=4.40; place spider cleanly flush on ceiling planks at Y=4.38!
 		sp.position = Vector3(start_x, 4.38, start_z)
 		sp.rotation_degrees.z = 180.0
 		add_child(sp)
+
+		var thread := MeshInstance3D.new()
+		var tcyl := CylinderMesh.new()
+		tcyl.top_radius = 0.005
+		tcyl.bottom_radius = 0.005
+		tcyl.height = 1.0
+		tcyl.material = silk_mat
+		thread.mesh = tcyl
+		thread.visible = false
+		add_child(thread)
+
 		_spiders.append({
+			"idx": idx,
 			"node": sp,
+			"thread": thread,
 			"bay": bay,
 			"target": Vector2(_rng.randf_range(bay["min_x"], bay["max_x"]), _rng.randf_range(bay["min_z"], bay["max_z"])),
 			"pause": _rng.randf_range(1.2, 3.0),
 			"hop_t": 0.0,
 			"speed": _rng.randf_range(0.75, 1.15),
 			"look_phase": _rng.randf() * TAU,
+			"web_state": "roam", # "roam", "rappel_down", "hoist_up", "climb_back"
+			"web_cd": _rng.randf_range(3.5, 8.5) + float(idx) * 2.5,
+			"web_type": -1,
+			"web_cids": [],
+			"web_drop_pos": Vector3.ZERO,
 		})
 
 
@@ -324,6 +348,13 @@ func _build_bedroom_rats() -> void:
 		bandana.visible = false
 		rat_body.add_child(bandana)
 
+		# Adorable miniature Halloween Pumpkin Trick-or-Treat Bucket (shown when Rat Pumpkin Buckets upgrade is owned!)
+		var bucket_node := AssetHelper.instantiate_glb("res://assets/models/props/rat_pumpkin_bucket.glb", Vector3(0.88, 0.88, 0.88))
+		bucket_node.name = "RatPumpkinBucket"
+		bucket_node.position = Vector3(0.0, 0.02, 0.25)
+		bucket_node.visible = false
+		rat_body.add_child(bucket_node)
+
 		# Happy head-pat heart particles!
 		var hearts := CPUParticles3D.new()
 		hearts.emitting = false
@@ -407,6 +438,7 @@ func _build_bedroom_rats() -> void:
 			"name": RAT_NAMES[i],
 			"node": rat_body,
 			"bandana": bandana,
+			"bucket_node": bucket_node,
 			"hearts": hearts,
 			"label_id": lbl_id,
 			"pad_node": pad_body,
@@ -446,7 +478,7 @@ func has_open_rat_slot() -> bool:
 
 
 func sync_hired_rats_from_state() -> void:
-	"""Strictly syncs hired rats from GameState.hired_rat_indices — NEVER exceeds GameState.get_helper_rat_count()!"""
+	"""Strictly syncs hired rats from GameState.hired_rat_indices & toggles Rat Pumpkin Buckets!"""
 	var allowed := GameState.get_helper_rat_count()
 
 	# First activate specifically saved hired rats (up to allowed cap)
@@ -456,8 +488,12 @@ func sync_hired_rats_from_state() -> void:
 		if r_idx >= 0 and r_idx < _rats.size() and not _rats[r_idx]["hired"]:
 			_activate_helper_rat(_rats[r_idx], false)
 
-	# Refresh every rat's floating label so players immediately see open slots or crew-full status!
+	var show_buckets := GameState.has_rat_buckets()
+	# Refresh every rat's floating label & pumpkin bucket visibility!
 	for r in _rats:
+		var bnode: Node3D = r.get("bucket_node")
+		if bnode:
+			bnode.visible = bool(r["hired"]) and show_buckets
 		_update_rat_label(r)
 
 
@@ -650,6 +686,9 @@ func _activate_helper_rat(r: Dictionary, with_pat: bool) -> void:
 
 	r["hired"] = true
 	(r["bandana"] as MeshInstance3D).visible = true
+	var bnode: Node3D = r.get("bucket_node")
+	if bnode:
+		bnode.visible = GameState.has_rat_buckets()
 	var pad: StaticBody3D = r.get("pad_node")
 	if pad:
 		pad.visible = true
@@ -768,11 +807,194 @@ func _update_frankenstein(delta: float) -> void:
 		_frank_light.light_energy = 1.45 + 0.25 * sin(_frank_idle_t * 2.2)
 
 
+func _update_spider_thread(thread: MeshInstance3D, spider_pos: Vector3) -> void:
+	if thread == null:
+		return
+	var h := maxf(0.02, 4.38 - spider_pos.y)
+	thread.visible = h > 0.08
+	thread.position = Vector3(spider_pos.x, spider_pos.y + h * 0.5, spider_pos.z)
+	thread.scale = Vector3(1.0, h, 1.0)
+
+
+func spawn_spider_web_bundle(hang_pos: Vector3, type_idx: int, cids: Array) -> Dictionary:
+	"""Creates an interactive hanging silk-web candy bundle suspended from the ceiling for easy scooping!"""
+	var info := CandyCatalog.get_by_index(type_idx)
+	var col: Color = info.get("color", Color(1.0, 0.72, 0.92))
+
+	var body := StaticBody3D.new()
+	body.name = "SpiderWebBundle_%d" % _web_bundles.size()
+	body.collision_layer = 4
+	body.position = hang_pos
+	var cs := CollisionShape3D.new()
+	var sph := SphereShape3D.new()
+	sph.radius = 0.34
+	cs.shape = sph
+	body.add_child(cs)
+
+	# Glowing translucent silk cocoon wrapping the candy bunch!
+	var cocoon := MeshInstance3D.new()
+	var cm := SphereMesh.new()
+	cm.radius = 0.21
+	cm.radial_segments = 14
+	cm.rings = 10
+	var cmat := StandardMaterial3D.new()
+	cmat.albedo_color = Color(0.96, 0.93, 1.0, 0.34)
+	cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cmat.emission_enabled = true
+	cmat.emission = col.lightened(0.35)
+	cmat.emission_energy_multiplier = 0.38
+	cmat.roughness = 0.85
+	cm.material = cmat
+	cocoon.mesh = cm
+	cocoon.scale = Vector3(1.0, 1.18, 1.0)
+	body.add_child(cocoon)
+
+	# Long white silk thread suspending the bundle straight down from the ceiling!
+	var h := maxf(0.5, 4.38 - hang_pos.y)
+	var line := MeshInstance3D.new()
+	var lcyl := CylinderMesh.new()
+	lcyl.top_radius = 0.0055
+	lcyl.bottom_radius = 0.0055
+	lcyl.height = h
+	var lmat := StandardMaterial3D.new()
+	lmat.albedo_color = Color(0.96, 0.95, 1.0, 0.85)
+	lmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	lmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lcyl.material = lmat
+	line.mesh = lcyl
+	line.position = Vector3(0.0, h * 0.5, 0.0)
+	body.add_child(line)
+
+	add_child(body)
+
+	var lbl_id := -1
+	if _world_labels != null:
+		lbl_id = _world_labels.register_label(
+			body,
+			Vector3(0.0, 0.34, 0.0),
+			"🕷 Web Bundle: %d× %s\n[LMB / R / E] Scoop!" % [cids.size(), str(info.get("name", "Candy"))],
+			12,
+			col.lightened(0.28),
+			7.5,
+			true
+		)
+
+	var bundle := {
+		"node": body,
+		"type_idx": type_idx,
+		"cids": cids.duplicate(),
+		"label_id": lbl_id,
+		"base_pos": hang_pos,
+		"sway_t": _rng.randf() * TAU,
+	}
+	body.set_meta("spider_web_bundle", bundle)
+	_web_bundles.append(bundle)
+	return bundle
+
+
+func collect_spider_web_bundle(bundle: Dictionary) -> int:
+	if not _candy_mgr or not _web_bundles.has(bundle):
+		return 0
+	var cids: Array = bundle["cids"]
+	var t_idx: int = int(bundle["type_idx"])
+	var res := _candy_mgr.scoop_spider_bundle_cids(cids, t_idx)
+	if res > 0:
+		var lbl_id: int = int(bundle.get("label_id", -1))
+		if _world_labels != null and lbl_id >= 0:
+			_world_labels.update_label(lbl_id, "", Color.WHITE, false)
+		var bnode: Node3D = bundle.get("node")
+		if bnode != null and is_instance_valid(bnode):
+			bnode.queue_free()
+		_web_bundles.erase(bundle)
+	return res
+
+
+func get_active_web_bundle_count() -> int:
+	return _web_bundles.size()
+
+
 func _update_spiders(delta: float) -> void:
+	# Gently sway any hanging candy web bundles and keep their candies nestled inside!
+	for b in _web_bundles:
+		b["sway_t"] = float(b["sway_t"]) + delta * 1.9
+		var st: float = float(b["sway_t"])
+		var bnode: Node3D = b["node"]
+		var base_p: Vector3 = b["base_pos"]
+		if bnode and is_instance_valid(bnode):
+			bnode.position = base_p + Vector3(sin(st) * 0.045, cos(st * 1.4) * 0.025, cos(st * 0.8) * 0.035)
+			var cids: Array = b["cids"]
+			for ci in range(cids.size()):
+				var a := float(ci) * TAU / float(maxi(1, cids.size())) + st * 0.4
+				var off := Vector3(cos(a) * 0.075, (float(ci % 3) - 1.0) * 0.055, sin(a) * 0.075)
+				_candy_mgr.rat_carry_update(int(cids[ci]), bnode.global_position + off, a)
+
+	var bundle_cap := GameState.get_spider_bundle_size()
 	for s in _spiders:
 		var node: Node3D = s["node"]
+		var thread: MeshInstance3D = s["thread"]
 		var bay: Dictionary = s["bay"]
 		s["look_phase"] += delta * 2.4
+
+		var wstate: String = str(s.get("web_state", "roam"))
+		if wstate == "rappel_down":
+			node.position.y = move_toward(node.position.y, 0.42, delta * 2.1)
+			node.rotation_degrees.z = lerpf(node.rotation_degrees.z, 0.0, clampf(delta * 8.0, 0.0, 1.0))
+			_update_spider_thread(thread, node.position)
+			if node.position.y <= 0.45:
+				var grabbed: Array = []
+				var t_idx: int = int(s["web_type"])
+				if _candy_mgr and t_idx >= 0:
+					for _k in range(bundle_cap):
+						var cid := _candy_mgr.find_loose_candy_of_type(t_idx, Vector3(999, 0, 999), 0.0)
+						if cid < 0:
+							break
+						if _candy_mgr.rat_grab_candy(cid):
+							grabbed.append(cid)
+				if grabbed.size() >= 2:
+					s["web_cids"] = grabbed
+					s["web_state"] = "hoist_up"
+				else:
+					for gcid in grabbed:
+						_candy_mgr.rat_release_candy(int(gcid), Vector3(node.position.x, 0.06, node.position.z))
+					s["web_cids"] = []
+					s["web_state"] = "climb_back"
+			continue
+		elif wstate == "hoist_up":
+			node.position.y = move_toward(node.position.y, 1.72, delta * 1.9)
+			_update_spider_thread(thread, node.position)
+			var wcids: Array = s["web_cids"]
+			for ci in range(wcids.size()):
+				var a := float(ci) * TAU / float(maxi(1, wcids.size()))
+				_candy_mgr.rat_carry_update(int(wcids[ci]), node.global_position + Vector3(cos(a) * 0.07, -0.14, sin(a) * 0.07), a)
+			if node.position.y >= 1.68:
+				spawn_spider_web_bundle(Vector3(node.position.x, 1.62, node.position.z), int(s["web_type"]), wcids)
+				s["web_cids"] = []
+				s["web_state"] = "climb_back"
+			continue
+		elif wstate == "climb_back":
+			node.position.y = move_toward(node.position.y, 4.38, delta * 2.8)
+			node.rotation_degrees.z = lerpf(node.rotation_degrees.z, 180.0, clampf(delta * 8.0, 0.0, 1.0))
+			_update_spider_thread(thread, node.position)
+			if node.position.y >= 4.36:
+				node.position.y = 4.38
+				node.rotation_degrees.z = 180.0
+				thread.visible = false
+				s["web_state"] = "roam"
+				s["web_cd"] = _rng.randf_range(9.0, 16.0)
+			continue
+
+		# Check if Web-Sorting Spiders upgrade is active & there's room for another hanging bundle!
+		if bundle_cap > 0 and _candy_mgr != null and _web_bundles.size() < 4:
+			s["web_cd"] = float(s.get("web_cd", 6.0)) - delta
+			if float(s["web_cd"]) <= 0.0:
+				var pick_t := _candy_mgr.get_best_rat_target_type([])
+				if pick_t >= 0 and _candy_mgr.get_loose_count_for_type(pick_t) >= 2:
+					s["web_type"] = pick_t
+					s["web_state"] = "rappel_down"
+					continue
+				else:
+					s["web_cd"] = 4.0
+
 		if s["pause"] > 0.0:
 			s["pause"] -= delta
 			node.rotation_degrees.x = sin(s["look_phase"]) * 12.0
@@ -893,12 +1115,18 @@ func _step_helper_rat(r: Dictionary, delta: float) -> void:
 			if _candy_mgr.has_foreign_candy_near(pile_p, int(r["target_type"]), GameState.get_pile_radius() + 0.35):
 				_choose_clean_pile_spot_for_rat(r)
 				pile_p = r["pile_pos"]
-			var reached := _move_rat_toward(r, pile_p, spd * 0.92, delta)
+			var reached := _move_rat_toward(r, pile_p, spd * (1.05 if GameState.has_rat_buckets() else 0.92), delta)
 			var carried: Array = r["carried_cids"]
+			var has_bkt := GameState.has_rat_buckets()
 			for ci in range(carried.size()):
 				var cid: int = carried[ci]
-				var nose := node.global_position + node.global_transform.basis.z * 0.22 + Vector3(0.0, 0.07 + float(ci) * 0.045, 0.0)
-				_candy_mgr.rat_carry_update(cid, nose, node.rotation.y)
+				var carry_pos: Vector3
+				if has_bkt:
+					var b_ang := float(ci) * TAU / 5.0
+					carry_pos = node.global_position + node.global_transform.basis.z * 0.25 + Vector3(cos(b_ang) * 0.032, 0.14 + float(ci) * 0.018, sin(b_ang) * 0.032)
+				else:
+					carry_pos = node.global_position + node.global_transform.basis.z * 0.22 + Vector3(0.0, 0.07 + float(ci) * 0.045, 0.0)
+				_candy_mgr.rat_carry_update(cid, carry_pos, node.rotation.y)
 			if reached:
 				for ci in range(carried.size()):
 					var ang := _rng.randf() * TAU
@@ -908,7 +1136,7 @@ func _step_helper_rat(r: Dictionary, delta: float) -> void:
 				carried.clear()
 				SoundManager.play_sfx("candy_drop", randf_range(1.05, 1.25), -9.0)
 				r["state"] = "inspecting"
-				r["timer"] = _rng.randf_range(0.45, 0.95)
+				r["timer"] = _rng.randf_range(0.20, 0.42) if has_bkt else _rng.randf_range(0.45, 0.95)
 
 
 func _step_wild_rat(r: Dictionary, delta: float) -> void:

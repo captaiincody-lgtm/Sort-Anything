@@ -727,28 +727,128 @@ func find_aimed_loose_candy(ray_origin: Vector3, ray_dir: Vector3, max_dist: flo
 	return best_cid
 
 
-func pick_up_single_with_fingers(cid: int) -> bool:
-	"""Pick up whatever candy piece you're looking at! Starts at 1 pc max, expandable to 2–5 assorted pcs via upgrades."""
+func find_designated_jar_for_type(t_idx: int) -> CandyJar:
+	for j in _jars:
+		if j.assigned_type == t_idx and not j.is_sealed and not j.is_delivered:
+			return j
+	return null
+
+
+func _try_lucky_shot_sort(cid: int, force_lucky: bool = false) -> bool:
+	"""Lucky Shot Charm upgrade: small chance (strictly <= 3% max!) to instantly zip & sort a picked candy into its designated jar!"""
+	var chance := GameState.get_lucky_shot_chance()
+	if not force_lucky and (chance <= 0.0 or _rng.randf() >= chance):
+		return false
+	var t_idx := c_type[cid]
+	var jar := find_designated_jar_for_type(t_idx)
+	if jar == null or jar.is_sealed or jar.is_delivered:
+		return false
+	var slot_idx := jar.filled_count
+	var target_xf := jar.get_slot_world_transform(slot_idx, t_idx)
+	_grid_remove(cid)
+	if t_idx >= 0 and t_idx < _loose_count_by_type.size():
+		_loose_count_by_type[t_idx] = maxi(0, _loose_count_by_type[t_idx] - 1)
+	c_jar[cid] = jar.jar_index
+	c_slot[cid] = slot_idx
+	if _flying_ids.size() < MAX_ACTIVE_FLIGHTS:
+		c_state[cid] = State.FLY_TO_JAR
+		_fly_start[cid] = c_pos[cid]
+		_fly_target_xform[cid] = target_xf
+		_fly_t[cid] = 0.0
+		_fly_dur[cid] = 0.24
+		_flying_ids.append(cid)
+	else:
+		c_state[cid] = State.IN_JAR
+		c_pos[cid] = target_xf.origin
+		c_rot[cid] = target_xf.basis.get_euler()
+		c_scale[cid] = 0.66
+		if jar.is_carried or jar.is_delivered:
+			_hide_instance(cid)
+		else:
+			_set_instance_xform(cid, target_xf)
+	jar.register_candy_added(false)
+	GameState.halloween_sorted += 1
+	GameState.progress_updated.emit(GameState.halloween_sorted, total_candies)
+	candy_jarred.emit(t_idx, jar)
+	return true
+
+
+func pick_up_single_with_fingers(cid: int, out_flags: Dictionary = {}) -> bool:
+	"""Pick up whatever candy piece you're looking at! Supports Lucky Shot (<=3%) and Selective Magnet Grab (<=half scoop)!"""
 	if cid < 0 or cid >= total_candies or c_state[cid] != State.LOOSE:
 		return false
+	var t_idx := c_type[cid]
+	var origin_pos := c_pos[cid]
 	var cap := GameState.get_finger_pull_limit()
-	if held_is_scooped or bucket_total >= cap:
+	var sel_lim := GameState.get_selective_grab_limit()
+	var eff_cap := maxi(cap, sel_lim) if sel_lim > 0 else cap
+
+	# Check Lucky Shot instant-sort FIRST!
+	if _try_lucky_shot_sort(cid):
+		out_flags["lucky_shot"] = true
+		out_flags["type_idx"] = t_idx
+		return true
+
+	if held_is_scooped or bucket_total >= eff_cap:
 		return false
 	held_is_scooped = false
 	_start_fly_to_bucket(cid)
-	active_bucket_type = c_type[cid]
+	active_bucket_type = t_idx
+
+	# Selective Magnet Grab upgrade: also pull nearby matching candies of the SAME type (strictly <= half Scoop!)
+	if sel_lim > 1 and bucket_total < sel_lim:
+		var sel_rad := GameState.get_selective_grab_radius()
+		var extra_need := mini(sel_lim - bucket_total, sel_lim - 1)
+		if extra_need > 0:
+			var extras := _scoop_internal(origin_pos, sel_rad, t_idx, extra_need, sel_lim, false)
+			if extras > 0:
+				out_flags["selective_extras"] = extras
+
 	bucket_changed.emit()
 	return true
 
 
-func pull_matching_to_fingers(center: Vector3, _type_idx: int = -1, radius: float = 0.95) -> int:
-	"""Hold Left-Click (upgraded): grabs nearby assorted candies up to Assorted Finger Hold limit (1..5)!"""
+func pull_matching_to_fingers(center: Vector3, type_idx: int = -1, radius: float = 0.95) -> int:
+	"""Hold Left-Click (upgraded): grabs nearby candies up to Finger Hold or Selective Magnet Grab limit!"""
+	var sel_lim := GameState.get_selective_grab_limit()
+	if sel_lim > 0 and type_idx >= 0:
+		if held_is_scooped or bucket_total >= sel_lim:
+			return 0
+		return _scoop_internal(center, maxf(radius, GameState.get_selective_grab_radius()), type_idx, sel_lim - bucket_total, sel_lim, false)
 	var cap := GameState.get_finger_pull_limit()
 	if held_is_scooped or bucket_total >= cap:
 		return 0
 	var need := cap - bucket_total
-	var picked := _scoop_internal(center, radius, -1, need, cap, false)
-	return picked
+	return _scoop_internal(center, radius, -1, need, cap, false)
+
+
+func scoop_spider_bundle_cids(cids: Array, type_idx: int) -> int:
+	"""Scoops a hanging ceiling Jumping Spider candy bundle straight into Alice's cupped hands!"""
+	if cids.is_empty():
+		return 0
+	var cap := GameState.get_hand_scoop_capacity()
+	if bucket_total > 0 and (bucket_by_type.size() > 1 or not bucket_by_type.has(type_idx)):
+		return -2
+	if bucket_total >= cap:
+		return 0
+	var taken := 0
+	held_is_scooped = true
+	for raw_cid in cids:
+		var cid: int = int(raw_cid)
+		if bucket_total >= cap:
+			break
+		if cid < 0 or cid >= total_candies:
+			continue
+		# Release from spider web state straight into player's cupped hands!
+		c_state[cid] = State.LOOSE
+		if type_idx >= 0 and type_idx < _loose_count_by_type.size():
+			_loose_count_by_type[type_idx] += 1
+		_start_fly_to_bucket(cid)
+		taken += 1
+	if taken > 0:
+		active_bucket_type = type_idx
+		bucket_changed.emit()
+	return taken
 
 
 func place_held_candies(target_pos: Vector3, max_drop: int = -1) -> int:

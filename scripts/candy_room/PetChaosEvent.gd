@@ -13,6 +13,7 @@ signal pet_left(pet_name: String)
 enum PetPhase {
 	INACTIVE,
 	ZOOMIES,
+	PLAYING_WITH_TOY,
 	HAPPY_SPIN,
 	LEAVING,
 }
@@ -23,6 +24,8 @@ var pet_name: String = "Barnaby"
 
 var _candy_manager: CandyManager
 var _door_spawn: Vector3 = Vector3(0.0, 0.0, 6.2)
+var _cat_tree_pos: Vector3 = Vector3(4.15, 0.0, 5.25)
+var _goose_pos: Vector3 = Vector3(-4.65, 0.0, 5.25)
 var _waypoints: Array[Vector3] = []
 var _wp_idx: int = 0
 var _phase_timer: float = 0.0
@@ -38,9 +41,11 @@ var _hearts: CPUParticles3D
 var _collider: CollisionShape3D
 
 
-func setup(candy_mgr: CandyManager, door_pos: Vector3) -> void:
+func setup(candy_mgr: CandyManager, door_pos: Vector3, cat_tree_pos: Vector3 = Vector3(4.15, 0.0, 5.25), goose_pos: Vector3 = Vector3(-4.65, 0.0, 5.25)) -> void:
 	_candy_manager = candy_mgr
 	_door_spawn = door_pos
+	_cat_tree_pos = cat_tree_pos
+	_goose_pos = goose_pos
 	collision_layer = 4 # Interactable
 	collision_mask = 0
 	set_meta("chaos_pet", self)
@@ -103,6 +108,10 @@ func is_active() -> bool:
 	return phase != PetPhase.INACTIVE
 
 
+func is_distracted_by_toy() -> bool:
+	return phase == PetPhase.PLAYING_WITH_TOY
+
+
 func trigger_visit(force_dog: int = -1) -> void:
 	if phase != PetPhase.INACTIVE:
 		return
@@ -122,25 +131,35 @@ func trigger_visit(force_dog: int = -1) -> void:
 	visible = true
 	_collider.disabled = false
 	_tag_label.visible = true
-	_tag_label.text = "%s!\n[E] Pet / Give Treat!" % ("BARNABY" if is_dog else "MOCHI")
 
-	# Build a wild, funny figure-eight zoomies path right through the overflowing bags!
-	_waypoints = [
-		Vector3(-1.8, 0.0, 2.2),
-		Vector3(1.9, 0.0, 0.8),
-		Vector3(-2.4, 0.0, -1.6),
-		Vector3(2.2, 0.0, -2.1),
-		Vector3(0.0, 0.0, 0.0),
-		Vector3(-2.6, 0.0, 1.5),
-		Vector3(2.6, 0.0, 1.6),
-		Vector3(0.2, 0.0, -2.4),
-	]
-	_waypoints.shuffle()
-	_wp_idx = 0
-	phase = PetPhase.ZOOMIES
-	_phase_timer = 18.0
-	_scatter_cd = 0.25
-	_sound_cd = 2.6
+	if GameState.has_pet_distraction():
+		# Automatically route straight to Barnaby's Stuffed Goose or Mochi's Cat Tree (NO candy chaos!)
+		phase = PetPhase.PLAYING_WITH_TOY
+		_phase_timer = 14.0
+		_sound_cd = 3.2
+		_tag_label.text = "%s\n♥ %s! [E] Pet ♥" % [
+			"BARNABY" if is_dog else "MOCHI",
+			"Playing w/ Goose" if is_dog else "Lounging on Cat Tree"
+		]
+	else:
+		_tag_label.text = "%s!\n[E] Pet / Give Treat!" % ("BARNABY" if is_dog else "MOCHI")
+		# Build a wild, funny figure-eight zoomies path right through the overflowing bags!
+		_waypoints = [
+			Vector3(-1.8, 0.0, 2.2),
+			Vector3(1.9, 0.0, 0.8),
+			Vector3(-2.4, 0.0, -1.6),
+			Vector3(2.2, 0.0, -2.1),
+			Vector3(0.0, 0.0, 0.0),
+			Vector3(-2.6, 0.0, 1.5),
+			Vector3(2.6, 0.0, 1.6),
+			Vector3(0.2, 0.0, -2.4),
+		]
+		_waypoints.shuffle()
+		_wp_idx = 0
+		phase = PetPhase.ZOOMIES
+		_phase_timer = 18.0
+		_scatter_cd = 0.25
+		_sound_cd = 2.6
 
 	SoundManager.play_sfx("door_open", 1.15, -2.0)
 	if is_dog:
@@ -152,7 +171,7 @@ func trigger_visit(force_dog: int = -1) -> void:
 
 
 func pet_and_calm() -> void:
-	if phase != PetPhase.ZOOMIES:
+	if phase != PetPhase.ZOOMIES and phase != PetPhase.PLAYING_WITH_TOY:
 		return
 	phase = PetPhase.HAPPY_SPIN
 	_phase_timer = 1.6
@@ -172,6 +191,33 @@ func _physics_process(delta: float) -> void:
 	_hop_t += delta * (14.0 if is_dog else 17.5)
 
 	match phase:
+		PetPhase.PLAYING_WITH_TOY:
+			_phase_timer -= delta
+			_sound_cd -= delta
+			var toy_target := (_goose_pos + Vector3(0.45, 0.0, -0.35)) if is_dog else (_cat_tree_pos + Vector3(-0.48, 0.0, -0.32))
+			var to_toy := toy_target - global_position
+			to_toy.y = 0.0
+			if to_toy.length() > 0.22:
+				var dir := to_toy.normalized()
+				global_position += dir * 4.8 * delta
+				rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), clampf(delta * 10.0, 0.0, 1.0))
+				if _active_visual:
+					_active_visual.position.y = absf(sin(_hop_t * 0.9)) * 0.16
+					_active_visual.rotation.z = sin(_hop_t * 0.5) * 0.08
+			else:
+				# Happily play right beside the Stuffed Goose or Cat Tree!
+				var face_toy := (_goose_pos if is_dog else _cat_tree_pos) - global_position
+				rotation.y = lerp_angle(rotation.y, atan2(face_toy.x, face_toy.z), clampf(delta * 8.0, 0.0, 1.0))
+				if _active_visual:
+					_active_visual.position.y = absf(sin(_hop_t * 0.45)) * (0.12 if is_dog else 0.18)
+					_active_visual.rotation.z = sin(_hop_t * 0.35) * 0.10
+			if _sound_cd <= 0.0:
+				_sound_cd = randf_range(3.6, 5.4)
+				SoundManager.play_sfx("pet_happy", randf_range(0.95, 1.12), -6.0)
+			if _phase_timer <= 0.0:
+				phase = PetPhase.LEAVING
+				_tag_label.text = "%s had fun!" % ("Barnaby" if is_dog else "Mochi")
+
 		PetPhase.ZOOMIES:
 			_phase_timer -= delta
 			_scatter_cd -= delta

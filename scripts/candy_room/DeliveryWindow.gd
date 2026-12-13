@@ -49,6 +49,13 @@ var _peek_cd: float = 6.5
 var _peek_timer: float = -1.0
 var _peek_side: float = 1.0
 
+# Post-completion horror event: loud lightning flash + silhouette in window (~0.5s) -> climb out onto porch -> 2nd creepy Polaroid on the left!
+var _window_shadow: Node3D = null
+var _window_shadow_timer: float = -1.0
+var _horror_triggered: bool = false
+var window_climb_unlocked: bool = false
+var _porch_photo_body: StaticBody3D = null
+
 var _world_labels: WorldLabelOverlay = null
 var _sill_label_id: int = -1
 var _speech_label_id: int = -1
@@ -67,6 +74,7 @@ func setup(world_labels: WorldLabelOverlay = null) -> void:
 	_build_outdoor_3d_diorama()
 	_build_rain_and_lightning()
 	_build_props_and_kids()
+	_build_post_completion_porch_secret()
 
 
 func _build_window_architecture() -> void:
@@ -561,7 +569,116 @@ func _step_rain(delta: float) -> void:
 		mm.set_instance_transform(i, Transform3D(slant, p))
 
 
+func _build_post_completion_porch_secret() -> void:
+	"""Walkable rainy porch deck & safety rails + post-completion lightning shadow entity + 2nd creepy Polaroid to the left!"""
+	# Walkable porch deck collider (local y top = -0.90 -> world y = 0.06m) + invisible porch perimeter rails so Alice stays safely on the porch!
+	var porch_col_body := StaticBody3D.new()
+	porch_col_body.name = "PorchWalkableBounds"
+	porch_col_body.collision_layer = 1
+	for cdef in [
+		[Vector3(6.8, 0.16, 2.75), Vector3(0.0, -0.98, -1.52)],   # porch wooden deck floor
+		[Vector3(6.8, 2.2, 0.18),  Vector3(0.0, 0.20, -2.85)],   # front porch railing boundary
+		[Vector3(0.18, 2.2, 2.95), Vector3(-3.35, 0.20, -1.52)], # left porch edge boundary
+		[Vector3(0.18, 2.2, 2.95), Vector3( 3.35, 0.20, -1.52)], # right porch edge boundary
+	]:
+		var cs := CollisionShape3D.new()
+		var bx := BoxShape3D.new()
+		bx.size = cdef[0]
+		cs.shape = bx
+		cs.position = cdef[1]
+		porch_col_body.add_child(cs)
+	add_child(porch_col_body)
+
+	# Shadow Silhouette standing just outside the window glass — revealed for ~0.5s on post-completion lightning!
+	_window_shadow = AssetHelper.instantiate_glb("res://assets/models/props/shadow_entity.glb", Vector3(1.06, 1.06, 1.06))
+	_window_shadow.name = "WindowLightningSilhouette"
+	_window_shadow.position = Vector3(0.0, -0.90, -1.02)
+	_window_shadow.rotation.y = 0.0 # Faces +Z straight into the bedroom window!
+	_window_shadow.visible = false
+	add_child(_window_shadow)
+
+	# 2nd Creepy Polaroid resting on the rainy wooden porch floor to Alice's LEFT (-X local == South +Z world)!
+	_porch_photo_body = StaticBody3D.new()
+	_porch_photo_body.name = "HalloweenPorchPolaroid"
+	_porch_photo_body.collision_layer = 0 # Enabled to 4 once post-completion lightning unlocks window climb-out!
+	_porch_photo_body.position = Vector3(-1.72, -0.892, -1.52)
+	_porch_photo_body.rotation_degrees.y = 22.0
+	_porch_photo_body.visible = false
+	_porch_photo_body.set_meta("halloween_porch_photo", true)
+
+	var pcol := CollisionShape3D.new()
+	var pbox := BoxShape3D.new()
+	pbox.size = Vector3(0.42, 0.22, 0.48)
+	pcol.shape = pbox
+	pcol.position = Vector3(0.0, 0.08, 0.0)
+	_porch_photo_body.add_child(pcol)
+
+	var pmi := MeshInstance3D.new()
+	var pq := QuadMesh.new()
+	pq.size = Vector2(0.21, 0.27)
+	var pmat := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/props/halloween_window_photo.png"):
+		pmat.albedo_texture = load("res://assets/textures/props/halloween_window_photo.png")
+	pmat.roughness = 0.72
+	pmat.albedo_color = Color(0.95, 0.94, 0.96)
+	pq.material = pmat
+	pmi.mesh = pq
+	pmi.rotation_degrees.x = -90.0
+	_porch_photo_body.add_child(pmi)
+
+	var p_glint := OmniLight3D.new()
+	p_glint.position = Vector3(0.0, 0.25, 0.0)
+	p_glint.light_color = Color(0.76, 0.84, 1.0)
+	p_glint.light_energy = 0.42
+	p_glint.omni_range = 1.6
+	_porch_photo_body.add_child(p_glint)
+	add_child(_porch_photo_body)
+
+	# If player already completed Halloween room on a previous session, keep climb-out & porch photo available!
+	if GameState.is_room_completed("halloween") and GameState.has_discovered_photo("halloween_window_polaroid"):
+		window_climb_unlocked = true
+		_horror_triggered = true
+		_porch_photo_body.visible = true
+		_porch_photo_body.collision_layer = 4
+
+
+func is_post_completion_horror_ready() -> bool:
+	return GameState.is_room_completed("halloween") and not _horror_triggered
+
+
+func trigger_post_completion_lightning_apparition() -> bool:
+	"""Fires once when the player completes the Halloween room and looks toward the Left Window:
+	LOUD lightning strike + shadow silhouette in the window for ~0.5 seconds, then unlocks climbing outside!"""
+	if _horror_triggered:
+		return false
+	_horror_triggered = true
+	window_climb_unlocked = true
+	if _porch_photo_body:
+		_porch_photo_body.visible = true
+		_porch_photo_body.collision_layer = 4
+	# Dramatic lightning flash + immediate loud thunder crack!
+	_lightning_flash_t = 0.56
+	_thunder_delay = -1.0
+	if _lightning_bolt:
+		_lightning_bolt.position.x = 0.2
+		_lightning_bolt.rotation_degrees.z = -8.0
+		_lightning_bolt.visible = true
+	if _lightning_light:
+		_lightning_light.light_energy = 16.0
+	SoundManager.play_sfx("thunder_rumble", 0.84, 2.0)
+	# Reveal silhouette in the window for ~0.50 seconds, then vanish into the dark!
+	if _window_shadow:
+		_window_shadow.visible = true
+		_window_shadow_timer = 0.50
+	return true
+
+
 func _step_lightning(delta: float) -> void:
+	if _window_shadow_timer > 0.0:
+		_window_shadow_timer -= delta
+		if _window_shadow_timer <= 0.0 and _window_shadow:
+			_window_shadow.visible = false
+
 	if _thunder_delay >= 0.0:
 		_thunder_delay -= delta
 		if _thunder_delay <= 0.0:

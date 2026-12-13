@@ -46,6 +46,14 @@ var _autosave_timer: float = 30.0
 var _pickup_streak: int = 0
 var _ui_open: bool = false
 var _victory_celebrated: bool = false
+var _shadow_haunt: ShadowHauntingController = null
+var _cat_tree_node: Node3D = null
+var _stuffed_goose_node: Node3D = null
+var _on_porch: bool = false
+var _porch_photo_overlay: CanvasLayer = null
+
+const CAT_TREE_POS := Vector3(4.15, 0.0, 5.25)
+const STUFFED_GOOSE_POS := Vector3(-4.65, 0.0, 5.25)
 
 
 func _ready() -> void:
@@ -58,6 +66,7 @@ func _ready() -> void:
 	_build_gothic_bedroom_architecture()
 	_build_detailed_coffered_ceiling()
 	_build_teen_bedroom_furniture_and_posters()
+	_build_pet_distraction_corner()
 	_build_vertical_jar_shelves()
 	_build_left_delivery_window()
 	_build_overflowing_bags()
@@ -83,7 +92,7 @@ func _ready() -> void:
 	_pet_event = PetChaosEvent.new()
 	_pet_event.name = "PetChaosEvent"
 	add_child(_pet_event)
-	_pet_event.setup(_candy_mgr, Vector3(0.0, 0.0, 5.7))
+	_pet_event.setup(_candy_mgr, Vector3(0.0, 0.0, 5.7), CAT_TREE_POS, STUFFED_GOOSE_POS)
 	GameState.badge_unlocked.connect(func(b: Dictionary):
 		if _hud:
 			_hud.show_toast("★ Badge Unlocked: %s %s ★" % [str(b.get("icon", "★")), str(b.get("name", ""))], 3.8, CuteUI.GOLD_BORDER)
@@ -92,12 +101,23 @@ func _ready() -> void:
 	_pet_event.pet_calmed.connect(_on_pet_calmed)
 	_pet_event.pet_left.connect(_on_pet_left)
 
+	_shadow_haunt = ShadowHauntingController.new()
+	_shadow_haunt.name = "CandyRoomShadowHaunt"
+	add_child(_shadow_haunt)
+	_shadow_haunt.setup_spots([
+		Vector3(5.65, 0.0, -3.85),
+		Vector3(-5.85, 0.0, -4.45),
+		Vector3(5.20, 0.0, 3.85),
+		Vector3(-5.40, 0.0, 4.45),
+	], 70.0, 145.0)
+
 	_setup_ui()
 	GameState.settings_changed.connect(_sync_pixel_shader)
 	GameState.coins_changed.connect(func(c): _hud.set_coins(c))
 	GameState.upgrades_changed.connect(_on_upgrades_changed)
 	GameState.trinkets_changed.connect(_refresh_progress_hud)
 	_sync_pixel_shader()
+	_sync_pet_distraction_props()
 	_refresh_all_hud()
 
 	_hud.show_toast("Happy sorting! Press [T] for Shop or [Esc] for Controls.", 3.0, CuteUI.PINK_BORDER)
@@ -288,13 +308,58 @@ func _build_teen_bedroom_furniture_and_posters() -> void:
 	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.72)
 	var quilt_mat := AssetHelper.make_pixel_material("res://assets/textures/props/bed_quilt.png", 0.90, Vector3(2.2, 2.6, 1.0))
 
-	# 1. COZY TEEN BED (East wall, centered at x=5.55, z=0.65 — head against East wall!)
-	_make_static_box(Vector3(2.35, 0.32, 1.75), Vector3(5.65, 0.24, 0.65), dark_wood) # bed frame
-	_make_static_box(Vector3(0.18, 1.25, 1.85), Vector3(6.88, 0.68, 0.65), dark_wood) # gothic headboard
-	_make_static_box(Vector3(0.14, 0.65, 1.85), Vector3(4.42, 0.36, 0.65), dark_wood) # footboard
+	# 1. COZY TEEN BED (East wall, centered at x=5.65, z=0.65 — HOLLOW underneath [0.40m clearance] so Alice can crawl prone under it!)
+	for post_p: Vector3 in [
+		Vector3(4.52, 0.21, -0.18), Vector3(6.78, 0.21, -0.18),
+		Vector3(4.52, 0.21,  1.48), Vector3(6.78, 0.21,  1.48),
+	]:
+		_make_static_box(Vector3(0.14, 0.42, 0.14), post_p, dark_wood)
+	_make_static_box(Vector3(2.38, 0.14, 1.78), Vector3(5.65, 0.46, 0.65), dark_wood) # elevated bed slats deck
+	_make_static_box(Vector3(0.18, 0.90, 1.85), Vector3(6.88, 0.88, 0.65), dark_wood) # gothic headboard (open underneath!)
+	_make_static_box(Vector3(0.14, 0.36, 1.85), Vector3(4.42, 0.56, 0.65), dark_wood) # gothic footboard (open underneath!)
 	# Mattress + Halloween patchwork quilt (solid & bouncy underfoot!)
-	var cr_mattress := _make_static_box(Vector3(2.15, 0.28, 1.62), Vector3(5.62, 0.50, 0.65), quilt_mat)
+	var cr_mattress := _make_static_box(Vector3(2.15, 0.28, 1.62), Vector3(5.62, 0.64, 0.65), quilt_mat)
 	cr_mattress.set_meta("footstep_surface", "bed")
+
+	# SUBTLE UNDER-BED HORROR SECRET (Halloween Room): same crimson "HELP" message + EVEN MORE messy scribbled tally marks!
+	var hw_help := MeshInstance3D.new()
+	hw_help.name = "HalloweenUnderbedHelp"
+	var hw_hq := QuadMesh.new()
+	hw_hq.size = Vector2(0.76, 0.34)
+	var hw_hmat := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/props/underbed_help_blood.png"):
+		hw_hmat.albedo_texture = load("res://assets/textures/props/underbed_help_blood.png")
+	hw_hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hw_hmat.roughness = 0.85
+	hw_hmat.albedo_color = Color(0.90, 0.82, 0.84, 0.92)
+	hw_hq.material = hw_hmat
+	hw_help.mesh = hw_hq
+	hw_help.position = Vector3(7.13, 0.22, 0.25)
+	hw_help.rotation_degrees.y = -90.0
+	add_child(hw_help)
+
+	var hw_tally := MeshInstance3D.new()
+	hw_tally.name = "HalloweenUnderbedTallies"
+	var hw_tq := QuadMesh.new()
+	hw_tq.size = Vector2(0.84, 0.36)
+	var hw_tmat := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/props/scribbled_tallies_many.png"):
+		hw_tmat.albedo_texture = load("res://assets/textures/props/scribbled_tallies_many.png")
+	hw_tmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hw_tmat.roughness = 0.88
+	hw_tmat.albedo_color = Color(0.92, 0.82, 0.84, 0.94)
+	hw_tq.material = hw_tmat
+	hw_tally.mesh = hw_tq
+	hw_tally.position = Vector3(7.13, 0.21, 1.05)
+	hw_tally.rotation_degrees.y = -90.0
+	add_child(hw_tally)
+
+	var hw_under_light := OmniLight3D.new()
+	hw_under_light.position = Vector3(6.55, 0.20, 0.65)
+	hw_under_light.light_color = Color(0.76, 0.56, 0.62)
+	hw_under_light.light_energy = 0.24
+	hw_under_light.omni_range = 1.65
+	add_child(hw_under_light)
 
 	# Rumpled pink & charcoal throw pillows
 	var pillow_mat := StandardMaterial3D.new()
@@ -303,23 +368,23 @@ func _build_teen_bedroom_furniture_and_posters() -> void:
 	var pillow_dark := StandardMaterial3D.new()
 	pillow_dark.albedo_color = Color(0.22, 0.16, 0.30)
 	pillow_dark.roughness = 0.92
-	_make_decor_box(Vector3(0.46, 0.18, 0.68), Vector3(6.48, 0.70, 0.28), pillow_mat, Vector3(0.0, 6.0, 14.0))
-	_make_decor_box(Vector3(0.46, 0.18, 0.68), Vector3(6.48, 0.70, 1.02), pillow_dark, Vector3(0.0, -8.0, 12.0))
+	_make_decor_box(Vector3(0.46, 0.18, 0.68), Vector3(6.48, 0.84, 0.28), pillow_mat, Vector3(0.0, 6.0, 14.0))
+	_make_decor_box(Vector3(0.46, 0.18, 0.68), Vector3(6.48, 0.84, 1.02), pillow_dark, Vector3(0.0, -8.0, 12.0))
 
 	# Two sculpted Blender edgy-cute teen plushies (spiked pink bunny + horned goth kitty!) on the bed!
 	var bunny := AssetHelper.instantiate_glb("res://assets/models/props/edgy_plush_bunny.glb", Vector3(1.15, 1.15, 1.15))
-	bunny.position = Vector3(5.90, 0.64, 1.12)
+	bunny.position = Vector3(5.90, 0.78, 1.12)
 	bunny.rotation_degrees.y = -68.0
 	add_child(bunny)
 
 	var kitty := AssetHelper.instantiate_glb("res://assets/models/props/edgy_plush_kitty.glb", Vector3(1.12, 1.12, 1.12))
-	kitty.position = Vector3(5.95, 0.64, 0.25)
+	kitty.position = Vector3(5.95, 0.78, 0.25)
 	kitty.rotation_degrees.y = -112.0
 	add_child(kitty)
 
 	var ctrl_mat := StandardMaterial3D.new()
 	ctrl_mat.albedo_color = Color(0.18, 0.18, 0.24)
-	_make_decor_box(Vector3(0.22, 0.05, 0.14), Vector3(5.15, 0.67, 0.42), ctrl_mat, Vector3(0.0, 22.0, 0.0))
+	_make_decor_box(Vector3(0.22, 0.05, 0.14), Vector3(5.15, 0.81, 0.42), ctrl_mat, Vector3(0.0, 22.0, 0.0))
 
 	# 2. BEDSIDE NIGHTSTAND + GLOWING LAVA LAMP (East wall, z=-0.95)
 	_make_static_box(Vector3(0.68, 0.62, 0.68), Vector3(6.55, 0.31, -0.95), dark_wood)
@@ -756,12 +821,68 @@ func _on_reset_room() -> void:
 	get_tree().reload_current_scene()
 
 
+func _build_pet_distraction_corner() -> void:
+	"""Spawns Mochi's goth Cat Tree & Barnaby's floppy Stuffed Goose (visible once Cat Tree & Stuffed Goose upgrade is bought!)."""
+	var ct_body := StaticBody3D.new()
+	ct_body.name = "MochiCatTree"
+	ct_body.position = CAT_TREE_POS
+	ct_body.rotation_degrees.y = -155.0
+	ct_body.collision_layer = 1
+	var ct_col := CollisionShape3D.new()
+	var ct_box := BoxShape3D.new()
+	ct_box.size = Vector3(0.78, 1.58, 0.68)
+	ct_col.shape = ct_box
+	ct_col.position = Vector3(0.0, 0.79, 0.0)
+	ct_body.add_child(ct_col)
+	ct_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/cat_tree.glb", Vector3.ONE))
+	add_child(ct_body)
+	_cat_tree_node = ct_body
+
+	var g_body := StaticBody3D.new()
+	g_body.name = "BarnabyStuffedGoose"
+	g_body.position = STUFFED_GOOSE_POS
+	g_body.rotation_degrees.y = 32.0
+	g_body.collision_layer = 1
+	var g_col := CollisionShape3D.new()
+	var g_sph := SphereShape3D.new()
+	g_sph.radius = 0.34
+	g_col.shape = g_sph
+	g_col.position = Vector3(0.0, 0.30, 0.0)
+	g_body.add_child(g_col)
+	g_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/stuffed_goose.glb", Vector3(1.12, 1.12, 1.12)))
+	add_child(g_body)
+	_stuffed_goose_node = g_body
+
+
+func _sync_pet_distraction_props() -> void:
+	var owned := GameState.has_pet_distraction()
+	if _cat_tree_node:
+		_cat_tree_node.visible = owned
+		if _cat_tree_node is StaticBody3D:
+			(_cat_tree_node as StaticBody3D).collision_layer = 1 if owned else 0
+	if _stuffed_goose_node:
+		_stuffed_goose_node.visible = owned
+		if _stuffed_goose_node is StaticBody3D:
+			(_stuffed_goose_node as StaticBody3D).collision_layer = 1 if owned else 0
+
+
 func _process(delta: float) -> void:
 	_finger_pull_cd = maxf(0.0, _finger_pull_cd - delta)
 	_deposit_cd = maxf(0.0, _deposit_cd - delta)
 	_jar_sfx_cd = maxf(0.0, _jar_sfx_cd - delta)
 	_radar_cd = maxf(0.0, _radar_cd - delta)
 	_pet_bag_lock_cd = maxf(0.0, _pet_bag_lock_cd - delta)
+
+	if _shadow_haunt and _player and _player.camera:
+		_shadow_haunt.update_haunting(delta, _player.camera, _ui_open or _on_porch)
+
+	# Post-Completion Window Horror Event: ONLY fires after Halloween room is completed AND player looks at the Left Window!
+	if not _ui_open and not _on_porch and _delivery_window and _delivery_window.is_post_completion_horror_ready():
+		var win_center := _delivery_window.global_position + Vector3(0.0, 0.85, 0.0)
+		var to_win := (win_center - _player.camera.global_position).normalized()
+		var cam_fwd := -_player.camera.global_transform.basis.z
+		if cam_fwd.dot(to_win) > 0.64:
+			_delivery_window.trigger_post_completion_lightning_apparition()
 
 	if _combo_timer > 0.0:
 		_combo_timer -= delta
@@ -822,6 +943,30 @@ func _handle_aim_and_interactions() -> void:
 	# 1. Left-Wall Delivery Window!
 	if collider and collider.has_meta("delivery_window"):
 		_handle_delivery_window_interaction()
+		return
+
+	# 1a. 2nd Creepy Polaroid resting on the rainy wooden porch floor outside the window!
+	if collider and collider.has_meta("halloween_porch_photo"):
+		_hud.set_prompt("Wet Polaroid Photo", "[E / LMB] Inspect Photo", Color(0.86, 0.80, 0.94))
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			_open_porch_photo_overlay()
+		return
+
+	# 1a2. Hanging Ceiling Spider Web Candy Bundle (Web-Sorting Spiders upgrade!)
+	if collider and collider.has_meta("spider_web_bundle") and _carried_jar == null:
+		var bundle: Dictionary = collider.get_meta("spider_web_bundle")
+		var bt_idx: int = int(bundle.get("type_idx", 0))
+		var b_cids: Array = bundle.get("cids", [])
+		var binfo := CandyCatalog.get_by_index(bt_idx)
+		_hud.set_prompt("🕷 Web Bundle: %d× %s" % [b_cids.size(), str(binfo.get("name", "Candy"))], "[LMB / R / E] Scoop Bundle!", binfo.get("color", Color.WHITE).lightened(0.22))
+		if Input.is_action_just_pressed("primary_action") or Input.is_action_just_pressed("scoop_pile") or Input.is_action_just_pressed("interact"):
+			var got := _decor.collect_spider_web_bundle(bundle)
+			if got > 0:
+				SoundManager.play_sfx("hand_scoop", randf_range(1.02, 1.14), -2.0)
+				_player.pulse_hand("scoop")
+				_hud.show_toast("🕷 Scooped %d %s from spider web!" % [got, str(binfo.get("name", "Candy"))], 2.0, CuteUI.MINT_BORDER)
+			elif got == -2:
+				_hud.show_toast("Pour or drop other candies before scooping a web bundle!", 2.0, CuteUI.PEACH_BORDER)
 		return
 
 	# Carrying ANY Candy Jar (empty, partially filled, or sealed!) -> place on any horizontal surface or return!
@@ -987,6 +1132,7 @@ func _handle_aim_and_interactions() -> void:
 
 	# 5. Chaos Pet petting (generous direct hit OR proximity + look cone so you NEVER miss & hit a bag behind them!)
 	var pet_zooming: bool = (_pet_event != null and _pet_event.phase == PetChaosEvent.PetPhase.ZOOMIES)
+	var pet_pettable: bool = (_pet_event != null and (_pet_event.phase == PetChaosEvent.PetPhase.ZOOMIES or _pet_event.phase == PetChaosEvent.PetPhase.PLAYING_WITH_TOY))
 	var direct_pet: PetChaosEvent = collider.get_meta("chaos_pet") if (collider and collider.has_meta("chaos_pet")) else null
 	var prox_pet: bool = false
 	if pet_zooming and direct_pet == null:
@@ -994,9 +1140,9 @@ func _handle_aim_and_interactions() -> void:
 		var to_pet := pet_center - ray_origin
 		if to_pet.length() <= 3.4 and ray_dir.dot(to_pet.normalized()) >= 0.52:
 			prox_pet = true
-	if (direct_pet != null and direct_pet.phase == PetChaosEvent.PetPhase.ZOOMIES) or prox_pet:
+	if (direct_pet != null and pet_pettable) or prox_pet:
 		var pet: PetChaosEvent = direct_pet if direct_pet != null else _pet_event
-		_hud.set_prompt(pet.pet_name, "[E / LMB] Pet & Calm! (+%d★)" % GameState.get_pet_treat_bonus(), Color(1.0, 0.72, 0.88))
+		_hud.set_prompt(pet.pet_name, "[E / LMB] Pet & Give Treat! (+%d★)" % GameState.get_pet_treat_bonus(), Color(1.0, 0.72, 0.88))
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
 			_player.pulse_hand("pat")
 			pet.pet_and_calm()
@@ -1066,25 +1212,33 @@ func _handle_aim_and_interactions() -> void:
 	if aimed_bag != null and allow_bag_shake and Input.is_action_just_pressed("interact"):
 		aimed_bag.shake_and_pour()
 
-	# LEFT-CLICK (Tap or Hold): Eat Golden Bar OR Pick up ANY candy you're looking at (1..5 assorted via upgrades!)
+	# LEFT-CLICK (Tap or Hold): Eat Golden Bar OR Pick up candy (supports Lucky Shot <=3% & Selective Magnet Grab <=½ Scoop!)
+	var sel_lim := GameState.get_selective_grab_limit()
+	var eff_hand_cap := maxi(f_lim, sel_lim) if sel_lim > 0 else f_lim
 	if Input.is_action_just_pressed("primary_action"):
 		if _candy_mgr.try_collect_golden_near(focus_pos, 0.95):
 			_player.play_eat_golden_bar()
 			return
 		if aimed_cid >= 0:
-			if _candy_mgr.pick_up_single_with_fingers(aimed_cid):
+			var pflags: Dictionary = {}
+			if _candy_mgr.pick_up_single_with_fingers(aimed_cid, pflags):
 				_finger_pull_cd = 0.14
 				_pickup_streak += 1
 				SoundManager.play_pickup(_pickup_streak)
 				_player.pulse_hand("pinch")
+				if pflags.get("lucky_shot", false):
+					var lt_idx: int = int(pflags.get("type_idx", 0))
+					var lname: String = str(CandyCatalog.get_by_index(lt_idx).get("name", "Candy"))
+					SoundManager.play_sfx("trinket_chime", 1.32, -4.0)
+					_hud.show_toast("★ LUCKY SHOT! %s zipped straight into its jar! ★" % lname, 2.2, CuteUI.GOLD_BORDER)
 			elif _candy_mgr.held_is_scooped:
 				_hud.show_toast("Hands full from scoop! Pour into a Jar [LMB] or drop [RMB].", 2.0, CuteUI.PEACH_BORDER)
-			elif _candy_mgr.bucket_total >= f_lim:
-				_hud.show_toast("Fingers full (%d/%d) — press [T] to hold more!" % [_candy_mgr.bucket_total, f_lim], 2.0, CuteUI.PEACH_BORDER)
-	elif Input.is_action_pressed("primary_action") and f_lim > 1 and _finger_pull_cd <= 0.0:
-		# Hold-to-pull upgrade (Lv.2..Lv.5): smoothly grabs nearby assorted candies up to f_lim!
-		if not _candy_mgr.held_is_scooped and _candy_mgr.bucket_total < f_lim:
-			var pulled := _candy_mgr.pull_matching_to_fingers(focus_pos, -1, 1.05)
+			elif _candy_mgr.bucket_total >= eff_hand_cap:
+				_hud.show_toast("Fingers full (%d/%d) — press [T] to hold more!" % [_candy_mgr.bucket_total, eff_hand_cap], 2.0, CuteUI.PEACH_BORDER)
+	elif Input.is_action_pressed("primary_action") and eff_hand_cap > 1 and _finger_pull_cd <= 0.0:
+		if not _candy_mgr.held_is_scooped and _candy_mgr.bucket_total < eff_hand_cap:
+			var filter_t := _candy_mgr.active_bucket_type if (sel_lim > 0 and _candy_mgr.active_bucket_type >= 0) else -1
+			var pulled := _candy_mgr.pull_matching_to_fingers(focus_pos, filter_t, 1.05)
 			if pulled > 0:
 				_finger_pull_cd = 0.12
 				_pickup_streak += 1
@@ -1185,6 +1339,16 @@ func _handle_jar_interaction(jar: CandyJar) -> void:
 
 
 func _handle_delivery_window_interaction() -> void:
+	if _on_porch:
+		_hud.set_prompt("Bedroom Window", "[E] Climb Back Inside", Color(0.86, 0.92, 1.0))
+		if Input.is_action_just_pressed("interact"):
+			_on_porch = false
+			_player.is_prone = false
+			_player.global_position = Vector3(-6.05, 0.12, 0.20)
+			_player.rotation_degrees.y = -90.0
+			SoundManager.play_sfx("door_open", 1.10, -5.0)
+		return
+
 	if _delivery_window.has_trinket_waiting():
 		var tname: String = str(_delivery_window.pending_trinket.get("name", "Trinket"))
 		_hud.set_prompt("★ %s ★" % tname, "[E / LMB] Take Trinket", Color(1.0, 0.90, 0.30))
@@ -1209,8 +1373,76 @@ func _handle_delivery_window_interaction() -> void:
 				_save_room_progress()
 		else:
 			_hud.set_prompt("Delivery Window", "Trick-or-treater busy...", Color(0.85, 0.90, 1.0))
+	elif _delivery_window.window_climb_unlocked:
+		_hud.set_prompt("Open Window", "[E] Climb Through Window", Color(0.84, 0.90, 1.0))
+		if Input.is_action_just_pressed("interact"):
+			_on_porch = true
+			_player.is_prone = false
+			# Place Alice squarely on the rainy wooden porch facing West (-X), so the 2nd Polaroid sits to her LEFT (+Z)!
+			_player.global_position = Vector3(-8.45, 0.08, 0.20)
+			_player.rotation_degrees.y = 90.0
+			SoundManager.play_sfx("door_open", 0.88, -4.0)
 	else:
 		_hud.set_prompt("Delivery Window", "Bring a 100%% full jar here!", Color(0.80, 0.90, 1.0))
+
+
+func _open_porch_photo_overlay() -> void:
+	_ui_open = true
+	_player.input_locked = true
+	_player.set_mouse_captured(false)
+	GameState.record_photo_discovered("halloween_window_polaroid")
+	SoundManager.abrupt_stop_music()
+	SoundManager.play_sfx("paper_rustle", 0.68, -5.0)
+	if _porch_photo_overlay != null and is_instance_valid(_porch_photo_overlay):
+		_porch_photo_overlay.queue_free()
+	_porch_photo_overlay = CanvasLayer.new()
+	_porch_photo_overlay.layer = 30
+	add_child(_porch_photo_overlay)
+
+	var bg := ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.02, 0.01, 0.04, 0.92)
+	_porch_photo_overlay.add_child(bg)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_porch_photo_overlay.add_child(center)
+
+	var vbox := VBoxContainer.new()
+	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_theme_constant_override("separation", 14)
+	center.add_child(vbox)
+
+	var tr := TextureRect.new()
+	if ResourceLoader.exists("res://assets/textures/props/halloween_window_photo.png"):
+		tr.texture = load("res://assets/textures/props/halloween_window_photo.png")
+	tr.custom_minimum_size = Vector2(360, 480)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	vbox.add_child(tr)
+
+	var cap := Label.new()
+	cap.text = "...When was this taken? That's my bed."
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	CuteUI.apply_body_font(cap, 15, Color(0.82, 0.78, 0.86))
+	vbox.add_child(cap)
+
+	var close_btn := Button.new()
+	close_btn.text = "Put Photo Back Down"
+	close_btn.custom_minimum_size = Vector2(220, 42)
+	CuteUI.style_jelly_button(close_btn, Color(0.22, 0.14, 0.26), Color(0.58, 0.30, 0.44), 14, false, 16)
+	close_btn.pressed.connect(func():
+		if _porch_photo_overlay != null and is_instance_valid(_porch_photo_overlay):
+			_porch_photo_overlay.queue_free()
+			_porch_photo_overlay = null
+		_ui_open = false
+		_player.input_locked = false
+		_player.set_mouse_captured(true)
+		SoundManager.fade_in_music(2.8)
+	)
+	var btn_c := CenterContainer.new()
+	btn_c.add_child(close_btn)
+	vbox.add_child(btn_c)
 
 
 func _pick_up_jar(jar: CandyJar) -> void:
@@ -1334,8 +1566,12 @@ func _on_golden_found(total_found: int) -> void:
 
 
 func _on_pet_arrived(pname: String, is_dog: bool) -> void:
-	var action := "WOOF! %s has the zoomies! [E] Pet" if is_dog else "MEOW! %s is batting candy! [E] Pet"
-	_hud.show_toast(action % pname, 3.4, CuteUI.PINK_BORDER)
+	if _pet_event and _pet_event.is_distracted_by_toy():
+		var msg := "♥ %s spotted the Stuffed Goose and ran straight to play! ♥" if is_dog else "♥ %s spotted the Cat Tree and hopped right over! ♥"
+		_hud.show_toast(msg % pname, 3.4, CuteUI.MINT_BORDER)
+	else:
+		var action := "WOOF! %s has the zoomies! [E] Pet" if is_dog else "MEOW! %s is batting candy! [E] Pet"
+		_hud.show_toast(action % pname, 3.4, CuteUI.PINK_BORDER)
 
 
 func _on_pet_calmed(pname: String, bonus: int) -> void:
@@ -1347,6 +1583,7 @@ func _on_pet_left(pname: String) -> void:
 
 
 func _on_upgrades_changed() -> void:
+	_sync_pet_distraction_props()
 	_refresh_bucket_ui()
 	_refresh_progress_hud()
 
@@ -1372,7 +1609,9 @@ func _refresh_progress_hud() -> void:
 
 
 func _refresh_bucket_ui() -> void:
-	var cap := GameState.get_hand_scoop_capacity() if _candy_mgr.held_is_scooped else GameState.get_finger_pull_limit()
+	var sel_lim := GameState.get_selective_grab_limit()
+	var non_scoop_cap := maxi(GameState.get_finger_pull_limit(), sel_lim) if sel_lim > 0 else GameState.get_finger_pull_limit()
+	var cap := GameState.get_hand_scoop_capacity() if _candy_mgr.held_is_scooped else non_scoop_cap
 	_hud.update_bucket(_candy_mgr.bucket_by_type, _candy_mgr.bucket_total, cap, _candy_mgr.active_bucket_type)
 	_player.update_held_candy_visual(_candy_mgr.active_bucket_type, _candy_mgr.bucket_total, _candy_mgr.held_is_scooped, _candy_mgr.bucket_by_type)
 

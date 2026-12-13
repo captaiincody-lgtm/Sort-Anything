@@ -90,12 +90,18 @@ func _build_ui() -> void:
 	CuteUI.apply_body_font(_operator_lbl, 13, CuteUI.INK_DARK)
 	op_bubble.add_child(_operator_lbl)
 
-	# Clean 2x3 Grid of Upgrade Cards — all 6 visible at a glance with plenty of headroom!
+	# Scrollable 2-Column Grid of all 11 Upgrades — fits cleanly inside 720p with smooth scrolling!
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(748, 430)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vbox.add_child(scroll)
+
 	_grid = GridContainer.new()
 	_grid.columns = 2
+	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_grid.add_theme_constant_override("h_separation", 10)
 	_grid.add_theme_constant_override("v_separation", 8)
-	vbox.add_child(_grid)
+	scroll.add_child(_grid)
 
 	var row_palettes := [
 		[CuteUI.PEACH_CARD, CuteUI.PEACH_BORDER],
@@ -104,8 +110,16 @@ func _build_ui() -> void:
 		[CuteUI.BUTTER_BG, CuteUI.GOLD_BORDER],
 		[CuteUI.CREAM_SOFT, Color(1.0, 0.28, 0.64)],
 		[Color(0.92, 0.96, 1.00, 0.96), CuteUI.SKY_BORDER],
+		[Color(1.00, 0.91, 0.80, 0.96), Color(0.95, 0.45, 0.14)],
+		[Color(1.00, 0.96, 0.80, 0.96), Color(0.94, 0.68, 0.12)],
+		[Color(0.98, 0.88, 0.96, 0.96), Color(0.92, 0.24, 0.62)],
+		[Color(0.88, 0.98, 0.92, 0.96), Color(0.24, 0.74, 0.56)],
+		[Color(0.92, 0.89, 1.00, 0.96), Color(0.56, 0.34, 0.88)],
 	]
-	var keys := ["finger_pull", "hand_scoop", "helper_rats", "rat_speed", "tidy_aura", "comfy_socks"]
+	var keys := [
+		"finger_pull", "hand_scoop", "helper_rats", "rat_speed", "tidy_aura", "comfy_socks",
+		"rat_buckets", "lucky_shot", "selective_grab", "pet_distraction", "spider_helpers",
+	]
 	for idx in range(keys.size()):
 		var key: String = keys[idx]
 		var def: Dictionary = GameState.UPGRADE_DEFS[key]
@@ -113,7 +127,7 @@ func _build_ui() -> void:
 
 		var card_panel := PanelContainer.new()
 		card_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card_panel.custom_minimum_size = Vector2(360, 0)
+		card_panel.custom_minimum_size = Vector2(354, 0)
 		card_panel.add_theme_stylebox_override("panel", CuteUI.make_pill_box(pal[0], pal[1], 16, 2, 12, 8))
 		_grid.add_child(card_panel)
 
@@ -123,13 +137,13 @@ func _build_ui() -> void:
 
 		var name_lbl := Label.new()
 		name_lbl.text = "✦ " + str(def["name"])
-		CuteUI.apply_display_font(name_lbl, 16, CuteUI.INK_DARK)
+		CuteUI.apply_display_font(name_lbl, 15, CuteUI.INK_DARK)
 		card_v.add_child(name_lbl)
 
 		var desc_lbl := Label.new()
 		desc_lbl.text = def["desc"]
 		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		desc_lbl.custom_minimum_size = Vector2(0, 32)
+		desc_lbl.custom_minimum_size = Vector2(0, 34)
 		CuteUI.apply_body_font(desc_lbl, 11, CuteUI.INK_MID)
 		card_v.add_child(desc_lbl)
 
@@ -140,13 +154,13 @@ func _build_ui() -> void:
 		var st_lbl := Label.new()
 		st_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		st_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		CuteUI.apply_display_font(st_lbl, 13, Color(0.18, 0.56, 0.42))
+		CuteUI.apply_display_font(st_lbl, 12, Color(0.18, 0.56, 0.42))
 		foot.add_child(st_lbl)
 		_status_labels[key] = st_lbl
 
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(142, 34)
-		CuteUI.style_jelly_button(btn, Color(0.66, 0.96, 0.80), CuteUI.MINT_BORDER, 13, true, 14)
+		btn.custom_minimum_size = Vector2(138, 32)
+		CuteUI.style_jelly_button(btn, Color(0.66, 0.96, 0.80), CuteUI.MINT_BORDER, 12, true, 14)
 		btn.pressed.connect(func(): _on_buy(key))
 		foot.add_child(btn)
 		_buttons[key] = btn
@@ -200,8 +214,19 @@ func _on_buy(key: String) -> void:
 		SoundManager.play_sfx("upgrade_buy", 1.0, -2.0)
 		var def: Dictionary = GameState.UPGRADE_DEFS[key]
 		if _operator_lbl:
-			if key == "helper_rats":
-				_operator_lbl.text = "\"Yay!! Helper Rat slot #%d unlocked — go pat Cheddar on the dresser (or any rat) on the head [E] to recruit them! ♥\"" % GameState.get_helper_rat_count()
-			else:
-				_operator_lbl.text = "\"Got it!! One '%s' coming right up — have fun sorting! ♥\"" % def["name"]
+			match key:
+				"helper_rats":
+					_operator_lbl.text = "\"Yay!! Helper Rat slot #%d unlocked — go pat Cheddar on the dresser (or any rat) [E] to recruit them! ♥\"" % GameState.get_helper_rat_count()
+				"rat_buckets":
+					_operator_lbl.text = "\"OMG tiny pumpkin buckets!! Your Helper Rats can carry up to %d candies at once now! 🎃\"" % GameState.get_rat_bucket_capacity()
+				"lucky_shot":
+					_operator_lbl.text = "\"Ooh, Lucky Shot Charm! Now there's a %.0f%% chance any candy zips straight into its jar! ✨\"" % (GameState.get_lucky_shot_chance() * 100.0)
+				"selective_grab":
+					_operator_lbl.text = "\"Selective Magnet Grab ready! LMB pulls up to %d matching candies at once (always ≤ ½ Scoop)! ♥\"" % GameState.get_selective_grab_limit()
+				"pet_distraction":
+					_operator_lbl.text = "\"Delivered a goth Cat Tree for Mochi & a floppy Stuffed Goose for Barnaby! No more pet candy-chaos! 🐾\""
+				"spider_helpers":
+					_operator_lbl.text = "\"Your ceiling jumping spiders are spinning bundles of %d matching candies for easy scooping! 🕷\"" % GameState.get_spider_bundle_size()
+				_:
+					_operator_lbl.text = "\"Got it!! One '%s' coming right up — have fun sorting! ♥\"" % def["name"]
 		refresh()

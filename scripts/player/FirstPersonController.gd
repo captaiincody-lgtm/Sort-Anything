@@ -53,6 +53,7 @@ var _knee_l: Node3D
 var _knee_r: Node3D
 
 var _looking_in_mirror: bool = false
+var _mirror_eye_world_target: Vector3 = Vector3.ZERO
 var _blink_timer: float = 2.6
 var _blink_phase: float = -1.0
 var _life_t: float = 0.0
@@ -347,8 +348,9 @@ func set_outfit(outfit_id: String) -> void:
 		_head_accessory_slot.add_child(acc)
 
 
-func set_looking_in_mirror(looking: bool) -> void:
+func set_looking_in_mirror(looking: bool, mirror_eye_target: Vector3 = Vector3.ZERO) -> void:
 	_looking_in_mirror = looking
+	_mirror_eye_world_target = mirror_eye_target if looking else Vector3.ZERO
 
 
 func set_posture(mode: String) -> void:
@@ -866,9 +868,13 @@ func _physics_process(delta: float) -> void:
 	var avatar_posture := "prone_crawl" if (posture_mode == "normal" and is_prone) else posture_mode
 	if _alice_avatar != null and _alice_avatar.visible:
 		var local_velocity := global_basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
+		var mirror_look_local := Vector3.ZERO
+		if _looking_in_mirror and _mirror_eye_world_target != Vector3.ZERO:
+			var eye_world := global_transform * _alice_avatar.get_eye_local_position()
+			mirror_look_local = global_basis.inverse() * (_mirror_eye_world_target - eye_world)
 		_alice_avatar.update_pose(
 			delta, local_velocity, is_moving, is_on_floor(), _crouch_blend, show_side_arms,
-			_pitch, avatar_posture, _looking_in_mirror or title_screen_mode
+			_pitch, avatar_posture, _looking_in_mirror or title_screen_mode, mirror_look_local
 		)
 
 	# Place first-person camera directly at Alice V7's live animated eye height!
@@ -877,7 +883,8 @@ func _physics_process(delta: float) -> void:
 		if posture_mode == "bed_sit" or posture_mode == "bed_lay" or posture_mode == "tummy_puzzle" or posture_mode == "chair_scoot":
 			head.position = head.position.lerp(live_eye, clampf(delta * 12.0, 0.0, 1.0))
 		elif is_prone:
-			var prone_target := Vector3(bob_x, clampf(live_eye.y, 0.19, 0.28) + bob_y, -0.08)
+			# Frame Alice's eyes cleanly above the floor so her crawling arms & hands ahead are visible in 1st-person POV!
+			var prone_target := Vector3(bob_x, clampf(live_eye.y, 0.22, 0.34) + bob_y, live_eye.z + 0.04)
 			head.position = head.position.lerp(prone_target, clampf(delta * 12.0, 0.0, 1.0))
 		else:
 			var stand_target := Vector3(bob_x, live_eye.y + bob_y, live_eye.z)

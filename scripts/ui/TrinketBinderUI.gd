@@ -516,20 +516,21 @@ func refresh() -> void:
 			_inspect_action.text = ""
 
 
+var _binder_photo_overlay: Control = null
+
+
 func _rebuild_badges_pages() -> void:
-	for c in _badges_left_v.get_children():
-		c.queue_free()
-	for c in _badges_right_v.get_children():
-		c.queue_free()
+	_clear_container(_badges_left_v)
+	_clear_container(_badges_right_v)
 
 	var l_hdr := Label.new()
 	l_hdr.text = "🎃 Halloween Candy Room Badges"
-	CuteUI.apply_display_font(l_hdr, 16, Color(0.76, 0.34, 0.08))
+	CuteUI.apply_display_font(l_hdr, 15, Color(0.76, 0.34, 0.08))
 	_badges_left_v.add_child(l_hdr)
 
 	var r_hdr := Label.new()
-	r_hdr.text = "🧪 Potion Pantry & Secret Badges"
-	CuteUI.apply_display_font(r_hdr, 16, Color(0.42, 0.22, 0.72))
+	r_hdr.text = "🧪 Potion Pantry, Bedroom & Secret Badges"
+	CuteUI.apply_display_font(r_hdr, 15, Color(0.42, 0.22, 0.72))
 	_badges_right_v.add_child(r_hdr)
 
 	for i in range(GameState.BADGE_DEFS.size()):
@@ -539,41 +540,85 @@ func _rebuild_badges_pages() -> void:
 		var is_secret := bool(b.get("secret", false))
 
 		var card := Button.new()
+		card.name = "BadgeCard_%s" % bid
 		card.custom_minimum_size = Vector2(0, 48)
-		card.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		card.text = ""
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		var bg_c := Color(1.00, 0.96, 0.84) if unlocked else Color(0.93, 0.90, 0.94)
-		var bd_c := Color(0.92, 0.66, 0.16) if unlocked else Color(0.76, 0.70, 0.80)
+		var bg_c := Color(1.00, 0.96, 0.86) if unlocked else Color(0.93, 0.90, 0.95)
+		var bd_c := Color(0.92, 0.64, 0.16) if unlocked else Color(0.76, 0.70, 0.82)
+		if unlocked and is_secret:
+			bg_c = Color(0.18, 0.12, 0.22)
+			bd_c = Color(0.74, 0.20, 0.34)
 		var csb := StyleBoxFlat.new()
 		csb.bg_color = bg_c
 		csb.border_color = bd_c
 		csb.set_border_width_all(2)
 		csb.set_corner_radius_all(12)
-		csb.content_margin_left = 10
+		csb.content_margin_left = 8
 		csb.content_margin_right = 10
-		csb.content_margin_top = 4
-		csb.content_margin_bottom = 4
+		csb.content_margin_top = 3
+		csb.content_margin_bottom = 3
 		card.add_theme_stylebox_override("normal", csb)
-		card.add_theme_stylebox_override("hover", csb)
-		card.add_theme_stylebox_override("pressed", csb)
+		var hsb := csb.duplicate() as StyleBoxFlat
+		hsb.border_color = CuteUI.PINK_BORDER if not is_secret else Color(0.92, 0.32, 0.44)
+		card.add_theme_stylebox_override("hover", hsb)
+		card.add_theme_stylebox_override("pressed", hsb)
 
-		var title_txt := str(b["name"]) if (unlocked or not is_secret) else "??? (Hidden Secret)"
-		var icon_txt := str(b["icon"]) if unlocked else ("🔒" if not is_secret else "❓")
-		var status_txt := "✓" if unlocked else ""
-		card.text = "%s  %s   %s" % [icon_txt, title_txt, status_txt]
-		CuteUI.apply_display_font(card, 14, CuteUI.INK_DARK if unlocked else Color(0.52, 0.46, 0.58))
+		var row := HBoxContainer.new()
+		row.set_anchors_preset(Control.PRESET_FULL_RECT)
+		row.offset_left = 8
+		row.offset_right = -10
+		row.offset_top = 3
+		row.offset_bottom = -3
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 10)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(row)
+
+		# Custom cutesy enamel-pin badge graphic!
+		var badge_tex_path := "res://assets/textures/ui/badges/badge_%s.png" % bid
+		var icon_rect := TextureRect.new()
+		icon_rect.name = "BadgeGraphic_%s" % bid
+		icon_rect.custom_minimum_size = Vector2(40, 40)
+		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if ResourceLoader.exists(badge_tex_path):
+			icon_rect.texture = load(badge_tex_path)
+		if unlocked:
+			icon_rect.modulate = Color.WHITE
+		elif is_secret:
+			icon_rect.modulate = Color(0.14, 0.10, 0.18, 0.55)
+		else:
+			icon_rect.modulate = Color(0.42, 0.36, 0.48, 0.45)
+		row.add_child(icon_rect)
+
+		var title_txt := str(b["name"]) if (unlocked or not is_secret) else "???"
+		var name_lbl := Label.new()
+		name_lbl.text = title_txt
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var name_col := (Color(0.96, 0.88, 0.92) if is_secret else CuteUI.INK_DARK) if unlocked else Color(0.52, 0.46, 0.58)
+		CuteUI.apply_display_font(name_lbl, 14, name_col)
+		row.add_child(name_lbl)
+
+		var status_lbl := Label.new()
+		status_lbl.text = "★" if unlocked else ("?" if is_secret else "🔒")
+		status_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		CuteUI.apply_display_font(status_lbl, 14, Color(0.92, 0.58, 0.10) if unlocked else Color(0.60, 0.54, 0.66))
+		row.add_child(status_lbl)
 
 		var b_copy := b.duplicate()
 		card.pressed.connect(func():
 			SoundManager.play_sfx("jar_clink", 1.15 if unlocked else 0.78, -7.0)
 			if unlocked:
-				_inspect_title.text = "★ %s %s — UNLOCKED!" % [str(b_copy["icon"]), str(b_copy["name"])]
+				_inspect_title.text = "★ %s — UNLOCKED!" % str(b_copy["name"])
 				_inspect_body.text = str(b_copy["desc"])
 				_inspect_action.text = "Category: %s" % str(b_copy["room"])
 			elif is_secret:
-				_inspect_title.text = "❓ Hidden Secret Badge"
-				_inspect_body.text = "Look very closely around Alice's bedroom... maybe somewhere low."
-				_inspect_action.text = "Status: Locked"
+				_inspect_title.text = "???"
+				_inspect_body.text = "Locked secret."
+				_inspect_action.text = ""
 			else:
 				_inspect_title.text = "🔒 %s (Locked)" % str(b_copy["name"])
 				_inspect_body.text = str(b_copy["desc"])
@@ -595,12 +640,12 @@ func _make_stat_progress_card(title: String, completed: bool, cur_val: int, max_
 	sb.set_corner_radius_all(16)
 	sb.content_margin_left = 14
 	sb.content_margin_right = 14
-	sb.content_margin_top = 10
-	sb.content_margin_bottom = 10
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
 	card.add_theme_stylebox_override("panel", sb)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 4)
 	card.add_child(v)
 
 	var top_h := HBoxContainer.new()
@@ -609,7 +654,7 @@ func _make_stat_progress_card(title: String, completed: bool, cur_val: int, max_
 	var tlbl := Label.new()
 	tlbl.text = title
 	tlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	CuteUI.apply_display_font(tlbl, 16, CuteUI.INK_DARK)
+	CuteUI.apply_display_font(tlbl, 15, CuteUI.INK_DARK)
 	top_h.add_child(tlbl)
 
 	var stamp := PanelContainer.new()
@@ -627,38 +672,167 @@ func _make_stat_progress_card(title: String, completed: bool, cur_val: int, max_
 	pb.max_value = float(maxi(1, max_val))
 	pb.value = float(clampi(cur_val, 0, max_val))
 	pb.show_percentage = false
-	pb.custom_minimum_size = Vector2(0, 18)
+	pb.custom_minimum_size = Vector2(0, 15)
 	var bg_s := StyleBoxFlat.new()
 	bg_s.bg_color = Color(0.90, 0.87, 0.92)
-	bg_s.set_corner_radius_all(9)
+	bg_s.set_corner_radius_all(8)
 	var fg_s := StyleBoxFlat.new()
 	fg_s.bg_color = bar_col
-	fg_s.set_corner_radius_all(9)
+	fg_s.set_corner_radius_all(8)
 	pb.add_theme_stylebox_override("background", bg_s)
 	pb.add_theme_stylebox_override("fill", fg_s)
 	v.add_child(pb)
 
 	var plbl := Label.new()
 	plbl.text = "%d / %d  (%.1f%%)" % [cur_val, max_val, pct * 100.0]
-	CuteUI.apply_display_font(plbl, 13, bar_col.darkened(0.28))
+	CuteUI.apply_display_font(plbl, 12, bar_col.darkened(0.28))
 	v.add_child(plbl)
 
 	for ln in lines:
 		var ll := Label.new()
 		ll.text = "• " + ln
-		CuteUI.apply_body_font(ll, 13, CuteUI.INK_DARK)
+		CuteUI.apply_body_font(ll, 12, CuteUI.INK_DARK)
 		v.add_child(ll)
 
 	return card
 
 
-func _rebuild_stats_pages() -> void:
-	for c in _stats_left_v.get_children():
-		c.queue_free()
-	for c in _stats_right_v.get_children():
+func _make_mystery_stats_card() -> PanelContainer:
+	var found_photos: Array[String] = GameState.discovered_photos
+	var unlocked := not found_photos.is_empty()
+
+	var card := PanelContainer.new()
+	card.name = "MysteryStatsCard"
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.11, 0.08, 0.14) if unlocked else Color(0.91, 0.88, 0.93)
+	sb.border_color = Color(0.68, 0.16, 0.28) if unlocked else Color(0.72, 0.66, 0.78)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(14)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	card.add_theme_stylebox_override("panel", sb)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	card.add_child(v)
+
+	var hdr := Label.new()
+	if not unlocked:
+		hdr.text = "???"
+		hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		CuteUI.apply_display_font(hdr, 16, Color(0.55, 0.48, 0.62))
+		v.add_child(hdr)
+		return card
+
+	hdr.text = "???  —  Found Photographs (%d / %d)" % [found_photos.size(), GameState.HIDDEN_PHOTO_DEFS.size()]
+	CuteUI.apply_display_font(hdr, 14, Color(0.95, 0.56, 0.64))
+	v.add_child(hdr)
+
+	for pid in found_photos:
+		var pdef: Dictionary = GameState.HIDDEN_PHOTO_DEFS.get(pid, {})
+		if pdef.is_empty():
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		v.add_child(row)
+
+		var thumb := TextureRect.new()
+		thumb.custom_minimum_size = Vector2(36, 44)
+		thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		var tpath: String = str(pdef.get("texture", ""))
+		if ResourceLoader.exists(tpath):
+			thumb.texture = load(tpath)
+		row.add_child(thumb)
+
+		var tv := VBoxContainer.new()
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(tv)
+
+		var tl := Label.new()
+		tl.text = str(pdef.get("title", "???"))
+		CuteUI.apply_display_font(tl, 12, Color(0.96, 0.90, 0.94))
+		tv.add_child(tl)
+
+		var loc := Label.new()
+		loc.text = str(pdef.get("location", ""))
+		CuteUI.apply_body_font(loc, 10, Color(0.76, 0.68, 0.78))
+		tv.add_child(loc)
+
+		var view_btn := Button.new()
+		view_btn.text = "Inspect"
+		view_btn.custom_minimum_size = Vector2(72, 30)
+		CuteUI.style_jelly_button(view_btn, Color(0.32, 0.14, 0.24), Color(0.76, 0.24, 0.38), 11, false, 10)
+		var pcopy := pdef.duplicate()
+		view_btn.pressed.connect(func(): _open_binder_photo_viewer(pcopy))
+		row.add_child(view_btn)
+
+	return card
+
+
+func _open_binder_photo_viewer(pdef: Dictionary) -> void:
+	if _binder_photo_overlay != null and is_instance_valid(_binder_photo_overlay):
+		_binder_photo_overlay.queue_free()
+	SoundManager.abrupt_stop_music()
+	SoundManager.play_sfx("paper_rustle", 0.72, -6.0)
+
+	_binder_photo_overlay = ColorRect.new()
+	_binder_photo_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	(_binder_photo_overlay as ColorRect).color = Color(0.02, 0.01, 0.04, 0.92)
+	add_child(_binder_photo_overlay)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_binder_photo_overlay.add_child(center)
+
+	var vbox := VBoxContainer.new()
+	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_theme_constant_override("separation", 12)
+	center.add_child(vbox)
+
+	var tr := TextureRect.new()
+	var tpath := str(pdef.get("texture", ""))
+	if ResourceLoader.exists(tpath):
+		tr.texture = load(tpath)
+	tr.custom_minimum_size = Vector2(340, 440)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	vbox.add_child(tr)
+
+	var cap := Label.new()
+	cap.text = str(pdef.get("caption", "..."))
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	CuteUI.apply_body_font(cap, 14, Color(0.84, 0.78, 0.86))
+	vbox.add_child(cap)
+
+	var close_btn := Button.new()
+	close_btn.text = "Put Photo Away"
+	close_btn.custom_minimum_size = Vector2(190, 40)
+	CuteUI.style_jelly_button(close_btn, Color(0.24, 0.14, 0.26), Color(0.62, 0.28, 0.44), 13, false, 14)
+	close_btn.pressed.connect(func():
+		if _binder_photo_overlay != null and is_instance_valid(_binder_photo_overlay):
+			_binder_photo_overlay.queue_free()
+			_binder_photo_overlay = null
+		SoundManager.fade_in_music(2.6)
+	)
+	var bc := CenterContainer.new()
+	bc.add_child(close_btn)
+	vbox.add_child(bc)
+
+
+func _clear_container(box: Container) -> void:
+	for c in box.get_children():
+		box.remove_child(c)
 		c.queue_free()
 
-	# Left Page: Room 1 (Halloween Candy Room) + Currency & Collection Overview
+
+func _rebuild_stats_pages() -> void:
+	_clear_container(_stats_left_v)
+	_clear_container(_stats_right_v)
+
+	# Left Page: Room 1 (Halloween Candy Room) + Mysterious ??? Section (unlocks ONLY upon finding a photo!)
 	var hw_done := GameState.is_room_completed("halloween")
 	_stats_left_v.add_child(_make_stat_progress_card(
 		"🎃 Room 1: Halloween Candy",
@@ -675,6 +849,7 @@ func _rebuild_stats_pages() -> void:
 			"Sugar Cubes Balance: %d" % GameState.sugar_coins,
 		]
 	))
+	_stats_left_v.add_child(_make_mystery_stats_card())
 
 	# Right Page: Room 2 (Potion Pantry) + Overall Alice Profile
 	var pot_done := GameState.is_room_completed("potion_pantry")

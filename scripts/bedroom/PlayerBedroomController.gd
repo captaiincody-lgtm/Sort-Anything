@@ -133,6 +133,7 @@ var _ui_open: bool = false
 var _title_cam: Camera3D
 var _title_swooping: bool = false
 var _title_cam_t: float = 0.0
+var _shadow_haunt: ShadowHauntingController = null
 
 
 func _ready() -> void:
@@ -150,6 +151,16 @@ func _ready() -> void:
 	_setup_player()
 	_setup_player_hand_props()
 	_setup_ui()
+
+	_shadow_haunt = ShadowHauntingController.new()
+	_shadow_haunt.name = "BedroomShadowHaunt"
+	add_child(_shadow_haunt)
+	_shadow_haunt.setup_spots([
+		Vector3(2.45, 0.0, -0.45),
+		Vector3(-2.65, 0.0, 2.35),
+		Vector3(1.65, 0.0, 2.55),
+		Vector3(-0.35, 0.0, -2.55),
+	], 62.0, 128.0)
 
 	GameState.settings_changed.connect(_sync_pixel_shader)
 	GameState.trinkets_changed.connect(_refresh_room_trinkets)
@@ -462,17 +473,21 @@ func _build_personal_bedroom_furniture() -> void:
 	under_light.omni_range = 1.45
 	add_child(under_light)
 
-	# 3. Tiny subtle breadcrumb: faint nervous tally scratches carved low on the North wall beneath the desk!
-	var tally_lbl := Label3D.new()
-	tally_lbl.name = "UnderdeskTally"
-	tally_lbl.text = "||||  ||||  |||\ndon't fall asleep"
-	tally_lbl.position = Vector3(2.15, 0.24, -3.28)
-	tally_lbl.font_size = 18
-	tally_lbl.pixel_size = 0.0024
-	tally_lbl.modulate = Color(0.45, 0.34, 0.42, 0.65)
-	tally_lbl.outline_size = 0
-	tally_lbl.shaded = true
-	add_child(tally_lbl)
+	# 3. Tiny subtle breadcrumb: rough, messy hand-scribbled tally scratches carved low on the North wall beneath the desk!
+	var tally_mi := MeshInstance3D.new()
+	tally_mi.name = "UnderdeskTally"
+	var tally_q := QuadMesh.new()
+	tally_q.size = Vector2(0.46, 0.24)
+	var tally_mat := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/props/scribbled_tallies.png"):
+		tally_mat.albedo_texture = load("res://assets/textures/props/scribbled_tallies.png")
+	tally_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tally_mat.roughness = 0.92
+	tally_mat.albedo_color = Color(0.86, 0.80, 0.84, 0.86)
+	tally_q.material = tally_mat
+	tally_mi.mesh = tally_q
+	tally_mi.position = Vector3(2.15, 0.26, -3.285)
+	add_child(tally_mi)
 
 	# Gothic bedside nightstand (interactive!) + interactive glowing skull lamp!
 	var ns_box := _make_static_box(Vector3(0.54, 0.56, 0.50), Vector3(-1.12, 0.28, -2.85), dark_wood)
@@ -914,35 +929,35 @@ void fragment() {
 	rmat.roughness = 0.25
 	rcyl.material = rmat
 	rod.mesh = rcyl
-	rod.position = Vector3(3.14, 1.98, 2.08)
+	rod.position = Vector3(3.29, 1.98, 2.08)
 	rod.rotation_degrees.x = 90.0
 	add_child(rod)
 
 	var cl_light := OmniLight3D.new()
-	cl_light.position = Vector3(3.08, 2.22, 2.08)
+	cl_light.position = Vector3(3.12, 2.22, 2.08)
 	cl_light.light_color = Color(1.0, 0.84, 0.94)
 	cl_light.light_energy = 0.85
 	cl_light.omni_range = 2.4
 	add_child(cl_light)
 
-	# 5 Detailed Sculpted Hanging 3D Outfits spaced cleanly across the closet rod!
+	# 5 Detailed Sculpted Hanging 3D Outfits recessed cleanly behind the closed twin closet doors (x=2.76)!
 	var outfit_order := ["pajamas", "casual_goth", "halloween", "potion_witch", "mermaid_diver"]
 	for i in range(outfit_order.size()):
 		var oid: String = outfit_order[i]
-		var oz := 1.58 + float(i) * 0.25
+		var oz := 1.62 + float(i) * 0.23
 		var h_body := StaticBody3D.new()
 		h_body.name = "ClosetOutfit_%s" % oid
 		h_body.collision_layer = 4
-		h_body.position = Vector3(3.14, 1.98, oz)
-		h_body.rotation_degrees.y = -76.0
+		h_body.position = Vector3(3.29, 1.98, oz)
+		h_body.rotation_degrees.y = -88.0
 		h_body.set_meta("closet_outfit", oid)
 		var hcol := CollisionShape3D.new()
 		var hbox := BoxShape3D.new()
-		hbox.size = Vector3(0.24, 0.95, 0.22)
+		hbox.size = Vector3(0.22, 0.92, 0.18)
 		hcol.shape = hbox
-		hcol.position = Vector3(0.0, -0.48, 0.0)
+		hcol.position = Vector3(0.0, -0.46, 0.0)
 		h_body.add_child(hcol)
-		h_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/hanger_%s.glb" % oid, Vector3.ONE))
+		h_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/hanger_%s.glb" % oid, Vector3(0.82, 0.86, 0.82)))
 		add_child(h_body)
 
 	# TWIN DOUBLE CLOSET DOORS (hinged at South z=2.66 & North z=1.50; closed flush in center z=2.08, BOTH swing OUTWARD into bedroom -X!)
@@ -1636,6 +1651,7 @@ func _open_shadow_photo_overlay() -> void:
 	_player.input_locked = true
 	_player.set_mouse_captured(false)
 	GameState.mark_underbed_secret_found()
+	SoundManager.abrupt_stop_music()
 	SoundManager.play_sfx("paper_rustle", 0.72, -6.0)
 	if _photo_overlay != null and is_instance_valid(_photo_overlay):
 		_photo_overlay.queue_free()
@@ -1682,6 +1698,7 @@ func _open_shadow_photo_overlay() -> void:
 		_ui_open = false
 		_player.input_locked = false
 		_player.set_mouse_captured(true)
+		SoundManager.fade_in_music(2.8)
 	)
 	var btn_c := CenterContainer.new()
 	btn_c.add_child(close_btn)
@@ -1704,15 +1721,41 @@ func _lay_and_sleep() -> void:
 	await tw.finished
 	SoundManager.play_sfx("sleep_snore", 1.0, -3.5)
 	await get_tree().create_timer(2.0).timeout
-	# Fresh morning: subtly randomize floor laundry!
+	# Fresh morning: subtly randomize floor laundry & sit Alice up facing across the room!
 	_spawn_random_floor_laundry()
-	var tw2 := create_tween()
-	tw2.tween_property(_sleep_fade, "color:a", 0.0, 1.2)
-	await tw2.finished
-
 	_player.set_posture("bed_sit")
 	_player.global_position = BED_SIT_POS
 	_player.rotation_degrees.y = BED_SIT_YAW_DEG
+	if _player.head:
+		_player.head.rotation.x = deg_to_rad(-2.0)
+
+	# Wake-up opening -> Blink #1 (silhouette appears across the room!) -> Blink #2 (vanishes cleanly!)
+	var tw_open0 := create_tween()
+	tw_open0.tween_property(_sleep_fade, "color:a", 0.0, 0.55)
+	await tw_open0.finished
+	await get_tree().create_timer(0.22).timeout
+
+	# Blink #1 close -> spawn silhouette directly in Alice's waking sightline -> open!
+	var b1_close := create_tween()
+	b1_close.tween_property(_sleep_fade, "color:a", 1.0, 0.13)
+	await b1_close.finished
+	if _shadow_haunt:
+		_shadow_haunt.show_scripted(Vector3(1.55, 0.0, -1.35), BED_SIT_POS)
+	var b1_open := create_tween()
+	b1_open.tween_property(_sleep_fade, "color:a", 0.0, 0.16)
+	await b1_open.finished
+	await get_tree().create_timer(0.68).timeout
+
+	# Blink #2 close -> silhouette vanishes completely -> open!
+	var b2_close := create_tween()
+	b2_close.tween_property(_sleep_fade, "color:a", 1.0, 0.12)
+	await b2_close.finished
+	if _shadow_haunt:
+		_shadow_haunt.hide_scripted()
+	var b2_open := create_tween()
+	b2_open.tween_property(_sleep_fade, "color:a", 0.0, 0.22)
+	await b2_open.finished
+
 	_player.input_locked = false
 	_player.set_mouse_captured(true)
 	_sleeping = false
@@ -1816,8 +1859,9 @@ func _update_working_mirror() -> void:
 	var to_mirror := (MIRROR_CENTER - _player.camera.global_position)
 	var dist := to_mirror.length()
 	var cam_fwd := -_player.camera.global_transform.basis.z
-	var looking := (dist < 3.4) and (cam_fwd.dot(to_mirror.normalized()) > 0.58)
-	_player.set_looking_in_mirror(looking)
+	var looking := (dist < 3.4) and (cam_fwd.dot(to_mirror.normalized()) > 0.52)
+	var reflected_eye := Vector3(2.0 * MIRROR_GLASS_X - p.x, p.y, p.z)
+	_player.set_looking_in_mirror(looking, reflected_eye)
 
 
 func _show_toast(msg: String, dur: float = 2.8) -> void:
@@ -2084,6 +2128,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	_plush_interact_cd = maxf(0.0, _plush_interact_cd - delta)
 	_update_working_mirror()
+	if _shadow_haunt and _player and _player.camera:
+		_shadow_haunt.update_haunting(delta, _player.camera, _in_title_menu or _ui_open or _sleeping or _held_plush != null)
 
 	if _in_title_menu and not _title_swooping and _title_cam != null:
 		_title_cam_t += delta
