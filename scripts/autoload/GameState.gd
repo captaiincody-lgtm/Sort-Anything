@@ -442,7 +442,7 @@ func update_settings(
 	p_vol: float,
 	p_bgm: bool
 ) -> void:
-	pet_chaos_enabled = p_pet_chaos
+	pet_chaos_enabled = true
 	pixel_camera_enabled = p_pixel_cam
 	pixel_size = p_pixel_size
 	mouse_sensitivity = p_sens
@@ -747,7 +747,7 @@ func load_game() -> void:
 				hired_rat_indices.append(r_i)
 	var s = parsed.get("settings", {})
 	if typeof(s) == TYPE_DICTIONARY:
-		pet_chaos_enabled = bool(s.get("pet_chaos_enabled", true))
+		pet_chaos_enabled = true
 		pixel_camera_enabled = bool(s.get("pixel_camera_enabled", true))
 		pixel_size = float(s.get("pixel_size", 2.0))
 		mouse_sensitivity = float(s.get("mouse_sensitivity", 0.0028))

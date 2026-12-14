@@ -35,8 +35,6 @@ var _moving_rat_drop_idx: int = -1
 var _phone_handset: Node3D = null
 var _on_phone: bool = false
 
-var _combo_count: int = 0
-var _combo_timer: float = 0.0
 var _finger_pull_cd: float = 0.0
 var _deposit_cd: float = 0.0
 var _jar_sfx_cd: float = 0.0
@@ -308,18 +306,38 @@ func _build_teen_bedroom_furniture_and_posters() -> void:
 	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.72)
 	var quilt_mat := AssetHelper.make_pixel_material("res://assets/textures/props/bed_quilt.png", 0.90, Vector3(2.2, 2.6, 1.0))
 
-	# 1. COZY TEEN BED (East wall, centered at x=5.65, z=0.65 — HOLLOW underneath [0.40m clearance] so Alice can crawl prone under it!)
-	for post_p: Vector3 in [
-		Vector3(4.52, 0.21, -0.18), Vector3(6.78, 0.21, -0.18),
-		Vector3(4.52, 0.21,  1.48), Vector3(6.78, 0.21,  1.48),
-	]:
-		_make_static_box(Vector3(0.14, 0.42, 0.14), post_p, dark_wood)
-	_make_static_box(Vector3(2.38, 0.14, 1.78), Vector3(5.65, 0.46, 0.65), dark_wood) # elevated bed slats deck
-	_make_static_box(Vector3(0.18, 0.90, 1.85), Vector3(6.88, 0.88, 0.65), dark_wood) # gothic headboard (open underneath!)
-	_make_static_box(Vector3(0.14, 0.36, 1.85), Vector3(4.42, 0.56, 0.65), dark_wood) # gothic footboard (open underneath!)
-	# Mattress + Halloween patchwork quilt (solid & bouncy underfoot!)
-	var cr_mattress := _make_static_box(Vector3(2.15, 0.28, 1.62), Vector3(5.62, 0.64, 0.65), quilt_mat)
-	cr_mattress.set_meta("footstep_surface", "bed")
+	# 1. SOFT, ROUNDED, LIVED-IN GOTH BED (East wall, centered at x=5.90, z=0.65 — HOLLOW underneath [0.40m clearance] so Alice can crawl prone under it!)
+	var hw_bed := StaticBody3D.new()
+	hw_bed.name = "HalloweenPlushGothBed"
+	hw_bed.collision_layer = 1
+	hw_bed.position = Vector3(5.90, 0.0, 0.65)
+	hw_bed.rotation_degrees.y = -90.0
+	hw_bed.set_meta("footstep_surface", "bed")
+	# Elevated mattress & frame collider (leaves y = 0.00..0.38 completely OPEN underneath for prone crawling!)
+	var hcol_mat := CollisionShape3D.new()
+	var hbox_mat := BoxShape3D.new()
+	hbox_mat.size = Vector3(1.68, 0.44, 2.14)
+	hcol_mat.shape = hbox_mat
+	hcol_mat.position = Vector3(0.0, 0.60, 0.0)
+	hw_bed.add_child(hcol_mat)
+	# 4 corner bedpost colliders down to floor
+	for px in [-0.82, 0.82]:
+		for pz in [-1.06, 1.06]:
+			var pcol := CollisionShape3D.new()
+			var pbox := BoxShape3D.new()
+			pbox.size = Vector3(0.11, 0.78, 0.11)
+			pcol.shape = pbox
+			pcol.position = Vector3(px, 0.39, pz)
+			hw_bed.add_child(pcol)
+	# Headboard backstop collider against East wall
+	var hcol_hb := CollisionShape3D.new()
+	var hbox_hb := BoxShape3D.new()
+	hbox_hb.size = Vector3(1.80, 1.05, 0.14)
+	hcol_hb.shape = hbox_hb
+	hcol_hb.position = Vector3(0.0, 0.92, -1.08)
+	hw_bed.add_child(hcol_hb)
+	hw_bed.add_child(AssetHelper.instantiate_glb("res://assets/models/props/goth_bed.glb", Vector3.ONE))
+	add_child(hw_bed)
 
 	# SUBTLE UNDER-BED HORROR SECRET (Halloween Room): same crimson "HELP" message + EVEN MORE messy scribbled tally marks!
 	var hw_help := MeshInstance3D.new()
@@ -361,30 +379,32 @@ func _build_teen_bedroom_furniture_and_posters() -> void:
 	hw_under_light.omni_range = 1.65
 	add_child(hw_under_light)
 
-	# Rumpled pink & charcoal throw pillows
-	var pillow_mat := StandardMaterial3D.new()
-	pillow_mat.albedo_color = Color(0.98, 0.56, 0.78)
-	pillow_mat.roughness = 0.92
-	var pillow_dark := StandardMaterial3D.new()
-	pillow_dark.albedo_color = Color(0.22, 0.16, 0.30)
-	pillow_dark.roughness = 0.92
-	_make_decor_box(Vector3(0.46, 0.18, 0.68), Vector3(6.48, 0.84, 0.28), pillow_mat, Vector3(0.0, 6.0, 14.0))
-	_make_decor_box(Vector3(0.46, 0.18, 0.68), Vector3(6.48, 0.84, 1.02), pillow_dark, Vector3(0.0, -8.0, 12.0))
+	# Soft, lived-in Blender-sculpted pillows resting snugly on the rounded mattress!
+	var hw_pillows := [
+		["res://assets/models/props/pillow_hotpink.glb",  Vector3(6.66, 0.91, 0.30), Vector3(14.0, -82.0, 0.0)],
+		["res://assets/models/props/pillow_charcoal.glb", Vector3(6.64, 0.91, 1.00), Vector3(16.0, -98.0, 0.0)],
+		["res://assets/models/props/pillow_backrest.glb", Vector3(6.24, 1.00, 1.24), Vector3(0.0, -86.0, -54.0)],
+	]
+	for hp in hw_pillows:
+		var pm := AssetHelper.instantiate_glb(str(hp[0]), Vector3.ONE)
+		pm.position = hp[1]
+		pm.rotation_degrees = hp[2]
+		add_child(pm)
 
 	# Two sculpted Blender edgy-cute teen plushies (spiked pink bunny + horned goth kitty!) on the bed!
 	var bunny := AssetHelper.instantiate_glb("res://assets/models/props/edgy_plush_bunny.glb", Vector3(1.15, 1.15, 1.15))
-	bunny.position = Vector3(5.90, 0.78, 1.12)
+	bunny.position = Vector3(6.02, 0.86, 1.06)
 	bunny.rotation_degrees.y = -68.0
 	add_child(bunny)
 
 	var kitty := AssetHelper.instantiate_glb("res://assets/models/props/edgy_plush_kitty.glb", Vector3(1.12, 1.12, 1.12))
-	kitty.position = Vector3(5.95, 0.78, 0.25)
+	kitty.position = Vector3(6.08, 0.86, 0.26)
 	kitty.rotation_degrees.y = -112.0
 	add_child(kitty)
 
 	var ctrl_mat := StandardMaterial3D.new()
 	ctrl_mat.albedo_color = Color(0.18, 0.18, 0.24)
-	_make_decor_box(Vector3(0.22, 0.05, 0.14), Vector3(5.15, 0.81, 0.42), ctrl_mat, Vector3(0.0, 22.0, 0.0))
+	_make_decor_box(Vector3(0.22, 0.05, 0.14), Vector3(5.32, 0.86, 0.44), ctrl_mat, Vector3(0.0, 22.0, 0.0))
 
 	# 2. BEDSIDE NIGHTSTAND + GLOWING LAVA LAMP (East wall, z=-0.95)
 	_make_static_box(Vector3(0.68, 0.62, 0.68), Vector3(6.55, 0.31, -0.95), dark_wood)
@@ -884,18 +904,12 @@ func _process(delta: float) -> void:
 		if cam_fwd.dot(to_win) > 0.64:
 			_delivery_window.trigger_post_completion_lightning_apparition()
 
-	if _combo_timer > 0.0:
-		_combo_timer -= delta
-		if _combo_timer <= 0.0:
-			_combo_count = 0
-			_hud.set_combo(0, 1)
-
 	_autosave_timer -= delta
 	if _autosave_timer <= 0.0:
 		_autosave_timer = 30.0
 		_save_room_progress()
 
-	if not _ui_open and GameState.pet_chaos_enabled and not _pet_event.is_active():
+	if not _ui_open and not _pet_event.is_active():
 		if GameState.halloween_sorted < _candy_mgr.total_candies - 100:
 			_pet_spawn_timer -= delta
 			if _pet_spawn_timer <= 0.0:
@@ -1046,21 +1060,18 @@ func _handle_aim_and_interactions() -> void:
 				_jar_place_ring.visible = false
 		return
 
-	# 1c. Aiming at a Rat's Floor Drop-Off Spot Pad!
+	# 1c. Check if aiming at a Rat's Floor Drop-Off Spot Ring (DO NOT return early so candies on the spot remain 100% scoopable!)
+	var aimed_drop_pad_rat_idx: int = -1
 	if collider and collider.has_meta("rat_drop_pad"):
 		var pmeta: Dictionary = collider.get_meta("rat_drop_pad")
-		var r_idx: int = int(pmeta["rat_idx"])
-		var rname := _decor.get_rat_name(r_idx)
-		_hud.set_prompt("%s's Drop Spot" % rname, "[E / R] Move Drop Spot  •  [F] Reset Front of Jars", Color(0.45, 0.96, 0.78))
-		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("scoop_pile"):
-			_moving_rat_drop_idx = r_idx
+		aimed_drop_pad_rat_idx = int(pmeta["rat_idx"])
+		if Input.is_action_just_pressed("interact"):
+			var rname := _decor.get_rat_name(aimed_drop_pad_rat_idx)
+			_moving_rat_drop_idx = aimed_drop_pad_rat_idx
 			_hud.show_toast("Aim anywhere on the floor & click to move %s's drop spot!" % rname, 2.6, CuteUI.MINT_BORDER)
-		elif Input.is_action_just_pressed("drop_candy"):
-			_decor.reset_rat_drop_spot(r_idx)
-			_hud.show_toast("★ Reset %s's drop spot right in front of the Jars! ★" % rname, 2.4, CuteUI.GOLD_BORDER)
-		return
+			return
 
-	# 2. Bedroom Helper Rat / Mouse-Hole (Hire, Pat, Assign Held Candy [E], OR Move Drop Spot [R]!)
+	# 2. Bedroom Helper Rat (Hire, Pat, Assign Held Candy [E])
 	if collider and collider.has_meta("bedroom_rat"):
 		var rmeta: Dictionary = collider.get_meta("bedroom_rat")
 		var r_idx: int = int(rmeta["rat_idx"])
@@ -1071,10 +1082,10 @@ func _handle_aim_and_interactions() -> void:
 		if _decor.is_rat_hired(r_idx):
 			if held_t >= 0:
 				var cname: String = CandyCatalog.get_by_index(held_t).get("name", "Candy")
-				sub = "[E] Assign %s  •  [R] Move Drop Spot" % cname
+				sub = "[E] Assign %s" % cname
 				prompt_col = CandyCatalog.get_by_index(held_t).get("color", Color(0.45, 0.92, 0.72)).lightened(0.15)
 			else:
-				sub = "[E] Pat %s ♥  •  [R] Move Drop Spot" % _decor.get_rat_name(r_idx)
+				sub = "[E] Pat %s ♥" % _decor.get_rat_name(r_idx)
 				prompt_col = Color(0.45, 0.92, 0.72)
 		elif _decor.has_open_rat_slot():
 			sub = "[E] Pat to recruit %s ♥" % _decor.get_rat_name(r_idx)
@@ -1086,10 +1097,6 @@ func _handle_aim_and_interactions() -> void:
 			sub = "[E] Pat  •  [T] Unlock another rat slot"
 			prompt_col = Color(0.84, 0.68, 1.0)
 		_hud.set_prompt(status, sub, prompt_col)
-		if _decor.is_rat_hired(r_idx) and Input.is_action_just_pressed("scoop_pile"):
-			_moving_rat_drop_idx = r_idx
-			_hud.show_toast("Aim on the floor & click to move %s's drop spot!" % _decor.get_rat_name(r_idx), 2.6, CuteUI.MINT_BORDER)
-			return
 		if Input.is_action_just_pressed("interact"):
 			var res := _decor.interact_with_rat(r_idx, held_t)
 			match res.get("action", ""):
@@ -1194,12 +1201,21 @@ func _handle_aim_and_interactions() -> void:
 		var pinfo := CandyCatalog.get_by_index(pt)
 		var pcnt: int = int(pile_info["count"])
 		var hint := "[RMB / R] Scoop (%d/%d)" % [mini(pcnt, s_lim), s_lim] if not holding else "[R] Scoop (%d/%d)  •  [RMB] Drop" % [mini(pcnt, s_lim), s_lim]
+		if aimed_drop_pad_rat_idx >= 0:
+			hint += "  •  [E] Move Drop Spot"
 		_hud.set_prompt("Pure %s Pile (%d)" % [pinfo["name"], pcnt], hint, Color(0.55, 1.0, 0.72))
 	elif aimed_cid >= 0:
 		var t_idx := _candy_mgr.c_type[aimed_cid]
 		var info := CandyCatalog.get_by_index(t_idx)
-		var sub := "[E] Shake Bag" if (aimed_bag != null and allow_bag_shake) else ""
+		var sub := "[E] Shake Bag" if (aimed_bag != null and allow_bag_shake) else ("[E] Move Drop Spot" if aimed_drop_pad_rat_idx >= 0 else "")
 		_hud.set_prompt(str(info["name"]), sub, info["color"].lightened(0.25))
+	elif aimed_drop_pad_rat_idx >= 0:
+		var rname := _decor.get_rat_name(aimed_drop_pad_rat_idx)
+		_hud.set_prompt("%s's Drop Spot" % rname, "[E] Move Drop Spot  •  [F] Reset Front of Jars", Color(0.45, 0.96, 0.78))
+		if not holding and Input.is_action_just_pressed("drop_candy"):
+			_decor.reset_rat_drop_spot(aimed_drop_pad_rat_idx)
+			_hud.show_toast("★ Reset %s's drop spot right in front of the Jars! ★" % rname, 2.4, CuteUI.GOLD_BORDER)
+			return
 	elif aimed_bag != null:
 		if allow_bag_shake:
 			_hud.set_prompt("Candy Bag", "[E] Shake", Color(1.0, 0.72, 0.25))
@@ -1504,19 +1520,12 @@ func _on_bag_shaken(bag: CandyBag) -> void:
 
 
 func _on_candy_jarred(_type_idx: int, _jar: CandyJar) -> void:
-	_combo_count += 1
-	_combo_timer = 3.2
-	if _combo_count > GameState.best_combo:
-		GameState.best_combo = _combo_count
-
-	# Sugar Cubes earning (doubled during Golden Sugar Rush!)
-	var mult := clampi(1 + (_combo_count / 12), 1, 8)
+	# Steady Sugar Cubes earning (doubled during Golden Sugar Rush!)
 	var rush_mult := GameState.get_sugar_cube_mult()
-	GameState.add_coins(2 * mult * rush_mult)
+	GameState.add_coins(4 * rush_mult)
 	if _jar_sfx_cd <= 0.0:
-		_jar_sfx_cd = 0.035
-		SoundManager.play_jar_combo(_combo_count - 1)
-	_hud.set_combo(_combo_count, mult * rush_mult)
+		_jar_sfx_cd = 0.055
+		SoundManager.play_candy_jar_drop()
 	_refresh_progress_hud()
 
 	if not _victory_celebrated and GameState.halloween_sorted >= _candy_mgr.total_candies:

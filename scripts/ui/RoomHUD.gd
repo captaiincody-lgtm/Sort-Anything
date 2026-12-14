@@ -15,8 +15,6 @@ var _jars_label: Label
 var _rush_panel: PanelContainer
 var _rush_label: Label
 var _phone_notify_dot: Panel
-var _combo_panel: PanelContainer
-var _combo_label: Label
 var _crosshair: Panel
 var _prompt_panel: PanelContainer
 var _prompt_label: Label
@@ -28,7 +26,6 @@ var _toast_panel: PanelContainer
 var _toast_label: Label
 
 var _toast_timer: float = 0.0
-var _combo_scale: float = 1.0
 var _icon_cache: Dictionary = {}
 
 
@@ -194,24 +191,6 @@ func _build_ui() -> void:
 	_phone_notify_dot.visible = false
 	phone_wrap.add_child(_phone_notify_dot)
 
-	# --- COMPACT COMBO BADGE (below Cell Phone icon when active) ---
-	_combo_panel = PanelContainer.new()
-	_combo_panel.anchor_left = 1.0
-	_combo_panel.anchor_right = 1.0
-	_combo_panel.offset_left = -132
-	_combo_panel.offset_right = -12
-	_combo_panel.offset_top = 78
-	_combo_panel.offset_bottom = 118
-	_combo_panel.add_theme_stylebox_override("panel", _make_soft_pill(Color(1.0, 0.96, 0.82, 0.88), CuteUI.GOLD_BORDER, 14, 8, 3))
-	_combo_panel.visible = false
-	root.add_child(_combo_panel)
-
-	_combo_label = Label.new()
-	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_combo_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	CuteUI.apply_display_font(_combo_label, 14, CuteUI.INK_ACCENT)
-	_combo_panel.add_child(_combo_label)
-
 	# --- CUTE CIRCULAR PASTEL CROSSHAIR ---
 	_crosshair = CuteUI.make_cute_crosshair()
 	root.add_child(_crosshair)
@@ -331,15 +310,6 @@ func _update_phone_badge() -> void:
 	_phone_notify_dot.visible = can_afford
 
 
-func set_combo(combo: int, mult: int) -> void:
-	if combo < 2:
-		_combo_panel.visible = false
-		return
-	_combo_panel.visible = true
-	_combo_label.text = "✦ %d COMBO ×%d" % [combo, mult]
-	_combo_scale = 1.18
-
-
 func set_prompt(main_text: String, sub_text: String = "", accent: Color = CuteUI.PINK_BORDER) -> void:
 	if main_text == "" and sub_text == "":
 		_prompt_panel.visible = false
@@ -444,7 +414,3 @@ func _process(delta: float) -> void:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:
 			_toast_panel.visible = false
-	if _combo_panel.visible and _combo_scale > 1.0:
-		_combo_scale = lerpf(_combo_scale, 1.0, clampf(delta * 10.0, 0.0, 1.0))
-		_combo_panel.pivot_offset = _combo_panel.size * 0.5
-		_combo_panel.scale = Vector2(_combo_scale, _combo_scale)

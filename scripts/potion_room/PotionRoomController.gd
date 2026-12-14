@@ -582,14 +582,17 @@ func _setup_held_vial_viewmodel() -> void:
 		var ly_arr: Array = sdef["layer_y"]
 		var lr_arr: Array = sdef["layer_r"]
 		var lh: float = float(sdef["layer_h"]) * 0.92
+		var rsegs: int = int(sdef.get("radial_segs", 16))
+		var taper: float = float(sdef.get("taper", 1.0))
+		var rot_y_deg: float = float(sdef.get("rot_y_deg", 0.0))
 		for i in range(cap):
 			var mi := MeshInstance3D.new()
 			var cyl := CylinderMesh.new()
 			var r: float = float(lr_arr[mini(i, lr_arr.size() - 1)]) * 0.92
-			cyl.top_radius = r
 			cyl.bottom_radius = r
+			cyl.top_radius = r * taper
 			cyl.height = lh
-			cyl.radial_segments = 14 if s_idx != 3 else 8
+			cyl.radial_segments = rsegs
 			var mat := StandardMaterial3D.new()
 			mat.roughness = 0.12
 			mat.emission_enabled = true
@@ -597,6 +600,7 @@ func _setup_held_vial_viewmodel() -> void:
 			cyl.material = mat
 			mi.mesh = cyl
 			mi.position = Vector3(0.0, float(ly_arr[mini(i, ly_arr.size() - 1)]) * 0.92, 0.0)
+			mi.rotation_degrees.y = rot_y_deg
 			mi.visible = false
 			sn.add_child(mi)
 			layer_arr.append(mi)
@@ -862,7 +866,13 @@ func _setup_ui() -> void:
 	add_child(_binder_ui)
 
 	_pause_ui = PauseSettingsUI.new()
-	_pause_ui.resume_requested.connect(_toggle_pause)
+	_pause_ui.resume_requested.connect(_close_pause)
+	_pause_ui.return_hallway_requested.connect(func():
+		_close_pause()
+		GameState.save_game()
+		SoundManager.play_sfx("door_open", 0.92, -2.0)
+		exit_to_hallway_requested.emit()
+	)
 	add_child(_pause_ui)
 
 
@@ -916,8 +926,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if kc == KEY_ESCAPE:
 			if _ui_open:
 				_binder_ui.close_binder()
-			else:
-				_toggle_pause()
+			elif not _is_paused:
+				_open_pause()
 			get_viewport().set_input_as_handled()
 		elif kc == KEY_TAB and not _is_paused:
 			if _ui_open:
@@ -933,16 +943,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
-func _toggle_pause() -> void:
-	_is_paused = not _is_paused
-	get_tree().paused = _is_paused
-	_player.input_locked = _is_paused
-	if _is_paused:
-		_player.set_mouse_captured(false)
-		_pause_ui.open_pause()
-	else:
-		_pause_ui.close_pause()
-		_player.set_mouse_captured(true)
+func _open_pause() -> void:
+	_is_paused = true
+	_player.input_locked = true
+	_player.set_mouse_captured(false)
+	_pause_ui.open_menu(true, false)
+
+
+func _close_pause() -> void:
+	_is_paused = false
+	get_tree().paused = false
+	_pause_ui.visible = false
+	_player.input_locked = false
+	_player.set_mouse_captured(true)
 
 
 func _pick_up_vial(v: PotionVial) -> void:

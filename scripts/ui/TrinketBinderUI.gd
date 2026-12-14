@@ -845,7 +845,6 @@ func _rebuild_stats_pages() -> void:
 			"Jars Delivered at Window: %d / %d" % [GameState.delivered_types.size(), CandyCatalog.get_variety_count()],
 			"Golden Candy Bars Found: %d / 8" % GameState.golden_candies_found,
 			"Helper Rats Recruited: %d / 3" % GameState.hired_rat_indices.size(),
-			"Best Sorting Combo: %dx" % GameState.best_combo,
 			"Sugar Cubes Balance: %d" % GameState.sugar_coins,
 		]
 	))

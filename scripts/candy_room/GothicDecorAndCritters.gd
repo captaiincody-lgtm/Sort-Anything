@@ -263,7 +263,8 @@ func _build_bedroom_rats() -> void:
 	var hole_defs := [
 		{
 			"home": Vector3(-6.75, 0.0, -2.5),
-			"hole_pos": Vector3(-7.11, 0.12, -2.5),
+			"hole_pos": Vector3(-7.195, 0.0, -2.5),
+			"hole_rot_y": -90.0,
 			"floor_entry": Vector3(-6.75, 0.0, -2.5),
 			"pile": DEFAULT_RAT_DROP_SPOTS[0],
 			"on_dresser": false,
@@ -271,21 +272,21 @@ func _build_bedroom_rats() -> void:
 		{
 			# Cheddar: mouse-hole behind dresser, stands inquisitively right ON TOP of the dresser (Y=0.85)!
 			"home": Vector3(-6.44, 0.85, 3.10),
-			"hole_pos": Vector3(-7.11, 0.12, 3.60),
+			"hole_pos": Vector3(-7.195, 0.0, 3.60),
+			"hole_rot_y": -90.0,
 			"floor_entry": Vector3(-5.78, 0.0, 3.10),
 			"pile": DEFAULT_RAT_DROP_SPOTS[1],
 			"on_dresser": true,
 		},
 		{
 			"home": Vector3(6.75, 0.0, -2.8),
-			"hole_pos": Vector3(7.11, 0.12, -2.8),
+			"hole_pos": Vector3(7.195, 0.0, -2.8),
+			"hole_rot_y": 90.0,
 			"floor_entry": Vector3(6.75, 0.0, -2.8),
 			"pile": DEFAULT_RAT_DROP_SPOTS[2],
 			"on_dresser": false,
 		},
 	]
-	var hole_mat := StandardMaterial3D.new()
-	hole_mat.albedo_color = Color(0.02, 0.015, 0.03)
 
 	_rats.clear()
 	for i in range(hole_defs.size()):
@@ -295,25 +296,12 @@ func _build_bedroom_rats() -> void:
 		var saved_drop = GameState.get_rat_drop_spot(i)
 		var drop_spot: Vector3 = saved_drop if saved_drop is Vector3 else hd["pile"]
 
-		# Visual Mouse-Hole along the baseboard (Cheddar's stays tucked behind the dresser!)
-		var hole_body := StaticBody3D.new()
-		hole_body.collision_layer = 4 if not on_dresser else 0
-		hole_body.position = hd["hole_pos"]
-		if not on_dresser:
-			hole_body.set_meta("bedroom_rat", {"decor": self, "rat_idx": i})
-			var hcol := CollisionShape3D.new()
-			var hbox := BoxShape3D.new()
-			hbox.size = Vector3(0.65, 0.55, 0.65)
-			hcol.shape = hbox
-			hole_body.add_child(hcol)
-
-		var hole_mi := MeshInstance3D.new()
-		var hm := BoxMesh.new()
-		hm.size = Vector3(0.14, 0.24, 0.26)
-		hm.material = hole_mat
-		hole_mi.mesh = hm
-		hole_body.add_child(hole_mi)
-		add_child(hole_body)
+		# Recessed arched Mouse-Hole flush into the wall (purely decorative, NEVER interactable!)
+		var hole_node := AssetHelper.instantiate_glb("res://assets/models/props/mouse_hole.glb", Vector3.ONE)
+		hole_node.name = "MouseHole_%s" % RAT_NAMES[i]
+		hole_node.position = hd["hole_pos"]
+		hole_node.rotation_degrees.y = float(hd["hole_rot_y"])
+		add_child(hole_node)
 
 		# Rat entity with clickable hitbox + cute bandana (shown when hired!) + happy hearts!
 		var rat_body := StaticBody3D.new()
@@ -376,52 +364,50 @@ func _build_bedroom_rats() -> void:
 
 		add_child(rat_body)
 
-		# Interactive Floor Drop-Off Spot Marker (shown once this rat is hired — movable by player!)
+		# Subtle Animated Spinning Dashed Ring Drop-Off Marker (floating softly above the ground — movable with [E]!)
 		var pad_body := StaticBody3D.new()
 		pad_body.name = "RatDropPad_%s" % RAT_NAMES[i]
 		pad_body.collision_layer = 0 # Enabled to 4 when hired!
-		pad_body.position = Vector3(drop_spot.x, 0.014, drop_spot.z)
+		pad_body.position = Vector3(drop_spot.x, 0.045, drop_spot.z)
 		pad_body.visible = false
 		pad_body.set_meta("rat_drop_pad", {"decor": self, "rat_idx": i})
 		var pcol := CollisionShape3D.new()
 		var pcyl := CylinderShape3D.new()
 		pcyl.radius = 0.34
-		pcyl.height = 0.08
+		pcyl.height = 0.06
 		pcol.shape = pcyl
-		pcol.position = Vector3(0.0, 0.04, 0.0)
+		pcol.position = Vector3(0.0, 0.0, 0.0)
 		pad_body.add_child(pcol)
 
-		var pad_ring := MeshInstance3D.new()
-		var pr_m := TorusMesh.new()
-		pr_m.inner_radius = 0.25
-		pr_m.outer_radius = 0.30
+		var pad_ring := Node3D.new()
+		pad_ring.name = "DashedSpinRing"
 		var pad_col := RAT_BANDANA_COLORS[i % RAT_BANDANA_COLORS.size()]
-		var pr_mat := StandardMaterial3D.new()
-		pr_mat.albedo_color = pad_col
-		pr_mat.emission_enabled = true
-		pr_mat.emission = pad_col
-		pr_mat.emission_energy_multiplier = 0.95
-		pr_m.material = pr_mat
-		pad_ring.mesh = pr_m
+		var dash_mat := StandardMaterial3D.new()
+		dash_mat.albedo_color = Color(pad_col.r, pad_col.g, pad_col.b, 0.62)
+		dash_mat.emission_enabled = true
+		dash_mat.emission = pad_col
+		dash_mat.emission_energy_multiplier = 0.65
+		dash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		dash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var dash_count := 12
+		var ring_r := 0.31
+		for di in range(dash_count):
+			var ang := (float(di) / float(dash_count)) * TAU
+			var seg := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.088, 0.008, 0.016)
+			bm.material = dash_mat
+			seg.mesh = bm
+			seg.position = Vector3(cos(ang) * ring_r, 0.0, sin(ang) * ring_r)
+			seg.rotation.y = -ang + PI * 0.5
+			seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			pad_ring.add_child(seg)
 		pad_body.add_child(pad_ring)
-
-		var pad_disc := MeshInstance3D.new()
-		var pd_m := CylinderMesh.new()
-		pd_m.top_radius = 0.25
-		pd_m.bottom_radius = 0.25
-		pd_m.height = 0.008
-		var pd_mat := StandardMaterial3D.new()
-		pd_mat.albedo_color = Color(pad_col.r, pad_col.g, pad_col.b, 0.22)
-		pd_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		pd_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		pd_m.material = pd_mat
-		pad_disc.mesh = pd_m
-		pad_body.add_child(pad_disc)
 		add_child(pad_body)
 
 		var pad_lbl_id := -1
 		if _world_labels != null:
-			pad_lbl_id = _world_labels.register_label(pad_body, Vector3(0.0, 0.28, 0.0), "", 11, pad_col.lightened(0.25), 6.2, true)
+			pad_lbl_id = _world_labels.register_label(pad_body, Vector3(0.0, 0.24, 0.0), "", 11, pad_col.lightened(0.25), 5.8, true)
 
 		var lbl_id := -1
 		if _world_labels != null:
@@ -438,7 +424,7 @@ func _build_bedroom_rats() -> void:
 			"label_id": lbl_id,
 			"pad_node": pad_body,
 			"pad_ring": pad_ring,
-			"pad_disc": pad_disc,
+			"pad_dash_mat": dash_mat,
 			"pad_label_id": pad_lbl_id,
 			"home": hpos,
 			"floor_entry": hd["floor_entry"],
@@ -627,15 +613,10 @@ func interact_with_rat(rat_idx: int, held_candy_type: int = -1) -> Dictionary:
 
 
 func _tint_rat_drop_pad(r: Dictionary, col: Color) -> void:
-	var pr: MeshInstance3D = r.get("pad_ring")
-	if pr and pr.mesh and pr.mesh.material is StandardMaterial3D:
-		var m := pr.mesh.material as StandardMaterial3D
-		m.albedo_color = col
-		m.emission = col
-	var pd: MeshInstance3D = r.get("pad_disc")
-	if pd and pd.mesh and pd.mesh.material is StandardMaterial3D:
-		var dm := pd.mesh.material as StandardMaterial3D
-		dm.albedo_color = Color(col.r, col.g, col.b, 0.22)
+	var dm: StandardMaterial3D = r.get("pad_dash_mat")
+	if dm:
+		dm.albedo_color = Color(col.r, col.g, col.b, 0.62)
+		dm.emission = col
 
 
 func get_rat_drop_spot(rat_idx: int) -> Vector3:
@@ -652,7 +633,7 @@ func set_rat_drop_spot(rat_idx: int, new_pos: Vector3) -> void:
 	r["pile_pos"] = clamped
 	var pad: StaticBody3D = r.get("pad_node")
 	if pad:
-		pad.position = Vector3(clamped.x, 0.014, clamped.z)
+		pad.position = Vector3(clamped.x, 0.045, clamped.z)
 	GameState.set_rat_drop_spot(rat_idx, clamped)
 	_update_rat_label(r)
 	SoundManager.play_sfx("candy_drop", 1.18, -5.0)
@@ -666,7 +647,7 @@ func reset_rat_drop_spot(rat_idx: int) -> Vector3:
 	r["pile_pos"] = def_pos
 	var pad: StaticBody3D = r.get("pad_node")
 	if pad:
-		pad.position = Vector3(def_pos.x, 0.014, def_pos.z)
+		pad.position = Vector3(def_pos.x, 0.045, def_pos.z)
 	GameState.clear_rat_drop_spot(rat_idx)
 	_update_rat_label(r)
 	SoundManager.play_sfx("candy_drop", 1.05, -5.0)
@@ -726,11 +707,11 @@ func _play_rat_pat_effect(r: Dictionary) -> void:
 
 func _choose_clean_pile_spot_for_rat(r: Dictionary) -> void:
 	"""Respects the rat's set Drop-Off Spot (defaults right in front of the Candy Jar shelves,
-	or wherever the player placed it!) and keeps its visual floor pad synced."""
+	or wherever the player placed it!) and keeps its animated dashed floor ring synced."""
 	var pad: StaticBody3D = r.get("pad_node")
 	var pile_p: Vector3 = r["pile_pos"]
 	if pad:
-		pad.position = Vector3(pile_p.x, 0.014, pile_p.z)
+		pad.position = Vector3(pile_p.x, 0.045, pile_p.z)
 	var t_idx: int = int(r["target_type"])
 	if t_idx >= 0:
 		var ccol: Color = CandyCatalog.get_by_index(t_idx).get("color", RAT_BANDANA_COLORS[int(r["idx"]) % RAT_BANDANA_COLORS.size()])
@@ -754,10 +735,10 @@ func _update_rat_label(r: Dictionary) -> void:
 	if r["hired"]:
 		var t_idx: int = int(r["target_type"])
 		var cname: String = CandyCatalog.get_by_index(t_idx).get("name", "Candy") if t_idx >= 0 else "Candies"
-		_world_labels.update_label(r["label_id"], "★ Helper %s ★\nSorting %s • [R] Move Drop" % [r["name"], cname], Color(0.36, 0.82, 0.64), true)
+		_world_labels.update_label(r["label_id"], "★ Helper %s ★\nSorting %s" % [r["name"], cname], Color(0.36, 0.82, 0.64), true)
 		if pad_lbl_id >= 0:
 			var ccol: Color = CandyCatalog.get_by_index(t_idx).get("color", Color(1.0, 0.85, 0.45)).lightened(0.18) if t_idx >= 0 else Color(1.0, 0.85, 0.45)
-			_world_labels.update_label(pad_lbl_id, "▼ %s's Drop Spot (%s)\n[E/R] Move • [F] Reset" % [r["name"], cname], ccol, true)
+			_world_labels.update_label(pad_lbl_id, "▼ %s's Drop Spot (%s)\n[E] Move • [F] Reset" % [r["name"], cname], ccol, true)
 	else:
 		if pad_lbl_id >= 0:
 			_world_labels.update_label(pad_lbl_id, "", Color.WHITE, false)
@@ -1022,6 +1003,10 @@ func _update_rats(delta: float) -> void:
 	if not _candy_mgr:
 		return
 	for r in _rats:
+		var pring: Node3D = r.get("pad_ring")
+		var pnode: Node3D = r.get("pad_node")
+		if pring and pnode and pnode.visible:
+			pring.rotation.y += delta * 0.85
 		if r["state"] == "hopping":
 			_step_rat_hop(r, delta)
 		elif r["hired"]:
@@ -1052,10 +1037,12 @@ func _step_rat_hop(r: Dictionary, delta: float) -> void:
 
 func _step_helper_rat(r: Dictionary, delta: float) -> void:
 	"""Hired Helper Rat! Looks around at the candies, fetches matching candies, and stacks them
-	into a neat PURE same-type floor pile well away from other candies so it's ALWAYS scoopable!"""
+	into a neat PURE same-type floor pile — retreating back to its mouse-hole whenever the pile
+	is full or finished so it NEVER blocks the player from scooping!"""
 	var node: Node3D = r["node"]
 	var spd := 2.4 * GameState.get_rat_speed_mult()
 	var carry_cap := GameState.get_rat_carry_capacity()
+	var on_dresser: bool = bool(r["on_dresser"])
 
 	match r["state"]:
 		"inspecting":
@@ -1069,21 +1056,64 @@ func _step_helper_rat(r: Dictionary, delta: float) -> void:
 					_pick_new_type_for_rat(r)
 					t_idx = int(r["target_type"])
 				if t_idx < 0:
-					r["timer"] = 3.0
+					r["state"] = "helper_retreat"
 					return
 				_choose_clean_pile_spot_for_rat(r)
-				# Check if our neat floor pile is already big enough (>= scoop cap); if so, chill until scooped!
+				# If our neat floor pile is already full (>= scoop cap), retreat back to our mouse-hole so we never block it!
 				var pile_info := _candy_mgr.inspect_floor_pile(r["pile_pos"])
 				if pile_info["valid"] and int(pile_info["type_idx"]) == t_idx and int(pile_info["count"]) >= GameState.get_hand_scoop_capacity():
-					r["timer"] = 2.0
+					r["state"] = "helper_retreat"
 					return
 				var cid := _candy_mgr.find_loose_candy_of_type(t_idx, r["pile_pos"], 0.85)
 				if cid < 0:
 					_pick_new_type_for_rat(r)
-					r["timer"] = 1.5
+					t_idx = int(r["target_type"])
+					if t_idx < 0 or _candy_mgr.find_loose_candy_of_type(t_idx, r["pile_pos"], 0.85) < 0:
+						r["state"] = "helper_retreat"
+						return
+					r["timer"] = 0.8
 					return
 				r["target_cid"] = cid
 				r["state"] = "helper_fetch"
+
+		"helper_retreat":
+			# Scurry back to our mouse-hole (or dresser perch) so the completed pile stays 100% clear!
+			var return_target: Vector3 = r["floor_entry"] if on_dresser else r["home"]
+			if _move_rat_toward(r, return_target, spd * 1.15, delta):
+				r["timer"] = 1.6
+				if on_dresser:
+					_start_rat_hop(r, node.position, r["home"], "helper_resting")
+				else:
+					r["state"] = "helper_resting"
+
+		"helper_resting":
+			# Chill near our mouse-hole / dresser watching the room; jump right back to work once the pile is scooped!
+			r["look_t"] = float(r["look_t"]) + delta
+			var lt: float = float(r["look_t"])
+			var home_p: Vector3 = r["home"]
+			var default_yaw := PI * 0.5 if home_p.x < 0.0 else -PI * 0.5
+			node.position = home_p
+			node.rotation.y = lerp_angle(node.rotation.y, default_yaw + sin(lt * 1.6) * 0.30, clampf(delta * 4.5, 0.0, 1.0))
+			node.rotation.x = lerpf(node.rotation.x, 0.0, clampf(delta * 6.0, 0.0, 1.0))
+			node.rotation.z = lerpf(node.rotation.z, 0.0, clampf(delta * 6.0, 0.0, 1.0))
+			r["timer"] -= delta
+			if r["timer"] <= 0.0:
+				r["timer"] = 1.6
+				var t_idx: int = int(r["target_type"])
+				if t_idx < 0 or _candy_mgr.get_loose_count_for_type(t_idx) <= 0:
+					_pick_new_type_for_rat(r)
+					t_idx = int(r["target_type"])
+				if t_idx < 0:
+					return
+				var pile_info := _candy_mgr.inspect_floor_pile(r["pile_pos"])
+				var pile_full: bool = (pile_info["valid"] and int(pile_info["type_idx"]) == t_idx and int(pile_info["count"]) >= GameState.get_hand_scoop_capacity())
+				if not pile_full and _candy_mgr.find_loose_candy_of_type(t_idx, r["pile_pos"], 0.85) >= 0:
+					if on_dresser and node.position.y > 0.25:
+						_start_rat_hop(r, node.position, r["floor_entry"], "inspecting")
+						r["timer"] = 0.25
+					else:
+						r["state"] = "inspecting"
+						r["timer"] = 0.25
 
 		"helper_fetch":
 			var cid: int = int(r.get("target_cid", -1))

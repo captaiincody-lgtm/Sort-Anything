@@ -62,14 +62,17 @@ func setup(initial_layers: Array[int], world_pos: Vector3, p_shape_idx: int = 2)
 	var ly_arr: Array = sdef["layer_y"]
 	var lr_arr: Array = sdef["layer_r"]
 	var lh: float = float(sdef["layer_h"])
+	var rsegs: int = int(sdef.get("radial_segs", 16))
+	var taper: float = float(sdef.get("taper", 1.0))
+	var rot_y_deg: float = float(sdef.get("rot_y_deg", 0.0))
 	for i in range(max_layers):
 		var mi := MeshInstance3D.new()
 		var cyl := CylinderMesh.new()
 		var r: float = float(lr_arr[mini(i, lr_arr.size() - 1)])
-		cyl.top_radius = r
 		cyl.bottom_radius = r
+		cyl.top_radius = r * taper
 		cyl.height = lh
-		cyl.radial_segments = 14 if shape_idx != 3 else 8
+		cyl.radial_segments = rsegs
 		var mat := StandardMaterial3D.new()
 		mat.roughness = 0.12
 		mat.emission_enabled = true
@@ -77,6 +80,7 @@ func setup(initial_layers: Array[int], world_pos: Vector3, p_shape_idx: int = 2)
 		cyl.material = mat
 		mi.mesh = cyl
 		mi.position = Vector3(0.0, float(ly_arr[mini(i, ly_arr.size() - 1)]), 0.0)
+		mi.rotation_degrees.y = rot_y_deg
 		mi.visible = false
 		_visual_root.add_child(mi)
 		_layer_meshes.append(mi)

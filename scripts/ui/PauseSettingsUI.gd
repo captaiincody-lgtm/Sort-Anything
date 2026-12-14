@@ -12,7 +12,6 @@ signal reset_room_requested()
 
 var show_room_actions: bool = true
 
-var _pet_check: CheckButton
 var _pixel_check: CheckButton
 var _bgm_check: CheckButton
 var _vol_slider: HSlider
@@ -80,12 +79,6 @@ func _build_ui() -> void:
 		resume_requested.emit()
 	)
 	left_v.add_child(resume_btn)
-
-	_pet_check = CheckButton.new()
-	_pet_check.text = "Random Chaos Pet Visits (Dog & Cat)"
-	CuteUI.style_cozy_check(_pet_check, 14)
-	_pet_check.toggled.connect(_on_any_setting_changed)
-	left_v.add_child(_pet_check)
 
 	_pixel_check = CheckButton.new()
 	_pixel_check.text = "Retro Pixel-Art Camera Shader"
@@ -187,17 +180,17 @@ func _build_ui() -> void:
 	ctrl_body.text = (
 		"MOVEMENT\n"
 		+ "  [W A S D] — Walk    [Shift] — Sprint\n"
-		+ "  [Space] — Hop    [C / Ctrl] — Kneel / Crouch\n\n"
+		+ "  [Space] — Hop    [C / Ctrl] — Crouch (2×C Prone)\n\n"
 		+ "FINGER SORTING & PILES\n"
 		+ "  [Left-Click] — Pick up ANY candy you look at\n"
-		+ "    (Starts at 1 pc — upgrade to hold 2–5 assorted!)\n"
+		+ "    (Starts at 1 pc — upgrade to hold 2–8 assorted!)\n"
 		+ "  [Mouse Wheel] — Switch active candy in mixed hand\n"
 		+ "  [Left-Click on Jar] — Pour matching candy into Jar\n"
 		+ "  [Right-Click / F] — Put down active candy into a pile\n"
-		+ "  [R / Right-Click] — Scoop PURE same-type pile (6→24)\n\n"
+		+ "  [R / Right-Click] — Scoop PURE same-type pile\n\n"
 		+ "JARS, RATS & BEDROOM\n"
-		+ "  [E] — Pick Up & Move ANY Jar (place anywhere!)\n"
-		+ "        Wall Phone / Pay & Pat Rat / Window / TV / Frank\n"
+		+ "  [E] — Move Jar / Move Rat Drop Spot / Pat Rat\n"
+		+ "        Wall Phone / Window / TV / Frank\n"
 		+ "  [T] — Call Shop Hotline (555-SORT)\n"
 		+ "  [Tab] — Trinket Binder    [Q] — Candy Radar\n"
 		+ "  [Esc] — Pause & Controls"
@@ -218,13 +211,12 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-func open_menu(in_room: bool) -> void:
+func open_menu(in_room: bool, show_reset: bool = true) -> void:
 	_open_frame = Engine.get_process_frames()
 	show_room_actions = in_room
 	_hallway_btn.visible = in_room
-	_reset_btn.visible = in_room
+	_reset_btn.visible = in_room and show_reset
 
-	_pet_check.set_pressed_no_signal(GameState.pet_chaos_enabled)
 	_pixel_check.set_pressed_no_signal(GameState.pixel_camera_enabled)
 	_bgm_check.set_pressed_no_signal(GameState.bgm_enabled)
 	_vol_slider.set_value_no_signal(GameState.master_volume)
@@ -235,7 +227,7 @@ func open_menu(in_room: bool) -> void:
 
 func _on_any_setting_changed(_val = null) -> void:
 	GameState.update_settings(
-		_pet_check.button_pressed,
+		true,
 		_pixel_check.button_pressed,
 		GameState.pixel_size,
 		_sens_slider.value,

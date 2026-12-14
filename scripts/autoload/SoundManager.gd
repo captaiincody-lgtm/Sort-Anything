@@ -163,6 +163,8 @@ func _load_streams() -> void:
 		"step_candy_crinkle_0", "step_candy_crinkle_1", "step_candy_crinkle_2",
 		"step_vial_clink_0", "step_vial_clink_1", "step_vial_clink_2",
 		"alice_sniffle_0", "alice_sniffle_1",
+		"candy_jar_drop_0", "candy_jar_drop_1", "candy_jar_drop_2",
+		"candy_jar_drop_3", "candy_jar_drop_4", "candy_jar_drop_5",
 	]
 	for n in names:
 		var path := "res://assets/audio/%s.wav" % n
@@ -249,16 +251,22 @@ func play_sniffle() -> void:
 
 
 func play_pickup(streak: int = 0) -> void:
-	var p := 0.92 + float(streak % 8) * 0.055 + randf_range(-0.03, 0.03)
+	var p := 0.94 + randf_range(-0.06, 0.08)
 	play_sfx("candy_pickup", p, -5.0)
 
 
-func play_jar_combo(combo: int) -> void:
-	var idx := clampi(combo % PENTATONIC_RATIOS.size(), 0, PENTATONIC_RATIOS.size() - 1)
-	var ratio := PENTATONIC_RATIOS[idx]
-	play_sfx("jar_clink", ratio, -3.5)
-	play_sfx("candy_stack", ratio * 0.5, -9.0)
+func play_candy_jar_drop() -> void:
+	"""Plays one of 6 organic, realistic candy-into-glass-jar sound variations with gentle pitch/volume variance."""
+	var key := _pick_variation("candy_jar_drop", 6)
+	if _streams.has(key):
+		play_sfx(key, randf_range(0.93, 1.08), randf_range(-5.2, -3.2))
+	else:
+		play_sfx("jar_clink", randf_range(0.92, 1.10), -4.5)
 
 
-func play_stack_combo(combo: int) -> void:
-	play_jar_combo(combo)
+func play_jar_combo(_combo: int = 0) -> void:
+	play_candy_jar_drop()
+
+
+func play_stack_combo(_combo: int = 0) -> void:
+	play_candy_jar_drop()
