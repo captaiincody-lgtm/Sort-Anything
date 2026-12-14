@@ -10,6 +10,8 @@ signal pet_arrived(pet_name: String, is_dog: bool)
 signal pet_calmed(pet_name: String, bonus_coins: int)
 signal pet_left(pet_name: String)
 
+const PetMotion = preload("res://scripts/candy_room/PetMotion.gd")
+
 enum PetPhase {
 	INACTIVE,
 	ZOOMIES,
@@ -31,7 +33,8 @@ var _wp_idx: int = 0
 var _phase_timer: float = 0.0
 var _scatter_cd: float = 0.0
 var _sound_cd: float = 0.0
-var _hop_t: float = 0.0
+var _motion: PetMotion
+var _spin_from := 0.0
 
 var _dog_visual: Node3D
 var _cat_visual: Node3D
@@ -73,32 +76,11 @@ func setup(candy_mgr: CandyManager, door_pos: Vector3, cat_tree_pos: Vector3 = V
 	_tag_label.outline_modulate = Color(0.15, 0.05, 0.22)
 	_tag_label.modulate = Color(1.0, 0.90, 0.35)
 	_tag_label.pixel_size = 0.0036
-	_tag_label.position = Vector3(0.0, 1.05, 0.0)
+	_tag_label.position = Vector3(0.0, 1.29, 0.0)
 	_tag_label.visible = false
 	add_child(_tag_label)
 
-	# Joyful heart/star burst when petted!
-	_hearts = CPUParticles3D.new()
-	_hearts.emitting = false
-	_hearts.one_shot = true
-	_hearts.amount = 28
-	_hearts.lifetime = 1.2
-	_hearts.explosiveness = 0.85
-	_hearts.direction = Vector3(0.0, 1.0, 0.0)
-	_hearts.spread = 50.0
-	_hearts.initial_velocity_min = 1.8
-	_hearts.initial_velocity_max = 3.2
-	_hearts.gravity = Vector3(0.0, -2.5, 0.0)
-	_hearts.position = Vector3(0.0, 0.65, 0.0)
-	var hm := BoxMesh.new()
-	hm.size = Vector3(0.07, 0.07, 0.07)
-	var hmat := StandardMaterial3D.new()
-	hmat.albedo_color = Color(1.0, 0.32, 0.62)
-	hmat.emission_enabled = true
-	hmat.emission = Color(1.0, 0.35, 0.68)
-	hmat.emission_energy_multiplier = 1.6
-	hm.material = hmat
-	_hearts.mesh = hm
+	_hearts = PetMotion.hearts(1.25)
 	add_child(_hearts)
 
 	visible = false
@@ -127,6 +109,9 @@ func trigger_visit(force_dog: int = -1) -> void:
 	_cat_visual.visible = not is_dog
 	_active_visual = _dog_visual if is_dog else _cat_visual
 
+	_motion = PetMotion.new(_active_visual, is_dog)
+	_motion.pose(0.0)
+	_active_visual.position.y = 0.0
 	global_position = _door_spawn
 	visible = true
 	_collider.disabled = false
@@ -175,6 +160,8 @@ func pet_and_calm() -> void:
 		return
 	phase = PetPhase.HAPPY_SPIN
 	_phase_timer = 1.6
+	_spin_from = rotation.y
+	_motion.pat()
 	_tag_label.text = "♥ HAPPY %s! ♥" % ("GOOD BOY" if is_dog else "KITTY")
 	_hearts.restart()
 	_hearts.emitting = true
@@ -188,29 +175,28 @@ func _physics_process(delta: float) -> void:
 	if phase == PetPhase.INACTIVE:
 		return
 
-	_hop_t += delta * (14.0 if is_dog else 17.5)
+	var speed := 0.0
+	var playing := false
+	var hop := 0.0
 
 	match phase:
 		PetPhase.PLAYING_WITH_TOY:
 			_phase_timer -= delta
 			_sound_cd -= delta
-			var toy_target := (_goose_pos + Vector3(0.45, 0.0, -0.35)) if is_dog else (_cat_tree_pos + Vector3(-0.48, 0.0, -0.32))
+			# Leave room for the puppy's snout and Mochi's outstretched paw.
+			var toy_target := (_goose_pos + Vector3(0.71, 0, -0.56)) if is_dog else (_cat_tree_pos + Vector3(-0.68, 0, -0.52))
 			var to_toy := toy_target - global_position
 			to_toy.y = 0.0
-			if to_toy.length() > 0.22:
+			if to_toy.length() > 0.045:
 				var dir := to_toy.normalized()
-				global_position += dir * 4.8 * delta
+				speed = 4.8
+				global_position = global_position.move_toward(toy_target, speed * delta)
 				rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), clampf(delta * 10.0, 0.0, 1.0))
-				if _active_visual:
-					_active_visual.position.y = absf(sin(_hop_t * 0.9)) * 0.16
-					_active_visual.rotation.z = sin(_hop_t * 0.5) * 0.08
 			else:
 				# Happily play right beside the Stuffed Goose or Cat Tree!
 				var face_toy := (_goose_pos if is_dog else _cat_tree_pos) - global_position
 				rotation.y = lerp_angle(rotation.y, atan2(face_toy.x, face_toy.z), clampf(delta * 8.0, 0.0, 1.0))
-				if _active_visual:
-					_active_visual.position.y = absf(sin(_hop_t * 0.45)) * (0.12 if is_dog else 0.18)
-					_active_visual.rotation.z = sin(_hop_t * 0.35) * 0.10
+				playing = true
 			if _sound_cd <= 0.0:
 				_sound_cd = randf_range(3.6, 5.4)
 				SoundManager.play_sfx("pet_happy", randf_range(0.95, 1.12), -6.0)
@@ -230,15 +216,10 @@ func _physics_process(delta: float) -> void:
 				_wp_idx = (_wp_idx + 1) % _waypoints.size()
 			else:
 				var dir := to_t.normalized()
-				var spd := 5.4 if is_dog else 6.2
-				global_position += dir * spd * delta
+				speed = 5.4 if is_dog else 6.2
+				global_position += dir * speed * delta
 				var yaw := atan2(dir.x, dir.z)
 				rotation.y = lerp_angle(rotation.y, yaw, clampf(delta * 10.0, 0.0, 1.0))
-
-			# Bouncy playful zoomies hop!
-			if _active_visual:
-				_active_visual.position.y = absf(sin(_hop_t)) * (0.22 if is_dog else 0.30)
-				_active_visual.rotation.z = sin(_hop_t * 0.5) * 0.14
 
 			# Kick up joyful fountains of UNSORTED candy as the pet zooms past bags!
 			if _scatter_cd <= 0.0:
@@ -260,10 +241,10 @@ func _physics_process(delta: float) -> void:
 
 		PetPhase.HAPPY_SPIN:
 			_phase_timer -= delta
-			rotation.y += delta * 10.5
-			if _active_visual:
-				_active_visual.position.y = absf(sin(_hop_t * 1.2)) * 0.28
-				_active_visual.rotation.z = 0.0
+			var t := clampf(1.0 - _phase_timer / 1.6, 0.0, 1.0)
+			rotation.y = _spin_from + TAU * smoothstep(0.12, 0.88, t)
+			speed = 1.95 * sin(PI * t)
+			hop = 0.16 * sin(PI * t) * absf(sin(3.0 * PI * t))
 			if _phase_timer <= 0.0:
 				phase = PetPhase.LEAVING
 
@@ -278,7 +259,9 @@ func _physics_process(delta: float) -> void:
 				pet_left.emit(pet_name)
 			else:
 				var dir := to_door.normalized()
-				global_position += dir * 4.5 * delta
+				speed = 4.5
+				global_position += dir * speed * delta
 				rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), clampf(delta * 10.0, 0.0, 1.0))
-				if _active_visual:
-					_active_visual.position.y = absf(sin(_hop_t * 0.8)) * 0.14
+
+	_motion.pose(delta, speed, playing)
+	_active_visual.position.y = hop

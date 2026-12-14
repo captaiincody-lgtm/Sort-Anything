@@ -14,6 +14,7 @@ extends Node3D
 
 signal exit_to_hallway_requested()
 
+const PetMotion = preload("res://scripts/candy_room/PetMotion.gd")
 const DOSES_PER_GIANT_VIAL := 160 # 160 doses × 8 Giant Vessels = 1,280 total doses!
 const MIXED_VIAL_COUNT := 1040    # ~4× more potions than before!
 const EMPTY_WORK_VIALS := 16
@@ -50,8 +51,11 @@ var _mochi_body: StaticBody3D = null
 var _mochi_hearts: CPUParticles3D = null
 var _mochi_purr_cd: float = 18.0
 var _mochi_bat_cd: float = 34.0
-var _mochi_bat_anim: float = 0.0
-var _mochi_life_t: float = 0.0
+var _mochi_motion: PetMotion
+var _mochi_home: Transform3D
+var _mochi_target: PotionVial
+var _mochi_bat_t := 0.0
+var _mochi_reach: Transform3D
 
 # Two-Hand Vial Holding + Real-Time Sloshing Viewmodels!
 var _right_vial: PotionVial = null
@@ -428,27 +432,9 @@ func _build_door_cigarette_table_and_mochi() -> void:
 	var cat_mesh := AssetHelper.instantiate_glb("res://assets/models/pets/chaos_cat.glb", Vector3(0.72, 0.72, 0.72))
 	_mochi_body.add_child(cat_mesh)
 
-	_mochi_hearts = CPUParticles3D.new()
-	_mochi_hearts.position = Vector3(0.0, 0.36, 0.0)
-	_mochi_hearts.emitting = false
-	_mochi_hearts.one_shot = true
-	_mochi_hearts.amount = 10
-	_mochi_hearts.lifetime = 0.95
-	_mochi_hearts.explosiveness = 0.80
-	_mochi_hearts.direction = Vector3(0.0, 1.0, 0.0)
-	_mochi_hearts.spread = 38.0
-	_mochi_hearts.initial_velocity_min = 0.45
-	_mochi_hearts.initial_velocity_max = 0.95
-	_mochi_hearts.gravity = Vector3(0.0, -0.4, 0.0)
-	var hm := BoxMesh.new()
-	hm.size = Vector3(0.04, 0.04, 0.04)
-	var hmat := StandardMaterial3D.new()
-	hmat.albedo_color = Color(1.0, 0.38, 0.72)
-	hmat.emission_enabled = true
-	hmat.emission = Color(1.0, 0.32, 0.68)
-	hmat.emission_energy_multiplier = 1.6
-	hm.material = hmat
-	_mochi_hearts.mesh = hm
+	_mochi_motion = PetMotion.new(cat_mesh, false)
+	_mochi_home = _mochi_body.transform
+	_mochi_hearts = PetMotion.hearts(0.72)
 	_mochi_body.add_child(_mochi_hearts)
 	add_child(_mochi_body)
 
@@ -1177,15 +1163,10 @@ func _dump_right_into_giant_vessel(gv: GiantCollectorVial) -> void:
 func _update_mochi(delta: float) -> void:
 	if _mochi_body == null:
 		return
-	_mochi_life_t += delta
-	# Gentle living breathing + cute occasional tail/body sway on tabletop
-	_mochi_body.scale = Vector3(1.0, 1.0 + sin(_mochi_life_t * 2.4) * 0.02, 1.0)
-	if _mochi_bat_anim > 0.0:
-		_mochi_bat_anim = maxf(0.0, _mochi_bat_anim - delta * 3.0)
-		_mochi_body.rotation_degrees.z = sin(_mochi_bat_anim * PI) * 18.0
-	else:
-		_mochi_body.rotation_degrees.z = 0.0
-
+	var walk_speed := 0.0
+	if _mochi_bat_t > 0.0:
+		walk_speed = _step_mochi_swipe(delta)
+	_mochi_motion.pose(delta, walk_speed)
 	# Occasional soft cozy purr when player is nearby
 	_mochi_purr_cd -= delta
 	if _mochi_purr_cd <= 0.0:
@@ -1206,13 +1187,44 @@ func _update_mochi(delta: float) -> void:
 					best_d = d
 					best_v = v
 		if best_v != null:
-			_mochi_bat_anim = 1.0
-			var push_dir := (best_v.global_position - _mochi_body.global_position)
-			push_dir.y = 0.0
-			push_dir = (push_dir.normalized() if push_dir.length_squared() > 0.001 else Vector3.RIGHT)
-			best_v.knock_over(push_dir * 1.15 + Vector3(0.0, 0.35, 0.0))
+			# Face the nearest reachable vial and pad over before striking.
+			_mochi_target = best_v
+			var flat := best_v.position - _mochi_home.origin
+			flat.y = 0.0
+			var yaw := atan2(flat.x, flat.z) - 0.10
+			var reach := _mochi_home.origin + flat.normalized() * maxf(0.0, flat.length() - 0.34)
+			# Keep both pairs of paws on the south worktable.
+			reach.x = clampf(reach.x, -0.86, 0.86)
+			reach.z = clampf(reach.z, 1.75, 2.25)
+			_mochi_reach = Transform3D(Basis(Vector3.UP, yaw), reach)
+			_mochi_bat_t = 0.001
+
+
+func _step_mochi_swipe(delta: float) -> float:
+	const WINDUP := 0.52
+	const CONTACT := WINDUP + PetMotion.SWIPE_CONTACT
+	var before := _mochi_bat_t
+	_mochi_bat_t += delta
+	var t := _mochi_bat_t
+	var blend := smoothstep(0.0, WINDUP, t) * (1.0 - smoothstep(1.28, 2.04, t))
+	var previous := _mochi_body.position
+	_mochi_body.transform = _mochi_home.interpolate_with(_mochi_reach, blend)
+	if before < WINDUP and t >= WINDUP:
+		_mochi_motion.swipe()
+	if before < CONTACT and t >= CONTACT:
+		# The player can pick the vial up during the wind-up.
+		var v := _mochi_target
+		if is_instance_valid(v) and v.freeze and not v.is_held and v.global_position.distance_to(_mochi_body.global_position) < 0.48:
+			var push := v.global_position - _mochi_body.global_position
+			push.y = 0.0
+			v.knock_over(push.normalized() * 1.15 + Vector3.UP * 0.35)
 			SoundManager.play_sfx("cat_meow", randf_range(1.05, 1.20), -8.0)
-			_show_toast("Mochi mischievously batted a %s off the worktable!" % best_v.shape_name, 2.4)
+			_show_toast("Mochi mischievously batted a %s off the worktable!" % v.shape_name, 2.4)
+	if t >= 2.04:
+		_mochi_bat_t = 0.0
+		_mochi_target = null
+		_mochi_body.transform = _mochi_home
+	return previous.distance_to(_mochi_body.position) / maxf(delta, 0.0001)
 
 
 func _process(delta: float) -> void:
@@ -1314,6 +1326,7 @@ func _process(delta: float) -> void:
 		_hud_prompt.text = "♥ Mochi ♥"
 		_hud_sub.text = "[E] Pet Mochi"
 		if Input.is_action_just_pressed("interact"):
+			_mochi_motion.pat()
 			SoundManager.play_cat_purr(-3.5)
 			if _mochi_hearts:
 				_mochi_hearts.restart()

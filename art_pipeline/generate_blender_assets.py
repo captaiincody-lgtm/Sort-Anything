@@ -6,7 +6,7 @@ Run via: blender --background --python art_pipeline/generate_blender_assets.py
 Generates:
   - blender_src/candies_pack.blend       + 19 individual assets/models/candies/*.glb
   - blender_src/props_halloween.blend    + assets/models/props/*.glb
-  - blender_src/pets_chaos.blend         + assets/models/pets/chaos_dog.glb & chaos_cat.glb
+  - assets/models/pets/chaos_dog.glb & chaos_cat.glb from the edited pets_chaos.blend
   - art_pipeline/candy_lineup_preview.png (Cycles/Workbench visual check!)
 
 All candy meshes have their origin at bottom-center (Z = 0 in Blender -> Y = 0 in Godot)
@@ -14,6 +14,7 @@ for mathematically exact stacking, and use crisp nearest-neighbor pixel-art text
 """
 
 import os
+import runpy
 import sys
 import math
 import bpy
@@ -24,15 +25,13 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEX_DIR = os.path.join(BASE_DIR, "assets", "textures")
 CANDY_TEX = os.path.join(TEX_DIR, "candies")
 PROP_TEX = os.path.join(TEX_DIR, "props")
-PET_TEX = os.path.join(TEX_DIR, "pets")
 
 MODEL_DIR = os.path.join(BASE_DIR, "assets", "models")
 CANDY_OUT = os.path.join(MODEL_DIR, "candies")
 PROP_OUT = os.path.join(MODEL_DIR, "props")
-PET_OUT = os.path.join(MODEL_DIR, "pets")
 BLEND_OUT = os.path.join(BASE_DIR, "blender_src")
 
-for d in (CANDY_OUT, PROP_OUT, PET_OUT, BLEND_OUT):
+for d in (CANDY_OUT, PROP_OUT, BLEND_OUT):
     os.makedirs(d, exist_ok=True)
 
 
@@ -756,80 +755,10 @@ def build_all_props():
     print("Saved props_halloween.blend and exported all prop GLBs!")
 
 
-# ---------------------------------------------------------------------------
-# 3. CHAOS PETS: BARNABY THE ZOOMIES PUP & MOCHI THE CHAOS CAT!
-# ---------------------------------------------------------------------------
-
-def make_box_part(name, size, center, mat, uv_mode="box"):
-    bm = bmesh.new()
-    bmesh.ops.create_cube(bm, size=1.0)
-    bmesh.ops.scale(bm, vec=size, verts=bm.verts)
-    obj = finalize_mesh(bm, name, mat, uv_mode=uv_mode, place_bottom_at_zero=False)
-    obj.location = Vector(center)
-    return obj
-
-
-def build_chaos_dog():
-    """Barnaby the Zoomies Pup — chunky pixelated-3D golden pup with floppy ears & wagging tail!"""
-    mat_fur = make_pixel_material("mat_dog_fur", os.path.join(PET_TEX, "dog_fur.png"), roughness=0.72)
-    mat_face = make_pixel_material("mat_dog_face", os.path.join(PET_TEX, "dog_face.png"), roughness=0.68)
-    parts = [
-        # Torso
-        make_box_part("Dog_Body", (0.38, 0.62, 0.30), (0.0, 0.0, 0.34), mat_fur),
-        # Head (+Y forward in Blender -> -Z in Godot? Let's face -Y in Blender so front faces +Z in Godot!)
-        make_box_part("Dog_Head", (0.34, 0.32, 0.30), (0.0, -0.34, 0.52), mat_face, uv_mode="front_planar"),
-        # Snout
-        make_box_part("Dog_Snout", (0.18, 0.14, 0.13), (0.0, -0.53, 0.46), mat_fur),
-        # Floppy Ears
-        make_box_part("Dog_EarL", (0.08, 0.14, 0.20), (-0.19, -0.32, 0.50), mat_fur),
-        make_box_part("Dog_EarR", (0.08, 0.14, 0.20), (0.19, -0.32, 0.50), mat_fur),
-        # 4 stubby legs
-        make_box_part("Dog_LegFL", (0.11, 0.11, 0.22), (-0.13, -0.21, 0.11), mat_fur),
-        make_box_part("Dog_LegFR", (0.11, 0.11, 0.22), (0.13, -0.21, 0.11), mat_fur),
-        make_box_part("Dog_LegBL", (0.11, 0.11, 0.22), (-0.13, 0.21, 0.11), mat_fur),
-        make_box_part("Dog_LegBR", (0.11, 0.11, 0.22), (0.13, 0.21, 0.11), mat_fur),
-        # Happy upright wagging tail
-        make_box_part("Dog_Tail", (0.09, 0.10, 0.26), (0.0, 0.34, 0.52), mat_fur),
-    ]
-    return parts
-
-
-def build_chaos_cat():
-    """Mochi the Chaos Cat — sleek chunky calico pixel cat with pointy ears & arched tail!"""
-    mat_fur = make_pixel_material("mat_cat_fur", os.path.join(PET_TEX, "cat_fur.png"), roughness=0.65)
-    mat_face = make_pixel_material("mat_cat_face", os.path.join(PET_TEX, "cat_face.png"), roughness=0.62)
-    parts = [
-        make_box_part("Cat_Body", (0.28, 0.50, 0.24), (0.0, 0.0, 0.28), mat_fur),
-        make_box_part("Cat_Head", (0.28, 0.26, 0.24), (0.0, -0.28, 0.44), mat_face, uv_mode="front_planar"),
-        # Pointy ears
-        make_box_part("Cat_EarL", (0.08, 0.08, 0.11), (-0.10, -0.27, 0.60), mat_fur),
-        make_box_part("Cat_EarR", (0.08, 0.08, 0.11), (0.10, -0.27, 0.60), mat_fur),
-        # 4 nimble legs
-        make_box_part("Cat_LegFL", (0.08, 0.08, 0.18), (-0.10, -0.17, 0.09), mat_fur),
-        make_box_part("Cat_LegFR", (0.08, 0.08, 0.18), (0.10, -0.17, 0.09), mat_fur),
-        make_box_part("Cat_LegBL", (0.08, 0.08, 0.18), (-0.10, 0.17, 0.09), mat_fur),
-        make_box_part("Cat_LegBR", (0.08, 0.08, 0.18), (0.10, 0.17, 0.09), mat_fur),
-        # Tall swishing question-mark tail
-        make_box_part("Cat_Tail1", (0.06, 0.06, 0.30), (0.0, 0.28, 0.48), mat_fur),
-        make_box_part("Cat_Tail2", (0.06, 0.12, 0.06), (0.0, 0.33, 0.62), mat_fur),
-    ]
-    return parts
-
-
 def build_all_pets():
-    clear_scene()
-    dog_parts = build_chaos_dog()
-    export_glb(dog_parts, os.path.join(PET_OUT, "chaos_dog.glb"))
-    for p in dog_parts:
-        p.location.x -= 0.7
-
-    cat_parts = build_chaos_cat()
-    export_glb(cat_parts, os.path.join(PET_OUT, "chaos_cat.glb"))
-    for p in cat_parts:
-        p.location.x += 0.7
-
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(BLEND_OUT, "pets_chaos.blend"))
-    print("Saved pets_chaos.blend and exported chaos_dog.glb & chaos_cat.glb!")
+    # Keep the rigged source intact when regenerating all of the game assets.
+    exporter = os.path.join(BASE_DIR, "art_pipeline", "export_chaos_pets.py")
+    runpy.run_path(exporter, run_name="__main__")
 
 
 def main():
