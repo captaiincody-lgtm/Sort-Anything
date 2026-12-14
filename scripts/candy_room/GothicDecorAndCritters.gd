@@ -12,6 +12,10 @@ signal rat_moved_candy(candy_name: String)
 signal rat_hired(rat_idx: int, rat_name: String)
 signal rat_patted(rat_name: String)
 
+const CritterMotion = preload("res://scripts/candy_room/CritterMotion.gd")
+const CRITTER_PAINT = preload("res://assets/shaders/critter_paint.gdshader")
+const RAT_LOOKS = preload("res://assets/textures/props/rat_looks.png")
+const SPIDER_LOOKS = preload("res://assets/textures/props/jumping_spider_looks.png")
 const CRT_VOL_LEVELS: Array[float] = [0.0, 0.14, 0.36, 0.72]
 const CRT_VOL_LABELS: Array[String] = ["MUTED (0%)", "Quiet (25%)", "Medium (60%)", "Loud (100%)"]
 const RAT_NAMES: Array[String] = ["Pip", "Cheddar", "Bramble"]
@@ -199,6 +203,29 @@ func trigger_frankenstein() -> void:
 	SoundManager.play_sfx("frank_buzz", randf_range(0.92, 1.08), -2.0)
 
 
+static func _apply_critter_look(model: Node3D, body_name: String, looks: Texture2D, index: int) -> void:
+	# Pip and the first spider keep the original GLB colors. The others share
+	# the mesh and use the upper or lower half of its palette. Only override the
+	# body so each rat's assignment bandana keeps its own gameplay material.
+	if index == 0:
+		return
+	var body := model.find_child(body_name, true, false) as MeshInstance3D
+	if not body:
+		return
+	for surface in body.mesh.get_surface_count():
+		var original := body.get_active_material(surface) as StandardMaterial3D
+		if not original:
+			continue
+		var paint := ShaderMaterial.new()
+		paint.shader = CRITTER_PAINT
+		paint.set_shader_parameter("looks", looks)
+		paint.set_shader_parameter("row_offset", (index - 1) * 0.5)
+		paint.set_shader_parameter("roughness", original.roughness)
+		paint.set_shader_parameter("metallic", original.metallic)
+		paint.set_shader_parameter("specular", original.metallic_specular)
+		body.set_surface_override_material(surface, paint)
+
+
 func _build_cute_ceiling_jumping_spiders() -> void:
 	"""3 adorable, fuzzy Jumping Spiders on the ceiling bays — when Web-Sorting Spiders is unlocked,
 	they rappel down on silk threads to string up bunches of up to 5 matching candies in hanging webs!"""
@@ -215,6 +242,7 @@ func _build_cute_ceiling_jumping_spiders() -> void:
 	for idx in range(safe_bays.size()):
 		var bay: Dictionary = safe_bays[idx]
 		var sp := AssetHelper.instantiate_glb("res://assets/models/props/jumping_spider.glb", Vector3(1.10, 1.10, 1.10))
+		_apply_critter_look(sp, "PumpkinSpider", SPIDER_LOOKS, idx)
 		var start_x := _rng.randf_range(bay["min_x"], bay["max_x"])
 		var start_z := _rng.randf_range(bay["min_z"], bay["max_z"])
 		sp.position = Vector3(start_x, 4.38, start_z)
@@ -240,7 +268,7 @@ func _build_cute_ceiling_jumping_spiders() -> void:
 			"pause": _rng.randf_range(1.2, 3.0),
 			"hop_t": 0.0,
 			"speed": _rng.randf_range(0.75, 1.15),
-			"look_phase": _rng.randf() * TAU,
+			"motion": CritterMotion.new(sp, idx, _rng.randf() * TAU),
 			"web_state": "roam", # "roam", "rappel_down", "hoist_up", "climb_back"
 			"web_cd": _rng.randf_range(3.5, 8.5) + float(idx) * 2.5,
 			"web_type": -1,
@@ -317,6 +345,7 @@ func _build_bedroom_rats() -> void:
 		rat_body.add_child(rcol)
 
 		var rmesh := AssetHelper.instantiate_glb("res://assets/models/props/rat.glb", Vector3(1.16, 1.16, 1.16))
+		_apply_critter_look(rmesh, "VampireRat", RAT_LOOKS, i)
 		rat_body.add_child(rmesh)
 
 		# Fitted over the cape. Each rat gets its own assignment color.
@@ -339,27 +368,7 @@ func _build_bedroom_rats() -> void:
 		rat_body.add_child(bucket_node)
 
 		# Happy head-pat heart particles!
-		var hearts := CPUParticles3D.new()
-		hearts.emitting = false
-		hearts.one_shot = true
-		hearts.amount = 10
-		hearts.lifetime = 0.85
-		hearts.explosiveness = 0.85
-		hearts.direction = Vector3(0.0, 1.0, 0.0)
-		hearts.spread = 35.0
-		hearts.initial_velocity_min = 0.8
-		hearts.initial_velocity_max = 1.5
-		hearts.gravity = Vector3(0.0, -0.8, 0.0)
-		hearts.position = Vector3(0.0, 0.24, 0.0)
-		var hpm := BoxMesh.new()
-		hpm.size = Vector3(0.045, 0.045, 0.045)
-		var hpmat := StandardMaterial3D.new()
-		hpmat.albedo_color = Color(1.0, 0.35, 0.68)
-		hpmat.emission_enabled = true
-		hpmat.emission = Color(1.0, 0.30, 0.65)
-		hpmat.emission_energy_multiplier = 1.6
-		hpm.material = hpmat
-		hearts.mesh = hpm
+		var hearts := CritterMotion.pat_hearts()
 		rat_body.add_child(hearts)
 
 		add_child(rat_body)
@@ -418,6 +427,8 @@ func _build_bedroom_rats() -> void:
 			"idx": i,
 			"name": RAT_NAMES[i],
 			"node": rat_body,
+			"motion": CritterMotion.new(rmesh, i),
+			"watching": false,
 			"bandana": bandana,
 			"bucket_node": bucket_node,
 			"hearts": hearts,
@@ -699,6 +710,7 @@ func _start_rat_hop(r: Dictionary, from_pos: Vector3, to_pos: Vector3, next_stat
 
 
 func _play_rat_pat_effect(r: Dictionary) -> void:
+	r["motion"].pat()
 	var hearts: CPUParticles3D = r["hearts"]
 	hearts.restart()
 	hearts.emitting = true
@@ -757,6 +769,8 @@ func _process(delta: float) -> void:
 	_update_crt_flicker(delta)
 	_update_frankenstein(delta)
 	_update_spiders(delta)
+	for s in _spiders:
+		s["motion"].spider(delta, s)
 	_update_rats(delta)
 
 
@@ -910,7 +924,6 @@ func _update_spiders(delta: float) -> void:
 		var node: Node3D = s["node"]
 		var thread: MeshInstance3D = s["thread"]
 		var bay: Dictionary = s["bay"]
-		s["look_phase"] += delta * 2.4
 
 		var wstate: String = str(s.get("web_state", "roam"))
 		if wstate == "rappel_down":
@@ -974,7 +987,6 @@ func _update_spiders(delta: float) -> void:
 
 		if s["pause"] > 0.0:
 			s["pause"] -= delta
-			node.rotation_degrees.x = sin(s["look_phase"]) * 12.0
 			node.position.y = 4.38
 			continue
 		var tgt: Vector2 = s["target"]
@@ -1013,6 +1025,25 @@ func _update_rats(delta: float) -> void:
 			_step_helper_rat(r, delta)
 		else:
 			_step_wild_rat(r, delta)
+		var motion: CritterMotion = r["motion"]
+		motion.rat(delta, r, r["state"] == "peeking" and r["watching"])
+		if not r["carried_cids"].is_empty():
+			_pose_carried_candy(r, motion.mouth())
+
+
+func _pose_carried_candy(r: Dictionary, grip: Vector3) -> void:
+	# Follow the animated grip even while a helper is fetching a second piece.
+	var node: Node3D = r["node"]
+	var bucket: Node3D = r["bucket_node"]
+	var carried: Array = r["carried_cids"]
+	for ci in carried.size():
+		var pos: Vector3
+		if bucket.visible:
+			var angle := float(ci) * TAU / 5.0
+			pos = bucket.to_global(Vector3(cos(angle) * 0.053, 0.17 + ci * 0.036, sin(angle) * 0.053))
+		else:
+			pos = node.to_global(grip + Vector3(0, -0.038 + ci * 0.045, 0.024))
+		_candy_mgr.rat_carry_update(carried[ci], pos, node.rotation.y)
 
 
 func _step_rat_hop(r: Dictionary, delta: float) -> void:
@@ -1049,7 +1080,7 @@ func _step_helper_rat(r: Dictionary, delta: float) -> void:
 			# Adorable head-looking around at the candy piles before running off to sort!
 			r["timer"] -= delta
 			node.rotation.y += sin(r["timer"] * 5.2) * delta * 2.2
-			node.position.y = absf(sin(r["timer"] * 7.0)) * 0.02
+			node.position.y = 0.0
 			if r["timer"] <= 0.0:
 				var t_idx: int = int(r["target_type"])
 				if t_idx < 0 or _candy_mgr.get_loose_count_for_type(t_idx) <= 0:
@@ -1144,17 +1175,6 @@ func _step_helper_rat(r: Dictionary, delta: float) -> void:
 			var reached := _move_rat_toward(r, pile_p, spd * (1.05 if GameState.has_rat_buckets() else 0.92), delta)
 			var carried: Array = r["carried_cids"]
 			var has_bkt := GameState.has_rat_buckets()
-			for ci in range(carried.size()):
-				var cid: int = carried[ci]
-				var carry_pos: Vector3
-				if has_bkt:
-					var b_ang := float(ci) * TAU / 5.0
-					var bucket: Node3D = r["bucket_node"]
-					# Stack from the bucket rim in its local coordinates as it tilts.
-					carry_pos = bucket.to_global(Vector3(cos(b_ang) * 0.053, 0.17 + float(ci) * 0.036, sin(b_ang) * 0.053))
-				else:
-					carry_pos = node.global_position + node.global_transform.basis.z * 0.22 + Vector3(0.0, 0.07 + float(ci) * 0.045, 0.0)
-				_candy_mgr.rat_carry_update(cid, carry_pos, node.rotation.y)
 			if reached:
 				for ci in range(carried.size()):
 					var ang := _rng.randf() * TAU
@@ -1180,10 +1200,7 @@ func _step_wild_rat(r: Dictionary, delta: float) -> void:
 			var lt: float = float(r["look_t"])
 			var home_p: Vector3 = r["home"]
 
-			# Stand perched right on top of the dresser (or outside mouse-hole) with gentle curious bob!
-			var perk_bob := maxf(0.0, sin(lt * 2.8) - 0.72) * 0.06 if on_dresser else 0.0
-			node.position = home_p + Vector3(0.0, perk_bob, 0.0)
-
+			node.position = home_p
 			var default_yaw := PI * 0.5 if home_p.x < 0.0 else -PI * 0.5
 			var looking_at_player := false
 			if _player_node != null and is_instance_valid(_player_node):
@@ -1193,11 +1210,7 @@ func _step_wild_rat(r: Dictionary, delta: float) -> void:
 					looking_at_player = true
 					var target_yaw := atan2(to_p.x, to_p.z)
 					node.rotation.y = lerp_angle(node.rotation.y, target_yaw, clampf(delta * 5.2, 0.0, 1.0))
-					# Inquisitive head-tilt & upward curious gaze toward your eyes!
-					var tilt_target := sin(lt * 2.0) * (0.22 if on_dresser else 0.14)
-					var pitch_target := (-0.22 + sin(lt * 3.6) * 0.04) if on_dresser else (-0.14 + sin(lt * 3.2) * 0.03)
-					node.rotation.z = lerpf(node.rotation.z, tilt_target, clampf(delta * 6.0, 0.0, 1.0))
-					node.rotation.x = lerpf(node.rotation.x, pitch_target, clampf(delta * 6.0, 0.0, 1.0))
+			r["watching"] = looking_at_player
 			if not looking_at_player:
 				node.rotation.y = lerp_angle(node.rotation.y, default_yaw + sin(lt * 1.8) * 0.28, clampf(delta * 4.0, 0.0, 1.0))
 				node.rotation.z = lerpf(node.rotation.z, 0.0, clampf(delta * 5.0, 0.0, 1.0))
@@ -1241,8 +1254,6 @@ func _step_wild_rat(r: Dictionary, delta: float) -> void:
 			var cid: int = carried[0]
 			var drop_p: Vector3 = r["drop_pos"]
 			var reached := _move_rat_toward(r, drop_p, 2.5, delta)
-			var nose := node.global_position + node.global_transform.basis.z * 0.22 + Vector3(0.0, 0.07, 0.0)
-			_candy_mgr.rat_carry_update(cid, nose, node.rotation.y)
 			if reached:
 				var ctype := _candy_mgr.c_type[cid]
 				_candy_mgr.rat_release_candy(cid, drop_p)
@@ -1273,5 +1284,5 @@ func _move_rat_toward(r: Dictionary, target: Vector3, spd: float, delta: float) 
 	node.rotation.x = lerpf(node.rotation.x, 0.0, clampf(delta * 10.0, 0.0, 1.0))
 	node.rotation.z = lerpf(node.rotation.z, 0.0, clampf(delta * 10.0, 0.0, 1.0))
 	r["hop"] += delta * 22.0
-	node.position.y = absf(sin(r["hop"])) * 0.03
+	node.position.y = 0.0
 	return false
