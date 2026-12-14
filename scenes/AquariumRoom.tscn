@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/aquarium_room/AquariumRoomController.gd" id="1"]
+
+[node name="AquariumRoom" type="Node3D"]
+script = ExtResource("1")

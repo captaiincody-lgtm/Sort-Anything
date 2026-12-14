@@ -28,6 +28,15 @@ var title_screen_mode: bool = false
 var current_outfit: String = "pajamas"
 var posture_mode: String = "normal" # "normal", "bed_sit", "bed_lay", "tummy_puzzle", "chair_scoot"
 var is_prone: bool = false
+var is_shrunk: bool = false
+var is_underwater: bool = false
+var swim_speed_mult: float = 1.0
+var _shrink_scale: float = 1.0
+var _shrink_tween: Tween = null
+var _shrink_hud_layer: CanvasLayer = null
+var _shrink_hud_panel: PanelContainer = null
+var _shrink_hud_lbl: Label = null
+var _shrink_msg_timer: float = 0.0
 
 var head: Node3D
 var camera: Camera3D
@@ -144,6 +153,7 @@ func _ready() -> void:
 	_build_sculpted_hands()
 	_build_carried_jar_viewmodel()
 	_build_golden_bar_eat_rig()
+	_build_shrink_potion_hud()
 
 	var start_outfit := initial_outfit if initial_outfit != "" else GameState.equipped_bedroom_outfit
 	set_outfit(start_outfit)
@@ -689,10 +699,14 @@ func _input(event: InputEvent) -> void:
 
 	if event is InputEventKey and not (event as InputEventKey).echo and (event as InputEventKey).pressed:
 		var kc := (event as InputEventKey).physical_keycode
-		if kc == KEY_C and posture_mode == "normal":
+		if kc == KEY_1 and posture_mode == "normal" and GameState.shrink_potion_unlocked:
+			toggle_shrink_potion()
+			get_viewport().set_input_as_handled()
+			return
+		if kc == KEY_C and posture_mode == "normal" and not is_underwater:
 			var now := Time.get_ticks_msec()
 			if is_prone:
-				if _has_headroom(1.05):
+				if _has_headroom(1.05 * _shrink_scale):
 					is_prone = false
 					SoundManager.play_sfx("step_rug", 1.05, -10.0)
 				_last_c_tap_ms = -9999
@@ -703,8 +717,8 @@ func _input(event: InputEvent) -> void:
 					SoundManager.play_sfx("step_rug", 0.78, -9.0)
 				else:
 					_last_c_tap_ms = now
-		elif kc == KEY_SPACE and is_prone and posture_mode == "normal":
-			if _has_headroom(1.05):
+		elif kc == KEY_SPACE and is_prone and posture_mode == "normal" and not is_underwater:
+			if _has_headroom(1.05 * _shrink_scale):
 				is_prone = false
 				SoundManager.play_sfx("step_rug", 1.05, -10.0)
 
@@ -721,12 +735,101 @@ func _input(event: InputEvent) -> void:
 		head.rotation.x = _pitch
 
 
+func _build_shrink_potion_hud() -> void:
+	_shrink_hud_layer = CanvasLayer.new()
+	_shrink_hud_layer.layer = 12
+	add_child(_shrink_hud_layer)
+	var wrap := Control.new()
+	wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shrink_hud_layer.add_child(wrap)
+
+	_shrink_hud_panel = PanelContainer.new()
+	_shrink_hud_panel.anchor_left = 0.0
+	_shrink_hud_panel.anchor_top = 1.0
+	_shrink_hud_panel.anchor_bottom = 1.0
+	_shrink_hud_panel.offset_left = 14
+	_shrink_hud_panel.offset_top = -54
+	_shrink_hud_panel.offset_bottom = -14
+	_shrink_hud_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.18, 0.10, 0.28, 0.86)
+	sb.border_color = Color(0.80, 0.45, 1.0, 0.92)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(12)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 12
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	_shrink_hud_panel.add_theme_stylebox_override("panel", sb)
+	wrap.add_child(_shrink_hud_panel)
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 6)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shrink_hud_panel.add_child(hb)
+
+	if ResourceLoader.exists("res://assets/textures/ui/icon_shrink_potion.png"):
+		var ico := TextureRect.new()
+		ico.texture = load("res://assets/textures/ui/icon_shrink_potion.png")
+		ico.custom_minimum_size = Vector2(22, 22)
+		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(ico)
+
+	_shrink_hud_lbl = Label.new()
+	_shrink_hud_lbl.text = "[1] Shrink Elixir"
+	_shrink_hud_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	CuteUI.apply_display_font(_shrink_hud_lbl, 12, Color(0.95, 0.85, 1.0))
+	hb.add_child(_shrink_hud_lbl)
+
+	_shrink_hud_panel.visible = GameState.shrink_potion_unlocked and not title_screen_mode
+	GameState.shrink_potion_unlocked_changed.connect(func(u: bool):
+		if _shrink_hud_panel:
+			_shrink_hud_panel.visible = u and not title_screen_mode
+	)
+
+
+func toggle_shrink_potion() -> void:
+	"""Sips Alice's permanent Shrinking Elixir ([1]) — smoothly shrinks her to tiny mouse-hole size (0.14x) or back to normal!"""
+	if is_shrunk:
+		if not _has_headroom(1.52):
+			SoundManager.play_sfx("door_knock", 0.92, -7.0)
+			if _shrink_hud_lbl:
+				_shrink_hud_lbl.text = "[1] Not enough headroom to grow!"
+				_shrink_msg_timer = 2.0
+			return
+		is_shrunk = false
+		SoundManager.play_sfx("shrink_sip", 1.05, -4.0)
+		SoundManager.play_sfx("grow_up", 1.0, -3.0)
+	else:
+		is_prone = false
+		is_shrunk = true
+		SoundManager.play_sfx("shrink_sip", 0.96, -4.0)
+		SoundManager.play_sfx("shrink_down", 1.0, -3.0)
+
+	var target_s := 0.14 if is_shrunk else 1.0
+	if _shrink_tween != null and _shrink_tween.is_valid():
+		_shrink_tween.kill()
+	_shrink_tween = create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_shrink_tween.tween_method(func(v: float):
+		_shrink_scale = v
+		scale = Vector3.ONE * v
+		if camera:
+			camera.near = lerpf(0.006, 0.03, clampf((v - 0.14) / 0.86, 0.0, 1.0))
+	, _shrink_scale, target_s, 0.52)
+	if _shrink_hud_lbl:
+		_shrink_hud_lbl.text = "[1] Grow Back" if is_shrunk else "[1] Shrink Elixir"
+
+
 func _has_headroom(needed_height: float) -> bool:
 	var space := get_world_3d().direct_space_state
 	if space == null:
 		return true
-	for off: Vector3 in [Vector3.ZERO, Vector3(0.14, 0, 0), Vector3(-0.14, 0, 0), Vector3(0, 0, 0.14), Vector3(0, 0, -0.14)]:
-		var from_p: Vector3 = global_position + off + Vector3(0.0, 0.16, 0.0)
+	var r := 0.14 if not is_shrunk else 0.04
+	for off: Vector3 in [Vector3.ZERO, Vector3(r, 0, 0), Vector3(-r, 0, 0), Vector3(0, 0, r), Vector3(0, 0, -r)]:
+		var from_p: Vector3 = global_position + off + Vector3(0.0, 0.08, 0.0)
 		var to_p: Vector3 = global_position + off + Vector3(0.0, needed_height, 0.0)
 		var q := PhysicsRayQueryParameters3D.create(from_p, to_p, 1)
 		q.exclude = [get_rid()]
@@ -736,6 +839,13 @@ func _has_headroom(needed_height: float) -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	if _shrink_hud_panel:
+		_shrink_hud_panel.visible = GameState.shrink_potion_unlocked and not title_screen_mode
+	if _shrink_msg_timer > 0.0:
+		_shrink_msg_timer -= delta
+		if _shrink_msg_timer <= 0.0 and _shrink_hud_lbl:
+			_shrink_hud_lbl.text = "[1] Grow Back" if is_shrunk else "[1] Shrink Elixir"
+
 	if title_screen_mode:
 		if Input.get_mouse_mode() != Input.MOUSE_MODE_VISIBLE:
 			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
@@ -785,29 +895,53 @@ func _physics_process(delta: float) -> void:
 
 	var seated_static := (posture_mode == "bed_sit" or posture_mode == "bed_lay" or posture_mode == "tummy_puzzle")
 	var scooting_chair := (posture_mode == "chair_scoot")
-	if seated_static or scooting_chair:
+	if seated_static or scooting_chair or is_underwater:
 		is_prone = false
 
-	if not seated_static:
+	var scale_move_mult := lerpf(0.28, 1.0, clampf((_shrink_scale - 0.14) / 0.86, 0.0, 1.0))
+
+	if is_underwater and not seated_static:
+		# Cozy 3D underwater swimming with gentle buoyancy!
+		var swim_v := Vector3.ZERO
+		if not input_locked and not inspect_lock:
+			var iv := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+			var cam_fwd := -camera.global_transform.basis.z
+			var cam_right := camera.global_transform.basis.x
+			swim_v = (cam_fwd * (-iv.y) + cam_right * iv.x)
+			if Input.is_action_pressed("jump"):
+				swim_v.y += 1.0
+			if Input.is_action_pressed("crouch"):
+				swim_v.y -= 1.0
+			if swim_v.length_squared() > 0.001:
+				swim_v = swim_v.normalized()
+			var sw_spd := 3.8 * swim_speed_mult * scale_move_mult
+			if Input.is_action_pressed("sprint"):
+				sw_spd *= 1.38
+			velocity = velocity.lerp(swim_v * sw_spd, clampf(delta * 6.0, 0.0, 1.0))
+			if swim_v.length_squared() < 0.01:
+				velocity.y = lerpf(velocity.y, -0.18, clampf(delta * 2.5, 0.0, 1.0))
+		else:
+			velocity = velocity.lerp(Vector3.ZERO, clampf(delta * 5.0, 0.0, 1.0))
+	elif not seated_static:
 		if not is_on_floor():
-			velocity.y -= gravity * delta
+			velocity.y -= gravity * scale_move_mult * delta
 	else:
 		velocity = Vector3.ZERO
 
 	var move_dir := Vector3.ZERO
 	var is_crouching := false
 
-	if not input_locked and not inspect_lock and not seated_static:
+	if not is_underwater and not input_locked and not inspect_lock and not seated_static:
 		if not scooting_chair and not is_prone and Input.is_action_just_pressed("jump") and is_on_floor():
-			velocity.y = jump_velocity
+			velocity.y = jump_velocity * lerpf(0.42, 1.0, clampf((_shrink_scale - 0.14) / 0.86, 0.0, 1.0))
 		is_crouching = (not scooting_chair) and (not is_prone) and Input.is_action_pressed("crouch")
 
 		var input_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		move_dir = (transform.basis * Vector3(input_vec.x, 0.0, input_vec.y)).normalized()
 
-		var speed := (3.1 if scooting_chair else base_walk_speed * GameState.get_walk_speed_mult())
+		var speed := (3.1 if scooting_chair else base_walk_speed * GameState.get_walk_speed_mult()) * scale_move_mult
 		if is_prone:
-			speed = 1.42
+			speed = 1.42 * scale_move_mult
 		elif not scooting_chair and Input.is_action_pressed("sprint") and not is_crouching:
 			speed *= sprint_multiplier
 		elif is_crouching:
@@ -816,7 +950,7 @@ func _physics_process(delta: float) -> void:
 		var accel_rate := 5.5 if scooting_chair else (9.5 if is_prone else 14.0)
 		velocity.x = lerpf(velocity.x, move_dir.x * speed, clampf(delta * accel_rate, 0.0, 1.0))
 		velocity.z = lerpf(velocity.z, move_dir.z * speed, clampf(delta * accel_rate, 0.0, 1.0))
-	else:
+	elif not is_underwater:
 		velocity.x = lerpf(velocity.x, 0.0, clampf(delta * 12.0, 0.0, 1.0))
 		velocity.z = lerpf(velocity.z, 0.0, clampf(delta * 12.0, 0.0, 1.0))
 

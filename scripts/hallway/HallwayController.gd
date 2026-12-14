@@ -40,8 +40,8 @@ const DOOR_DEFS: Array[Dictionary] = [
 	{
 		"id": "aquarium_gallery",
 		"title": "DOOR 3: AQUARIUM GALLERY",
-		"subtitle": "Coming Soon — Dive & Sort Tropical Fish with a Net!",
-		"playable": false,
+		"subtitle": "Dive In, Catch 10 Fish Species & Fill Exhibit Tanks!",
+		"playable": true,
 		"side": -1,
 		"z": -6.0,
 		"accent": Color(0.14, 0.86, 0.92),
@@ -270,7 +270,7 @@ func _build_doors() -> void:
 		elif is_potion:
 			sign_txt += "\n%d / %d DOSES" % [GameState.potions_purified, GameState.potions_total]
 		elif is_aquarium:
-			sign_txt += "\nCOMING SOON • FISH SORT"
+			sign_txt += "\n%d / %d FISH" % [GameState.aquarium_sorted, GameState.aquarium_total]
 		else:
 			sign_txt += "\nCOMING SOON"
 		_make_3d_plaque(

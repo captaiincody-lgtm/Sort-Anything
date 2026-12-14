@@ -4,14 +4,18 @@ extends Node
 
 signal coins_changed(new_coins: int)
 signal moon_drops_changed(new_drops: int)
+signal potion_crystals_changed(new_crystals: int)
+signal doubloons_changed(new_doubloons: int)
 signal upgrades_changed()
 signal settings_changed()
 signal progress_updated(sorted_count: int, total_count: int)
 signal potion_progress_updated(filled_count: int, total_count: int)
+signal aquarium_progress_updated(sorted_count: int, total_count: int)
 signal trinkets_changed()
 signal badges_changed()
 signal badge_unlocked(badge_info: Dictionary)
 signal outfit_changed(outfit_id: String)
+signal shrink_potion_unlocked_changed(unlocked: bool)
 
 const SAVE_PATH := "user://sort_anything_save.json"
 
@@ -83,16 +87,105 @@ const HIDDEN_PHOTO_DEFS: Dictionary = {
 
 var sugar_coins: int = 0
 var moon_drops: int = 0
+var potion_crystals: int = 0
+var aquarium_doubloons: int = 0
 var halloween_sorted: int = 0
 var halloween_total: int = 10000
 var halloween_sets_completed: int = 0
 var potions_purified: int = 0
-var potions_total: int = 320
+var potions_total: int = 1280
 var potions_doses_poured: int = 0
 var vessels_filled_count: int = 0
 var purified_vial_shapes: Array[String] = []
+var aquarium_sorted: int = 0
+var aquarium_total: int = 50
 var golden_candies_found: int = 0
 var best_combo: int = 0
+var shrink_potion_unlocked: bool = false
+
+var fish_pellets: Dictionary = {} # fish_id -> count
+var potion_upgrades: Dictionary = {
+	"cigarettes": 0,      # Pack of Cigarettes on door table -> calms Evil Wizard!
+	"pour_gloves": 0,     # Faster, smoother pour speed
+	"crystal_sight": 0,   # Longer-range matching top-color shimmer highlight
+	"alchemist_boots": 0, # Cozy library walk speed boost
+	"steady_tray": 0,     # Longer pickup reach for fallen/shelf vials
+	"crystal_bonus": 0,   # +20% / +40% / +60% Crystals per purified dump
+}
+var aquarium_upgrades: Dictionary = {
+	"wide_net": 0,        # Wider fish net sweep radius
+	"swim_fins": 0,       # Faster underwater swimming
+	"net_basket": 0,      # Hold more fish in net at once (5 -> 10)
+}
+
+const POTION_UPGRADE_DEFS: Dictionary = {
+	"cigarettes": {
+		"name": "Pack of Cigarettes",
+		"desc": "Sits on the little table by the door — whenever the Evil Wizard visits, he smokes one & leaves peacefully!",
+		"max": 1,
+		"costs": [350],
+		"values_label": ["None", "On Table ★"],
+	},
+	"pour_gloves": {
+		"name": "Velvet Pouring Gloves",
+		"desc": "Smoother, snappier pouring & hand-swap speed so sorting flows effortlessly.",
+		"max": 3,
+		"costs": [120, 280, 520],
+		"values_label": ["1.0x", "1.25x", "1.50x", "1.75x"],
+	},
+	"crystal_sight": {
+		"name": "Crystal Sight Monocle",
+		"desc": "Extends the soft matching-color glow range across nearby library shelves.",
+		"max": 3,
+		"costs": [140, 320, 600],
+		"values_label": ["6m", "9m", "12m", "15m"],
+	},
+	"alchemist_boots": {
+		"name": "Alchemist's Cozy Boots",
+		"desc": "Gentle movement speed boost for gliding down the potion aisles.",
+		"max": 3,
+		"costs": [130, 290, 540],
+		"values_label": ["100%", "112%", "124%", "136%"],
+	},
+	"steady_tray": {
+		"name": "Steady-Hand Reach",
+		"desc": "Slightly extends reach when picking up shelf vials or tumbled floor vials.",
+		"max": 3,
+		"costs": [150, 340, 640],
+		"values_label": ["4.5m", "5.1m", "5.7m", "6.3m"],
+	},
+	"crystal_bonus": {
+		"name": "Crystal Distillation Charm",
+		"desc": "Earn extra Crystals every time you dump purified potions into a Giant Vessel.",
+		"max": 3,
+		"costs": [180, 420, 780],
+		"values_label": ["+0%", "+20%", "+40%", "+60%"],
+	},
+}
+
+const AQUARIUM_UPGRADE_DEFS: Dictionary = {
+	"wide_net": {
+		"name": "Wide-Rim Butterfly Net",
+		"desc": "Increases net capture radius underwater so darting fish are easier to scoop.",
+		"max": 3,
+		"costs": [60, 140, 260],
+		"values_label": ["1.1m", "1.4m", "1.7m", "2.0m"],
+	},
+	"swim_fins": {
+		"name": "Mermaid Glide Fins",
+		"desc": "Swim smoothly and faster through the giant main aquarium tank.",
+		"max": 3,
+		"costs": [55, 130, 240],
+		"values_label": ["100%", "118%", "136%", "155%"],
+	},
+	"net_basket": {
+		"name": "Cozy Catch Basket",
+		"desc": "Carry more caught fish at once before depositing them into exhibit tanks.",
+		"max": 3,
+		"costs": [75, 175, 320],
+		"values_label": ["4 fish", "6 fish", "8 fish", "10 fish"],
+	},
+}
 
 var trinkets_collected: Array[String] = []
 var unlocked_badges: Array[String] = []
@@ -246,6 +339,7 @@ func _register_input_actions() -> void:
 		"radar_ping": [KEY_Q],
 		"toggle_binder": [KEY_TAB],
 		"toggle_shop": [KEY_T],
+		"drink_shrink_potion": [KEY_1],
 	}
 	for action_name in key_bindings.keys():
 		if not InputMap.has_action(action_name):
@@ -494,8 +588,125 @@ func complete_room(room_id: String) -> String:
 		unlock_badge("halloween_complete")
 	elif room_id == "potion_pantry":
 		unlock_badge("potion_complete")
+		if not shrink_potion_unlocked:
+			shrink_potion_unlocked = true
+			shrink_potion_unlocked_changed.emit(true)
 	save_game()
 	return unlocked_name
+
+
+func add_potion_crystals(amount: int) -> void:
+	potion_crystals = maxi(0, potion_crystals + amount)
+	potion_crystals_changed.emit(potion_crystals)
+
+
+func get_potion_upgrade_cost(key: String) -> int:
+	if not POTION_UPGRADE_DEFS.has(key):
+		return -1
+	var def: Dictionary = POTION_UPGRADE_DEFS[key]
+	var lvl: int = int(potion_upgrades.get(key, 0))
+	if lvl >= int(def["max"]):
+		return -1
+	return int((def["costs"] as Array)[lvl])
+
+
+func buy_potion_upgrade(key: String) -> bool:
+	var cost := get_potion_upgrade_cost(key)
+	if cost < 0 or potion_crystals < cost:
+		return false
+	potion_crystals -= cost
+	potion_upgrades[key] = int(potion_upgrades.get(key, 0)) + 1
+	potion_crystals_changed.emit(potion_crystals)
+	upgrades_changed.emit()
+	save_game()
+	return true
+
+
+func has_wizard_cigarettes() -> bool:
+	return int(potion_upgrades.get("cigarettes", 0)) > 0
+
+
+func get_potion_pour_speed_mult() -> float:
+	return 1.0 + float(int(potion_upgrades.get("pour_gloves", 0))) * 0.25
+
+
+func get_potion_sight_range() -> float:
+	return 6.0 + float(int(potion_upgrades.get("crystal_sight", 0))) * 3.0
+
+
+func get_potion_walk_mult() -> float:
+	return 1.0 + float(int(potion_upgrades.get("alchemist_boots", 0))) * 0.12
+
+
+func get_potion_reach() -> float:
+	return 4.5 + float(int(potion_upgrades.get("steady_tray", 0))) * 0.6
+
+
+func get_potion_crystal_mult() -> float:
+	return 1.0 + float(int(potion_upgrades.get("crystal_bonus", 0))) * 0.20
+
+
+func add_doubloons(amount: int) -> void:
+	aquarium_doubloons = maxi(0, aquarium_doubloons + amount)
+	doubloons_changed.emit(aquarium_doubloons)
+
+
+func get_aquarium_upgrade_cost(key: String) -> int:
+	if not AQUARIUM_UPGRADE_DEFS.has(key):
+		return -1
+	var def: Dictionary = AQUARIUM_UPGRADE_DEFS[key]
+	var lvl: int = int(aquarium_upgrades.get(key, 0))
+	if lvl >= int(def["max"]):
+		return -1
+	return int((def["costs"] as Array)[lvl])
+
+
+func buy_aquarium_upgrade(key: String) -> bool:
+	var cost := get_aquarium_upgrade_cost(key)
+	if cost < 0 or aquarium_doubloons < cost:
+		return false
+	aquarium_doubloons -= cost
+	aquarium_upgrades[key] = int(aquarium_upgrades.get(key, 0)) + 1
+	doubloons_changed.emit(aquarium_doubloons)
+	upgrades_changed.emit()
+	save_game()
+	return true
+
+
+func buy_fish_pellet(fish_id: String, cost: int, pack_size: int = 3) -> bool:
+	if aquarium_doubloons < cost:
+		return false
+	aquarium_doubloons -= cost
+	fish_pellets[fish_id] = int(fish_pellets.get(fish_id, 0)) + pack_size
+	doubloons_changed.emit(aquarium_doubloons)
+	upgrades_changed.emit()
+	save_game()
+	return true
+
+
+func consume_fish_pellet(fish_id: String) -> bool:
+	var cur: int = int(fish_pellets.get(fish_id, 0))
+	if cur <= 0:
+		return false
+	fish_pellets[fish_id] = cur - 1
+	upgrades_changed.emit()
+	return true
+
+
+func get_pellet_count(fish_id: String) -> int:
+	return int(fish_pellets.get(fish_id, 0))
+
+
+func get_aquarium_net_radius() -> float:
+	return 1.1 + float(int(aquarium_upgrades.get("wide_net", 0))) * 0.30
+
+
+func get_aquarium_swim_mult() -> float:
+	return 1.0 + float(int(aquarium_upgrades.get("swim_fins", 0))) * 0.18
+
+
+func get_aquarium_basket_cap() -> int:
+	return 4 + int(aquarium_upgrades.get("net_basket", 0)) * 2
 
 
 func is_room_completed(room_id: String) -> bool:
@@ -630,14 +841,21 @@ func save_game() -> void:
 	var data := {
 		"sugar_coins": sugar_coins,
 		"moon_drops": moon_drops,
+		"potion_crystals": potion_crystals,
+		"aquarium_doubloons": aquarium_doubloons,
 		"halloween_sorted": halloween_sorted,
 		"halloween_sets_completed": halloween_sets_completed,
 		"potions_purified": potions_purified,
 		"potions_doses_poured": potions_doses_poured,
 		"vessels_filled_count": vessels_filled_count,
 		"purified_vial_shapes": purified_vial_shapes,
+		"aquarium_sorted": aquarium_sorted,
 		"golden_candies_found": golden_candies_found,
 		"best_combo": best_combo,
+		"shrink_potion_unlocked": shrink_potion_unlocked,
+		"fish_pellets": fish_pellets,
+		"potion_upgrades": potion_upgrades,
+		"aquarium_upgrades": aquarium_upgrades,
 		"trinkets_collected": trinkets_collected,
 		"unlocked_badges": unlocked_badges,
 		"delivered_types": delivered_types,
@@ -679,11 +897,25 @@ func load_game() -> void:
 		return
 	sugar_coins = int(parsed.get("sugar_coins", 0))
 	moon_drops = int(parsed.get("moon_drops", 0))
+	potion_crystals = int(parsed.get("potion_crystals", 0))
+	aquarium_doubloons = int(parsed.get("aquarium_doubloons", 0))
 	halloween_sorted = int(parsed.get("halloween_sorted", 0))
 	halloween_sets_completed = int(parsed.get("halloween_sets_completed", 0))
 	potions_purified = int(parsed.get("potions_purified", 0))
 	potions_doses_poured = int(parsed.get("potions_doses_poured", 0))
 	vessels_filled_count = int(parsed.get("vessels_filled_count", 0))
+	aquarium_sorted = int(parsed.get("aquarium_sorted", 0))
+	shrink_potion_unlocked = bool(parsed.get("shrink_potion_unlocked", false))
+	var fp = parsed.get("fish_pellets", {})
+	fish_pellets = fp if typeof(fp) == TYPE_DICTIONARY else {}
+	var pu = parsed.get("potion_upgrades", {})
+	if typeof(pu) == TYPE_DICTIONARY:
+		for k in potion_upgrades.keys():
+			potion_upgrades[k] = clampi(int(pu.get(k, 0)), 0, int(POTION_UPGRADE_DEFS[k]["max"]))
+	var au = parsed.get("aquarium_upgrades", {})
+	if typeof(au) == TYPE_DICTIONARY:
+		for k in aquarium_upgrades.keys():
+			aquarium_upgrades[k] = clampi(int(au.get(k, 0)), 0, int(AQUARIUM_UPGRADE_DEFS[k]["max"]))
 	purified_vial_shapes.clear()
 	var pvs = parsed.get("purified_vial_shapes", [])
 	if typeof(pvs) == TYPE_ARRAY:
@@ -711,6 +943,8 @@ func load_game() -> void:
 	if typeof(cr) == TYPE_ARRAY:
 		for item in cr:
 			completed_rooms.append(str(item))
+	if completed_rooms.has("potion_pantry"):
+		shrink_potion_unlocked = true
 	unlocked_outfits = ["pajamas", "casual_goth"]
 	var uo = parsed.get("unlocked_outfits", [])
 	if typeof(uo) == TYPE_ARRAY:
@@ -766,11 +1000,20 @@ func has_save_file() -> bool:
 func reset_all_progress() -> void:
 	sugar_coins = 0
 	moon_drops = 0
+	potion_crystals = 0
+	aquarium_doubloons = 0
 	halloween_sorted = 0
 	halloween_sets_completed = 0
 	potions_purified = 0
 	potions_doses_poured = 0
 	vessels_filled_count = 0
+	aquarium_sorted = 0
+	shrink_potion_unlocked = false
+	fish_pellets = {}
+	for k in potion_upgrades.keys():
+		potion_upgrades[k] = 0
+	for k in aquarium_upgrades.keys():
+		aquarium_upgrades[k] = 0
 	purified_vial_shapes.clear()
 	golden_candies_found = 0
 	best_combo = 0
@@ -790,9 +1033,13 @@ func reset_all_progress() -> void:
 	saved_room_state = {}
 	coins_changed.emit(0)
 	moon_drops_changed.emit(0)
+	potion_crystals_changed.emit(0)
+	doubloons_changed.emit(0)
+	shrink_potion_unlocked_changed.emit(false)
 	upgrades_changed.emit()
 	progress_updated.emit(0, halloween_total)
 	potion_progress_updated.emit(0, potions_total)
+	aquarium_progress_updated.emit(0, aquarium_total)
 	trinkets_changed.emit()
 	badges_changed.emit()
 	outfit_changed.emit("pajamas")

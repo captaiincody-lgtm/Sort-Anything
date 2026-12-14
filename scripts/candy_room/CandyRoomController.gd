@@ -201,23 +201,42 @@ func _build_gothic_bedroom_architecture() -> void:
 	_make_static_box(Vector3(14.8, 0.2, 13.8), Vector3(0.0, -0.1, 0.0), brick_mat)
 	_make_static_box(Vector3(14.8, 0.2, 13.8), Vector3(0.0, 4.5, 0.0), ceil_mat)
 
-	# Perimeter walls (clean continuous vertical UV!)
-	_make_static_box(Vector3(0.2, 4.6, 13.8), Vector3(7.3, 2.2, 0.0), wall_mat)
+	# East wall (x = 7.3) with real physical Mouse-Hole cutout at z = -2.8 (Bramble's den: z = -2.93..-2.67, y = 0..0.24)!
+	_make_static_box(Vector3(0.2, 4.6, 3.97), Vector3(7.3, 2.2, -4.915), wall_short_mat) # z = -6.90 .. -2.93
+	_make_static_box(Vector3(0.2, 4.6, 9.57), Vector3(7.3, 2.2,  2.115), wall_mat)       # z = -2.67 .. +6.90
+	_make_static_box(Vector3(0.2, 4.26, 0.26), Vector3(7.3, 2.37, -2.80), wall_win_mat) # above Bramble's hole (y = 0.24..4.50)
+
+	# North & South walls
 	_make_static_box(Vector3(14.8, 4.6, 0.2), Vector3(0.0, 2.2, -6.8), wall_mat)
 	_make_static_box(Vector3(14.8, 4.6, 0.2), Vector3(0.0, 2.2, 6.8), wall_mat)
 
-	# West wall with Delivery Window cutout
-	_make_static_box(Vector3(0.2, 4.6, 5.95), Vector3(-7.3, 2.2, -3.82), wall_short_mat)
-	_make_static_box(Vector3(0.2, 4.6, 5.55), Vector3(-7.3, 2.2, 4.02), wall_short_mat)
-	_make_static_box(Vector3(0.2, 0.96, 2.2), Vector3(-7.3, 0.48, 0.2), wall_win_mat)
-	_make_static_box(Vector3(0.2, 1.55, 2.2), Vector3(-7.3, 3.72, 0.2), wall_win_mat)
+	# West wall (x = -7.3) with Delivery Window cutout AND real physical Mouse-Hole cutouts at z = -2.5 (Pip) & z = 3.6 (Cheddar)!
+	_make_static_box(Vector3(0.2, 4.6, 4.27), Vector3(-7.3, 2.2, -4.765), wall_short_mat) # z = -6.90 .. -2.63
+	_make_static_box(Vector3(0.2, 4.26, 0.26), Vector3(-7.3, 2.37, -2.50), wall_win_mat)  # above Pip's hole (y = 0.24..4.50)
+	_make_static_box(Vector3(0.2, 4.6, 1.47), Vector3(-7.3, 2.2, -1.635), wall_short_mat) # z = -2.37 .. -0.90
+	_make_static_box(Vector3(0.2, 0.96, 2.2), Vector3(-7.3, 0.48, 0.2), wall_win_mat)     # below Delivery Window
+	_make_static_box(Vector3(0.2, 1.55, 2.2), Vector3(-7.3, 3.72, 0.2), wall_win_mat)     # above Delivery Window
+	_make_static_box(Vector3(0.2, 4.6, 2.17), Vector3(-7.3, 2.2,  2.385), wall_short_mat) # z = +1.30 .. +3.47
+	_make_static_box(Vector3(0.2, 4.26, 0.26), Vector3(-7.3, 2.37, 3.60), wall_win_mat)   # above Cheddar's hole (y = 0.24..4.50)
+	_make_static_box(Vector3(0.2, 4.6, 3.17), Vector3(-7.3, 2.2,  5.315), wall_short_mat) # z = +3.73 .. +6.90
 
-	# Physical 3D dark-wood Baseboards & Crown Molding all around the bedroom!
-	for y_trim in [0.10, 4.34]:
-		_make_decor_box(Vector3(14.4, 0.16, 0.10), Vector3(0.0, y_trim, -6.66), trim_mat)
-		_make_decor_box(Vector3(14.4, 0.16, 0.10), Vector3(0.0, y_trim, 6.66), trim_mat)
-		_make_decor_box(Vector3(0.10, 0.16, 13.4), Vector3(7.16, y_trim, 0.0), trim_mat)
-		_make_decor_box(Vector3(0.10, 0.16, 13.4), Vector3(-7.16, y_trim, 0.0), trim_mat)
+	# Physical 3D dark-wood Baseboards & Crown Molding (split cleanly around the 3 mouse-holes so every opening is 100% visible!)
+	_make_decor_box(Vector3(14.4, 0.16, 0.10), Vector3(0.0, 0.10, -6.66), trim_mat)
+	_make_decor_box(Vector3(14.4, 0.16, 0.10), Vector3(0.0, 0.10,  6.66), trim_mat)
+	_make_decor_box(Vector3(14.4, 0.16, 0.10), Vector3(0.0, 4.34, -6.66), trim_mat)
+	_make_decor_box(Vector3(14.4, 0.16, 0.10), Vector3(0.0, 4.34,  6.66), trim_mat)
+	_make_decor_box(Vector3(0.10, 0.16, 13.4), Vector3( 7.16, 4.34, 0.0), trim_mat)
+	_make_decor_box(Vector3(0.10, 0.16, 13.4), Vector3(-7.16, 4.34, 0.0), trim_mat)
+	# East baseboard split around z = -2.8
+	_make_decor_box(Vector3(0.10, 0.16, 3.74), Vector3( 7.16, 0.10, -4.83), trim_mat)
+	_make_decor_box(Vector3(0.10, 0.16, 9.32), Vector3( 7.16, 0.10,  2.02), trim_mat)
+	# West baseboard split around z = -2.5 and z = +3.6
+	_make_decor_box(Vector3(0.10, 0.16, 4.04), Vector3(-7.16, 0.10, -4.68), trim_mat)
+	_make_decor_box(Vector3(0.10, 0.16, 5.80), Vector3(-7.16, 0.10,  0.55), trim_mat)
+	_make_decor_box(Vector3(0.10, 0.16, 2.94), Vector3(-7.16, 0.10,  5.23), trim_mat)
+
+	# Build 3 tiny connected secret mouse-den rooms behind each mouse-hole (explorable when Alice shrinks with [1]!)
+	_build_mouse_hole_secret_rooms(trim_mat, wall_short_mat)
 
 	# Cozy shaggy Halloween bedroom rug in the middle of the brick floor!
 	var rug_mat := AssetHelper.make_pixel_material("res://assets/textures/props/halloween_rug.png", 0.95, Vector3(1.0, 1.0, 1.0))
@@ -228,6 +247,53 @@ func _build_gothic_bedroom_architecture() -> void:
 	rug.mesh = rm
 	rug.position = Vector3(-0.6, 0.008, 1.2)
 	add_child(rug)
+
+
+func _build_mouse_hole_secret_rooms(wood_mat: Material, wall_mat: Material) -> void:
+	"""Tiny enclosed mouse-den rooms connected directly behind Pip, Cheddar & Bramble's wall mouse-holes.
+	Visible dimly through the open arched holes, and fully walkable once Alice drinks the Shrinking Elixir [1]!"""
+	var dens := [
+		{"name": "PipDen",     "side": -1.0, "z": -2.5, "scrawl": "she fits in here too"},
+		{"name": "CheddarDen", "side": -1.0, "z":  3.6, "scrawl": "dont look behind you"},
+		{"name": "BrambleDen", "side":  1.0, "z": -2.8, "scrawl": "i hid the key under the boards"},
+	]
+	for d in dens:
+		var side: float = float(d["side"])
+		var dz: float = float(d["z"])
+		var cx := side * 8.05
+		var rw := 1.30
+		var rh := 0.85
+		var rd := 1.28
+
+		# Floor, ceiling, back wall & side walls
+		_make_static_box(Vector3(rw + 0.3, 0.12, rd + 0.2), Vector3(cx, -0.06, dz), wood_mat)
+		_make_static_box(Vector3(rw + 0.3, 0.12, rd + 0.2), Vector3(cx, rh + 0.06, dz), wood_mat)
+		_make_static_box(Vector3(0.12, rh + 0.1, rd + 0.2), Vector3(cx + side * (rw * 0.5 + 0.04), rh * 0.5, dz), wall_mat)
+		_make_static_box(Vector3(rw + 0.2, rh + 0.1, 0.12), Vector3(cx, rh * 0.5, dz - rd * 0.5), wall_mat)
+		_make_static_box(Vector3(rw + 0.2, rh + 0.1, 0.12), Vector3(cx, rh * 0.5, dz + rd * 0.5), wall_mat)
+
+		# Tiny warm candlelit spool table with cheese wedge inside the den
+		var spool := AssetHelper.instantiate_glb("res://assets/models/props/mouse_spool_table.glb", Vector3(1.15, 1.15, 1.15))
+		spool.position = Vector3(cx + side * 0.18, 0.0, dz - 0.18)
+		add_child(spool)
+
+		var den_light := OmniLight3D.new()
+		den_light.position = Vector3(cx + side * 0.10, 0.36, dz)
+		den_light.light_color = Color(1.0, 0.72, 0.38)
+		den_light.light_energy = 0.65
+		den_light.omni_range = 1.65
+		add_child(den_light)
+
+		# Subtle creepy miniature wall scrawl inside each tiny room for shrunken Alice!
+		var lbl := Label3D.new()
+		lbl.text = str(d["scrawl"])
+		lbl.position = Vector3(cx + side * (rw * 0.44), 0.24, dz + 0.05)
+		lbl.rotation_degrees.y = -90.0 if side > 0.0 else 90.0
+		lbl.font_size = 20
+		lbl.pixel_size = 0.0018
+		lbl.modulate = Color(0.72, 0.10, 0.14, 0.90)
+		lbl.shaded = false
+		add_child(lbl)
 
 
 func _build_detailed_coffered_ceiling() -> void:

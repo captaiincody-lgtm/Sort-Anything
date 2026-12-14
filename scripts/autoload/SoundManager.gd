@@ -165,6 +165,12 @@ func _load_streams() -> void:
 		"alice_sniffle_0", "alice_sniffle_1",
 		"candy_jar_drop_0", "candy_jar_drop_1", "candy_jar_drop_2",
 		"candy_jar_drop_3", "candy_jar_drop_4", "candy_jar_drop_5",
+		"cat_purr_0", "cat_purr_1",
+		"water_splash_in", "water_splash_out",
+		"bubble_pop_0", "bubble_pop_1",
+		"net_swoosh", "fish_catch", "pellet_plop",
+		"wizard_laugh", "wizard_tornado", "wizard_smoke_sigh",
+		"shrink_sip", "shrink_down", "grow_up",
 	]
 	for n in names:
 		var path := "res://assets/audio/%s.wav" % n
@@ -262,6 +268,11 @@ func play_candy_jar_drop() -> void:
 		play_sfx(key, randf_range(0.93, 1.08), randf_range(-5.2, -3.2))
 	else:
 		play_sfx("jar_clink", randf_range(0.92, 1.10), -4.5)
+
+
+func play_cat_purr(vol_db: float = -6.0) -> void:
+	var key := _pick_variation("cat_purr", 2)
+	play_sfx(key, randf_range(0.95, 1.06), vol_db)
 
 
 func play_jar_combo(_combo: int = 0) -> void:
