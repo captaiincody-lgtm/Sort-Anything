@@ -23,6 +23,7 @@ const DOOR_TABLE_POS := Vector3(1.55, 0.0, 7.62)
 var _player: FirstPersonController
 var _pause_ui: PauseSettingsUI
 var _binder_ui: TrinketBinderUI
+var _phone: CellPhoneHUD
 var _shop_ui: PotionShopUI
 var _wizard_event: EvilWizardEvent
 var _pixel_overlay: ColorRect
@@ -80,6 +81,9 @@ var _last_hovered_vial: PotionVial = null
 var _is_paused: bool = false
 var _ui_open: bool = false
 var _room_completed_triggered: bool = false
+var _state_dirty: bool = false
+var _autosave_t: float = 0.0
+const AUTOSAVE_INTERVAL := 15.0
 var _wizard_timer: float = 135.0
 var _floor_vial_spots: Array[Vector3] = []
 
@@ -92,13 +96,14 @@ func _ready() -> void:
 	_build_door_cigarette_table_and_mochi()
 	_spawn_mixed_and_empty_vials()
 	_build_giant_collector_vials()
+	_restore_saved_state()
 	_setup_player()
 	_setup_held_vial_viewmodels()
 	_setup_evil_wizard()
 	_setup_ui()
 
 	GameState.settings_changed.connect(_sync_pixel_shader)
-	GameState.potion_crystals_changed.connect(func(_c): _update_hud_counters())
+	GameState.potion_crystals_changed.connect(func(_c): _update_hud_counters(); _phone.refresh_badge())
 	GameState.upgrades_changed.connect(_on_upgrades_changed)
 	GameState.badge_unlocked.connect(func(b: Dictionary):
 		_show_toast("★ Badge Unlocked: %s %s ★" % [str(b.get("icon", "★")), str(b.get("name", ""))], 3.8)
@@ -107,7 +112,7 @@ func _ready() -> void:
 	_on_upgrades_changed()
 	_update_hud_counters()
 	_refresh_held_viewmodels()
-	_show_toast("Welcome to the Potion Library! Hold 2 vials ([Mouse Wheel] Swap) • [LMB] Pour Right Hand • [T] Crystal Shop!", 5.2)
+	_show_toast("Welcome to the Potion Library! Hold 2 vials ([Mouse Wheel] Swap) • [LMB] Pour Right Hand • [T] Phone Shop!", 5.2)
 
 
 func _setup_environment() -> void:
@@ -275,18 +280,7 @@ func _build_cozy_library_architecture() -> void:
 	dcol.shape = dbox
 	dcol.position = Vector3(0.0, 1.3, 0.0)
 	door.add_child(dcol)
-	door.add_child(AssetHelper.instantiate_glb("res://assets/models/props/potion_pantry_door.glb", Vector3.ONE))
-
-	var dlbl := Label3D.new()
-	dlbl.text = "← BACK TO HALLWAY"
-	dlbl.position = Vector3(0.0, 2.84, 0.18)
-	dlbl.font_size = 22
-	dlbl.pixel_size = 0.0042
-	dlbl.modulate = Color(1.0, 0.90, 0.72)
-	dlbl.outline_modulate = Color(0.14, 0.07, 0.04)
-	dlbl.outline_size = 6
-	dlbl.shaded = false
-	door.add_child(dlbl)
+	DoorDesign.mount(door, "potion_pantry", "BACK TO THE HALLWAY", "", Color("c886ff"))
 	add_child(door)
 
 
@@ -555,6 +549,62 @@ func _build_giant_collector_vials() -> void:
 	add_child(banner)
 
 
+func _restore_saved_state() -> void:
+	"""Re-applies saved vessel claims/fills and every vial's contents & resting spot from GameState."""
+	var st: Dictionary = GameState.potion_room_state
+	var vessels = st.get("vessels", [])
+	if typeof(vessels) == TYPE_ARRAY:
+		for gi in range(mini((vessels as Array).size(), _giant_vials.size())):
+			var entry = vessels[gi]
+			if typeof(entry) != TYPE_DICTIONARY:
+				continue
+			var gv := _giant_vials[gi]
+			var p_type := int(entry.get("type", -1))
+			if p_type >= 0 and p_type < PotionCatalog.POTIONS.size() and not _is_color_claimed_by_other_vessel(p_type, gv):
+				gv.assign_type(p_type)
+				gv.add_purified_potion(clampi(int(entry.get("filled", 0)), 0, gv.target_count))
+	var vials = st.get("vials", [])
+	# Vials spawn deterministically, so saved entries line up by index. Skip if the layout changed.
+	if typeof(vials) == TYPE_ARRAY and (vials as Array).size() == _vials.size():
+		for vi in range(_vials.size()):
+			var entry = vials[vi]
+			if typeof(entry) != TYPE_DICTIONARY:
+				continue
+			var v := _vials[vi]
+			var ls = entry.get("layers", [])
+			if typeof(ls) == TYPE_ARRAY:
+				v.layers.clear()
+				for c in ls:
+					var ci := int(c)
+					if ci >= 0 and ci < PotionCatalog.POTIONS.size() and v.layers.size() < v.max_layers:
+						v.layers.append(ci)
+				v.refresh_visuals()
+			var hp = entry.get("home", null)
+			if typeof(hp) == TYPE_ARRAY and (hp as Array).size() >= 3:
+				var pos := Vector3(float(hp[0]), float(hp[1]), float(hp[2]))
+				v.home_position = pos
+				v.stand_upright_at(pos)
+	_room_completed_triggered = GameState.completed_rooms.has("potion_pantry")
+
+
+func _save_room_state(write_to_disk: bool = true) -> void:
+	var vessels: Array = []
+	for gv in _giant_vials:
+		vessels.append({"type": gv.potion_type, "filled": gv.filled_count})
+	var vials: Array = []
+	for v in _vials:
+		if not is_instance_valid(v):
+			vials.append({})
+			continue
+		var hp := v.home_position
+		vials.append({"layers": Array(v.layers), "home": [snappedf(hp.x, 0.001), snappedf(hp.y, 0.001), snappedf(hp.z, 0.001)]})
+	GameState.potion_room_state = {"vessels": vessels, "vials": vials}
+	_state_dirty = false
+	_autosave_t = 0.0
+	if write_to_disk:
+		GameState.save_game()
+
+
 func _spawn_scattered_floor_vials() -> void:
 	_floor_vial_spots.clear()
 	var spots := [
@@ -709,9 +759,19 @@ func _refresh_held_viewmodels() -> void:
 	_sync_hand_vm(_right_vial, _vm_right_root, _vm_right_shapes, _vm_right_mats)
 	_sync_hand_vm(_left_vial, _vm_left_root, _vm_left_shapes, _vm_left_mats)
 
-	var pure_col := _right_vial.top_color() if (_right_vial != null and _right_vial.is_purified()) else -1
+	# Highlight every vessel either hand's purified potion can go into (its claimed vessel,
+	# or any empty vessel if that color hasn't claimed one yet).
+	var held_pure: Array[int] = []
+	for hv in [_right_vial, _left_vial]:
+		if hv != null and hv.is_purified():
+			held_pure.append(hv.top_color())
 	for gv in _giant_vials:
-		gv.set_match_highlight(pure_col >= 0 and gv.potion_type == pure_col)
+		var lit := false
+		for pc in held_pure:
+			if _vessel_accepts_color(gv, pc):
+				lit = true
+				break
+		gv.set_match_highlight(lit)
 
 	_refresh_valid_pour_hints()
 
@@ -894,6 +954,17 @@ func _setup_ui() -> void:
 	_binder_ui.binder_closed.connect(_close_modals)
 	add_child(_binder_ui)
 
+	# Alice's cell phone: [T] pulls it out to order from this room's shop anywhere!
+	_phone = CellPhoneHUD.new()
+	_phone.accent = Color(0.68, 0.32, 0.98)
+	_phone.can_afford_fn = func() -> bool:
+		for k in GameState.POTION_UPGRADE_DEFS.keys():
+			var cost := GameState.get_potion_upgrade_cost(k)
+			if cost >= 0 and GameState.potion_crystals >= cost:
+				return true
+		return false
+	add_child(_phone)
+
 	_shop_ui = PotionShopUI.new()
 	_shop_ui.shop_closed.connect(_close_modals)
 	add_child(_shop_ui)
@@ -902,7 +973,7 @@ func _setup_ui() -> void:
 	_pause_ui.resume_requested.connect(_close_pause)
 	_pause_ui.return_hallway_requested.connect(func():
 		_close_pause()
-		GameState.save_game()
+		_save_room_state()
 		SoundManager.play_sfx("door_open", 0.92, -2.0)
 		exit_to_hallway_requested.emit()
 	)
@@ -924,6 +995,8 @@ func _sync_pixel_shader() -> void:
 
 
 func _on_upgrades_changed() -> void:
+	if _phone != null:
+		_phone.refresh_badge()
 	if _cig_pack_node:
 		_cig_pack_node.visible = GameState.has_wizard_cigarettes()
 	if _player:
@@ -958,6 +1031,8 @@ func _update_hud_counters() -> void:
 
 
 func _close_modals() -> void:
+	if _phone != null:
+		_phone.put_away()
 	_ui_open = false
 	_binder_ui.visible = false
 	_shop_ui.visible = false
@@ -965,14 +1040,22 @@ func _close_modals() -> void:
 	_player.set_mouse_captured(true)
 
 
-func _open_shop() -> void:
+func _open_shop(via_phone: bool = false) -> void:
+	if via_phone and _phone != null:
+		_phone.pull_out()
 	_ui_open = true
 	_player.input_locked = true
 	_player.set_mouse_captured(false)
 	_shop_ui.open_shop()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree():
+		_save_room_state()
+
+
 func _open_pause() -> void:
+	_save_room_state(false) # fresh snapshot so "Save & Quit Desktop" keeps this room's progress
 	_is_paused = true
 	_player.input_locked = true
 	_player.set_mouse_captured(false)
@@ -1018,7 +1101,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _shop_ui.visible:
 				_close_modals()
 			elif not _ui_open:
-				_open_shop()
+				_open_shop(true)
 			get_viewport().set_input_as_handled()
 		elif kc == KEY_TAB and not _is_paused:
 			if _binder_ui.visible:
@@ -1071,6 +1154,7 @@ func _place_right_vial_at(pos: Vector3) -> void:
 		return
 	_right_vial.home_position = pos
 	_right_vial.stand_upright_at(pos)
+	_state_dirty = true
 	_right_vial.set_held_state(false)
 	_right_vial = null
 	SoundManager.play_sfx("jar_clink", 0.94, -6.0)
@@ -1083,6 +1167,7 @@ func _pour_right_into_vial(target: PotionVial) -> void:
 	var color_poured := _right_vial.top_color()
 	var moved := target.pour_from(_right_vial)
 	if moved > 0:
+		_state_dirty = true
 		_pour_anim_t = 1.0
 		_undo_stack.append({"src": _right_vial, "dst": target, "count": moved, "color": color_poured})
 		if _undo_stack.size() > 25:
@@ -1124,6 +1209,7 @@ func _undo_last_pour() -> void:
 		if not dst.layers.is_empty() and dst.layers[dst.layers.size() - 1] == col and src.layers.size() < src.max_layers:
 			dst.layers.pop_back()
 			src.layers.append(col)
+	_state_dirty = true
 	src.refresh_visuals()
 	dst.refresh_visuals()
 	SoundManager.play_sfx("potion_pour", 0.82, -5.0)
@@ -1131,25 +1217,59 @@ func _undo_last_pour() -> void:
 	_refresh_held_viewmodels()
 
 
-func _dump_right_into_giant_vessel(gv: GiantCollectorVial) -> void:
-	if _right_vial == null or gv == null:
+func _is_color_claimed_by_other_vessel(color_idx: int, exclude: GiantCollectorVial) -> bool:
+	for other in _giant_vials:
+		if other != exclude and other.potion_type == color_idx:
+			return true
+	return false
+
+
+func _vessel_accepts_color(gv: GiantCollectorVial, color_idx: int) -> bool:
+	if gv == null or color_idx < 0 or gv.is_complete():
+		return false
+	if gv.is_assigned():
+		return gv.potion_type == color_idx
+	return not _is_color_claimed_by_other_vessel(color_idx, gv)
+
+
+func _pick_vial_for_vessel(gv: GiantCollectorVial) -> PotionVial:
+	"""Returns whichever held vial (Right first, then Left) is purified and can go into this vessel."""
+	for hv in [_right_vial, _left_vial]:
+		if hv != null and hv.is_purified() and _vessel_accepts_color(gv, hv.top_color()):
+			return hv
+	return null
+
+
+func _dump_into_giant_vessel(gv: GiantCollectorVial) -> void:
+	if gv == null or (_right_vial == null and _left_vial == null):
 		return
-	if not _right_vial.is_purified():
+	if gv.is_complete():
+		_show_toast("%s Vessel is already 100%% complete!" % PotionCatalog.get_potion_name(gv.potion_type), 2.2)
+		return
+	var src := _pick_vial_for_vessel(gv)
+	if src == null:
 		SoundManager.play_sfx("door_knock", 0.85, -8.0)
-		_show_toast("Fill your RIGHT-hand %s completely (%d/%d) with one color first!" % [_right_vial.shape_name, _right_vial.layers.size(), _right_vial.max_layers], 2.5)
+		var any_pure := false
+		for hv in [_right_vial, _left_vial]:
+			if hv != null and hv.is_purified():
+				any_pure = true
+		if not any_pure:
+			var hv: PotionVial = _right_vial if _right_vial != null else _left_vial
+			_show_toast("Fill your %s completely (%d/%d) with one color first!" % [hv.shape_name, hv.layers.size(), hv.max_layers], 2.5)
+		elif gv.is_assigned():
+			_show_toast("This vessel holds %s! Bring your potion to its own vessel or an empty one." % PotionCatalog.get_potion_name(gv.potion_type), 2.6)
+		else:
+			_show_toast("That potion already has its own vessel! Pour it there instead.", 2.4)
 		return
-	if _right_vial.top_color() != gv.potion_type:
-		SoundManager.play_sfx("door_knock", 0.85, -8.0)
-		_show_toast("Wrong Giant Vessel! Bring %s to its matching glowing vessel." % PotionCatalog.get_potion_name(_right_vial.top_color()), 2.4)
-		return
-	var doses := _right_vial.layers.size()
+	if not gv.is_assigned():
+		gv.assign_type(src.top_color())
+	var doses := src.layers.size()
 	var added := gv.add_purified_potion(doses)
 	if added <= 0:
-		_show_toast("%s Vessel is already 100% complete!" % PotionCatalog.get_potion_name(gv.potion_type), 2.2)
 		return
 	_pour_anim_t = 1.0
-	GameState.record_potion_shape_purified(_right_vial.shape_id)
-	_right_vial.empty_all()
+	GameState.record_potion_shape_purified(src.shape_id)
+	src.empty_all()
 	_undo_stack.clear()
 	var reward := int(round(float(25 * added) * GameState.get_potion_crystal_mult()))
 	GameState.add_potion_crystals(reward)
@@ -1158,6 +1278,7 @@ func _dump_right_into_giant_vessel(gv: GiantCollectorVial) -> void:
 	_show_toast("★ Poured %d doses of %s! (+%d Crystals) ★" % [added, PotionCatalog.get_potion_name(gv.potion_type), reward], 3.0)
 	_refresh_held_viewmodels()
 	_update_hud_counters()
+	_save_room_state()
 
 
 func _update_mochi(delta: float) -> void:
@@ -1229,6 +1350,10 @@ func _step_mochi_swipe(delta: float) -> float:
 
 func _process(delta: float) -> void:
 	_wave_t += delta
+	if _state_dirty:
+		_autosave_t += delta
+		if _autosave_t >= AUTOSAVE_INTERVAL:
+			_save_room_state()
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:
@@ -1307,6 +1432,7 @@ func _process(delta: float) -> void:
 		_hud_prompt.text = "Return to Hallway"
 		_hud_sub.text = "[E / LMB] Exit Alchemist's Potion Library"
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			_save_room_state()
 			SoundManager.play_sfx("door_open", 1.0, -2.0)
 			exit_to_hallway_requested.emit()
 		return
@@ -1376,21 +1502,26 @@ func _process(delta: float) -> void:
 	# 3. Aiming at one of the 8 Giant Collector Vessels!
 	if col and col.has_meta("giant_vial"):
 		var gv: GiantCollectorVial = col.get_meta("giant_vial")
-		var pname := PotionCatalog.get_potion_name(gv.potion_type)
+		var pname := PotionCatalog.get_potion_name(gv.potion_type) if gv.is_assigned() else "Empty Vessel"
+		var usable := _pick_vial_for_vessel(gv)
 		_prompt_panel.visible = true
 		_hud_prompt.text = "%s (%d/%d doses)" % [pname, gv.filled_count, gv.target_count]
 		if gv.is_complete():
 			_hud_sub.text = "★ Vessel 100% Complete! ★"
-		elif _right_vial != null and _right_vial.is_purified() and _right_vial.top_color() == gv.potion_type:
-			_hud_sub.text = "[LMB] Dump Pure %s from Right Hand (+%d doses)!" % [pname, _right_vial.layers.size()]
-		elif _right_vial != null:
-			_hud_sub.text = "Hold a purified %s vial in your RIGHT hand ([Scroll] Swap)" % pname
+		elif usable != null:
+			var hand_name := "Right" if usable == _right_vial else "Left"
+			var verb := "Dump" if gv.is_assigned() else "Claim with"
+			_hud_sub.text = "[LMB] %s Pure %s from %s Hand (+%d doses)!" % [verb, PotionCatalog.get_potion_name(usable.top_color()), hand_name, usable.layers.size()]
+		elif not gv.is_assigned():
+			_hud_sub.text = "Pour any purified potion here to claim this vessel!"
+		elif _right_vial != null or _left_vial != null:
+			_hud_sub.text = "Hold a purified %s vial in either hand" % pname
 		else:
 			_hud_sub.text = "Purify a full vial of %s and pour it here!" % pname
 
-		if _right_vial != null:
+		if _right_vial != null or _left_vial != null:
 			if Input.is_action_just_pressed("primary_action"):
-				_dump_right_into_giant_vessel(gv)
+				_dump_into_giant_vessel(gv)
 			elif Input.is_action_just_pressed("secondary_action") or Input.is_action_just_pressed("drop_candy"):
 				_return_right_vial_home()
 		return

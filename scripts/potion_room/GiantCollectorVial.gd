@@ -2,10 +2,14 @@ class_name GiantCollectorVial
 extends StaticBody3D
 
 ## Giant Stylized Apothecary Collector Vessel (Heart, Serpent, Crescent, Spire, Sunburst, Chalice, Prism, Skull)!
-## Accepts purified vials of its matching potion color, rising smoothly with glowing arcane liquid,
-## and sparkles prominently in its matching color whenever Alice holds a matching purified vial!
+## Starts EMPTY & unclaimed: the first purified potion poured in claims the vessel for that color
+## (just like the Candy Jars!). After that it only accepts its claimed color, rises with glowing
+## arcane liquid, and sparkles whenever Alice holds a matching purified vial!
 
-var potion_type: int = 0
+const UNASSIGNED_COLOR := Color(0.82, 0.78, 0.92)
+
+var potion_type: int = -1 # -1 = unclaimed; set by the first purified potion poured in
+var shape_idx: int = 0 # which ornate vessel model this pedestal uses (cosmetic only)
 var filled_count: int = 0
 var target_count: int = 4
 
@@ -13,19 +17,23 @@ var _fill_mesh: MeshInstance3D
 var _glow_ring: MeshInstance3D
 var _sparkle_particles: CPUParticles3D
 var _label_3d: Label3D
+var _fill_mat: StandardMaterial3D
+var _ring_mat: StandardMaterial3D
+var _sparkle_mat: StandardMaterial3D
 var _highlight_active: bool = false
 
 
-func setup(p_type: int, world_pos: Vector3, rot_y_deg: float = 0.0, target: int = 4) -> void:
-	potion_type = p_type
+func setup(p_shape_idx: int, world_pos: Vector3, rot_y_deg: float = 0.0, target: int = 4) -> void:
+	shape_idx = p_shape_idx
+	potion_type = -1
 	target_count = target
 	position = world_pos
 	rotation_degrees.y = rot_y_deg
 	collision_layer = 1 | 4
 	set_meta("giant_vial", self)
 
-	var info := PotionCatalog.get_by_index(p_type)
-	var pcol: Color = info["color"]
+	var info := PotionCatalog.get_by_index(p_shape_idx)
+	var pcol := UNASSIGNED_COLOR
 
 	var col := CollisionShape3D.new()
 	var cyl := CylinderShape3D.new()
@@ -45,13 +53,13 @@ func setup(p_type: int, world_pos: Vector3, rot_y_deg: float = 0.0, target: int 
 	fcyl.top_radius = 0.165
 	fcyl.bottom_radius = 0.145
 	fcyl.height = 0.56
-	var fmat := StandardMaterial3D.new()
-	fmat.albedo_color = pcol
-	fmat.emission_enabled = true
-	fmat.emission = pcol
-	fmat.emission_energy_multiplier = 1.35
-	fmat.roughness = 0.12
-	fcyl.material = fmat
+	_fill_mat = StandardMaterial3D.new()
+	_fill_mat.albedo_color = pcol
+	_fill_mat.emission_enabled = true
+	_fill_mat.emission = pcol
+	_fill_mat.emission_energy_multiplier = 1.35
+	_fill_mat.roughness = 0.12
+	fcyl.material = _fill_mat
 	_fill_mesh.mesh = fcyl
 	_fill_mesh.position = Vector3(0.0, 0.14, 0.0)
 	_fill_mesh.visible = false
@@ -62,10 +70,10 @@ func setup(p_type: int, world_pos: Vector3, rot_y_deg: float = 0.0, target: int 
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.28
 	tm.outer_radius = 0.36
-	var gmat := StandardMaterial3D.new()
-	gmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	gmat.albedo_color = pcol.lerp(Color.WHITE, 0.25)
-	tm.material = gmat
+	_ring_mat = StandardMaterial3D.new()
+	_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_ring_mat.albedo_color = pcol.lerp(Color.WHITE, 0.25)
+	tm.material = _ring_mat
 	_glow_ring.mesh = tm
 	_glow_ring.position = Vector3(0.0, 0.025, 0.0)
 	_glow_ring.visible = false
@@ -87,10 +95,10 @@ func setup(p_type: int, world_pos: Vector3, rot_y_deg: float = 0.0, target: int 
 	sm.radius = 0.018
 	sm.radial_segments = 6
 	sm.rings = 4
-	var smat := StandardMaterial3D.new()
-	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	smat.albedo_color = pcol.lerp(Color.WHITE, 0.30)
-	sm.material = smat
+	_sparkle_mat = StandardMaterial3D.new()
+	_sparkle_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_sparkle_mat.albedo_color = pcol.lerp(Color.WHITE, 0.30)
+	sm.material = _sparkle_mat
 	_sparkle_particles.mesh = sm
 	_sparkle_particles.emitting = false
 	add_child(_sparkle_particles)
@@ -114,8 +122,26 @@ func is_complete() -> bool:
 	return filled_count >= target_count
 
 
+func is_assigned() -> bool:
+	return potion_type >= 0
+
+
+func assign_type(p_type: int) -> void:
+	"""Claims this vessel for a potion color and recolors its liquid, ring, sparkles & label."""
+	if potion_type == p_type:
+		return
+	potion_type = p_type
+	var pcol := PotionCatalog.get_color(p_type) if p_type >= 0 else UNASSIGNED_COLOR
+	_fill_mat.albedo_color = pcol
+	_fill_mat.emission = pcol
+	_ring_mat.albedo_color = pcol.lerp(Color.WHITE, 0.25)
+	_sparkle_mat.albedo_color = pcol.lerp(Color.WHITE, 0.30)
+	_label_3d.modulate = pcol.lerp(Color.WHITE, 0.45)
+	_refresh_visuals()
+
+
 func add_purified_potion(doses: int = 4) -> int:
-	if is_complete() or doses <= 0:
+	if is_complete() or doses <= 0 or potion_type < 0:
 		return 0
 	var added := mini(doses, target_count - filled_count)
 	filled_count += added
@@ -139,6 +165,12 @@ func _process(delta: float) -> void:
 
 
 func _refresh_visuals() -> void:
+	if potion_type < 0:
+		_label_3d.text = "Empty Vessel\nPour any purified potion!"
+		_fill_mesh.visible = false
+		if _sparkle_particles:
+			_sparkle_particles.emitting = _highlight_active
+		return
 	var info := PotionCatalog.get_by_index(potion_type)
 	if is_complete():
 		_label_3d.text = "★ %s ★\nCOMPLETE!" % info["name"]

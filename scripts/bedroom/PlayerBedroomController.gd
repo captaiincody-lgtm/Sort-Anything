@@ -303,29 +303,7 @@ func _build_bedroom_architecture() -> void:
 	dcol.shape = dbox
 	dcol.position = Vector3(0.0, 1.25, 0.0)
 	door.add_child(dcol)
-	door.add_child(AssetHelper.instantiate_glb("res://assets/models/props/hallway_door.glb", Vector3.ONE))
-
-	# Vibrant Hot-Pink trim bar & 3D sign above Alice's bedroom door
-	var pink_trim := StandardMaterial3D.new()
-	pink_trim.albedo_color = HOT_PINK
-	var bar := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(1.55, 0.12, 0.16)
-	bm.material = pink_trim
-	bar.mesh = bm
-	bar.position = Vector3(0.0, 2.52, 0.05)
-	door.add_child(bar)
-
-	var sign_lbl := Label3D.new()
-	sign_lbl.text = "ALICE'S ROOM  →  HALLWAY"
-	sign_lbl.position = Vector3(0.0, 2.75, 0.12)
-	sign_lbl.font_size = 22
-	sign_lbl.pixel_size = 0.0040
-	sign_lbl.modulate = Color(1.0, 0.86, 0.94)
-	sign_lbl.outline_modulate = Color(0.14, 0.05, 0.18)
-	sign_lbl.outline_size = 6
-	sign_lbl.shaded = false
-	door.add_child(sign_lbl)
+	DoorDesign.mount(door, "player_bedroom", "TO THE HALLWAY", "", HOT_PINK)
 	add_child(door)
 
 

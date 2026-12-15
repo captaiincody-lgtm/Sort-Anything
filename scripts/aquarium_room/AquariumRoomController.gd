@@ -30,6 +30,7 @@ const FISH_SHADER_PATH := "res://assets/shaders/fish_swim.gdshader"
 var _player: FirstPersonController
 var _pause_ui: PauseSettingsUI
 var _binder_ui: TrinketBinderUI
+var _phone: CellPhoneHUD
 var _shop_ui: AquariumShopUI
 var _pixel_overlay: ColorRect
 var _underwater_tint: ColorRect
@@ -81,18 +82,19 @@ func _ready() -> void:
 	_build_grand_mermaid_gallery_hall()
 	_build_giant_back_wall_aquarium_and_ladders()
 	_build_ten_crystal_exhibit_aquariums()
+	_restore_saved_state()
 	_spawn_fifty_schooling_fish()
 	_setup_player()
 	_setup_net_splash_and_drip_fx()
 	_setup_ui()
 
 	GameState.settings_changed.connect(_sync_pixel_shader)
-	GameState.doubloons_changed.connect(func(_d): _update_hud_counters())
+	GameState.doubloons_changed.connect(func(_d): _update_hud_counters(); if _phone != null: _phone.refresh_badge())
 	GameState.upgrades_changed.connect(_on_upgrades_changed)
 	_sync_pixel_shader()
 	_on_upgrades_changed()
 	_update_hud_counters()
-	_show_toast("Welcome to the Mermaid Aquarium Gallery! Climb either side ladder to dive into the 2.5-story reef! [LMB] Net • [RMB] Pellets • [T] Shop", 5.8)
+	_show_toast("Welcome to the Mermaid Aquarium Gallery! Climb either side ladder to dive into the 2.5-story reef! [LMB] Net • [RMB] Pellets • [T] Phone Shop", 5.8)
 
 
 func _setup_environment() -> void:
@@ -328,17 +330,7 @@ func _build_grand_mermaid_gallery_hall() -> void:
 	dcol.shape = dbox
 	dcol.position = Vector3(0.0, 1.3, 0.0)
 	door.add_child(dcol)
-	door.add_child(AssetHelper.instantiate_glb("res://assets/models/props/aquarium_door.glb", Vector3.ONE))
-	var dlbl := Label3D.new()
-	dlbl.text = "← BACK TO HALLWAY"
-	dlbl.position = Vector3(0.0, 2.86, 0.18)
-	dlbl.font_size = 22
-	dlbl.pixel_size = 0.0042
-	dlbl.modulate = Color(0.75, 0.98, 1.0)
-	dlbl.outline_modulate = Color(0.04, 0.12, 0.18)
-	dlbl.outline_size = 6
-	dlbl.shaded = false
-	door.add_child(dlbl)
+	DoorDesign.mount(door, "aquarium_gallery", "BACK TO THE HALLWAY", "", Color("37deed"))
 	add_child(door)
 
 	# Doubloon Bait & Dive Shop Counter tucked neatly beside the South-East entrance!
@@ -790,13 +782,13 @@ func _build_ten_crystal_exhibit_aquariums() -> void:
 		ebub.mesh = bsm
 		tank_root.add_child(ebub)
 
-		# Species nameplate above hood
+		# Species nameplate above hood (starts unclaimed until first fish is deposited!)
 		var lbl := Label3D.new()
-		lbl.text = "%s\n0 / %d" % [str(sp["name"]), AquariumCatalog.FISH_PER_SPECIES]
+		lbl.text = "Empty Exhibit\nDeposit any fish!"
 		lbl.position = Vector3(0.0, 2.40, 0.42)
 		lbl.font_size = 20
 		lbl.pixel_size = 0.0036
-		lbl.modulate = (sp["color"] as Color).lightened(0.30)
+		lbl.modulate = Color(0.82, 0.94, 1.0)
 		lbl.outline_modulate = Color(0.04, 0.10, 0.16)
 		lbl.outline_size = 6
 		lbl.shaded = false
@@ -808,13 +800,77 @@ func _build_ten_crystal_exhibit_aquariums() -> void:
 		add_child(tank_root)
 
 		_exhibit_tanks.append({
-			"species_idx": i,
+			"species_idx": -1,
 			"node": tank_root,
 			"label": lbl,
 			"fish_holder": fish_holder,
 			"count": 0,
 			"swimmers": [],
 		})
+
+
+func _restore_saved_state() -> void:
+	"""Re-applies saved exhibit claims, exhibit fish & the net basket from GameState."""
+	var st: Dictionary = GameState.aquarium_room_state
+	var n_species := AquariumCatalog.FISH_SPECIES.size()
+	var tanks = st.get("tanks", [])
+	if typeof(tanks) == TYPE_ARRAY:
+		for ti in range(mini((tanks as Array).size(), _exhibit_tanks.size())):
+			var entry = tanks[ti]
+			if typeof(entry) != TYPE_DICTIONARY:
+				continue
+			var s_idx := int(entry.get("species", -1))
+			if s_idx < 0 or s_idx >= n_species or _is_species_claimed_by_other_tank(s_idx, ti):
+				continue
+			var et: Dictionary = _exhibit_tanks[ti]
+			et["count"] = clampi(int(entry.get("count", 0)), 0, AquariumCatalog.FISH_PER_SPECIES)
+			_assign_exhibit_species(ti, s_idx)
+			for _k in range(int(et["count"])):
+				_spawn_exhibit_swimmer(et)
+	_caught_fish.clear()
+	var basket = st.get("basket", [])
+	if typeof(basket) == TYPE_ARRAY:
+		for b in basket:
+			var bi := int(b)
+			if bi >= 0 and bi < n_species and _fish_remaining_for(bi) > 0:
+				_caught_fish.append(bi)
+	_room_completed_triggered = GameState.completed_rooms.has("aquarium_gallery")
+
+
+func _fish_remaining_for(s_idx: int) -> int:
+	"""How many of this species are still swimming loose (not in an exhibit or the basket)."""
+	var used := _count_caught(s_idx)
+	for et in _exhibit_tanks:
+		if int(et["species_idx"]) == s_idx:
+			used += int(et["count"])
+	return maxi(0, AquariumCatalog.FISH_PER_SPECIES - used)
+
+
+func _save_room_state(write_to_disk: bool = true) -> void:
+	var tanks: Array = []
+	for et in _exhibit_tanks:
+		tanks.append({"species": int(et["species_idx"]), "count": int(et["count"])})
+	GameState.aquarium_room_state = {"tanks": tanks, "basket": Array(_caught_fish)}
+	if write_to_disk:
+		GameState.save_game()
+
+
+func _spawn_exhibit_swimmer(et: Dictionary) -> void:
+	var s_idx: int = int(et["species_idx"])
+	var inst := _instantiate_animated_fish(s_idx, Vector3(0.76, 0.76, 0.76))
+	var fn: Node3D = inst["node"]
+	fn.position = Vector3(_rng.randf_range(-0.52, 0.52), _rng.randf_range(-0.22, 0.24), _rng.randf_range(-0.16, 0.16))
+	(et["fish_holder"] as Node3D).add_child(fn)
+	(et["swimmers"] as Array).append({
+		"node": fn,
+		"mat": inst["mat"],
+		"phase": _rng.randf() * TAU,
+		"orbit_t": _rng.randf() * TAU,
+		"speed": _rng.randf_range(0.85, 1.25),
+		"radius_x": _rng.randf_range(0.46, 0.64),
+		"radius_z": _rng.randf_range(0.12, 0.22),
+		"y_base": _rng.randf_range(-0.22, 0.22),
+	})
 
 
 func _instantiate_animated_fish(s_idx: int, scale_vec: Vector3) -> Dictionary:
@@ -859,7 +915,7 @@ func _spawn_fifty_schooling_fish() -> void:
 			pref_y,
 			_rng.randf_range(TANK_MIN_Z + 1.2, TANK_MAX_Z - 1.2)
 		)
-		for _k in range(AquariumCatalog.FISH_PER_SPECIES):
+		for _k in range(_fish_remaining_for(s_idx)):
 			var inst := _instantiate_animated_fish(s_idx, Vector3(1.32, 1.32, 1.32))
 			var fn: Node3D = inst["node"]
 			var pos := (school_anchor + Vector3(
@@ -1187,6 +1243,17 @@ func _setup_ui() -> void:
 	_binder_ui.binder_closed.connect(_close_modals)
 	add_child(_binder_ui)
 
+	# Alice's cell phone: [T] pulls it out to order from this room's shop anywhere!
+	_phone = CellPhoneHUD.new()
+	_phone.accent = Color(0.14, 0.86, 0.92)
+	_phone.can_afford_fn = func() -> bool:
+		for k in GameState.AQUARIUM_UPGRADE_DEFS.keys():
+			var cost := GameState.get_aquarium_upgrade_cost(k)
+			if cost >= 0 and GameState.aquarium_doubloons >= cost:
+				return true
+		return false
+	add_child(_phone)
+
 	_shop_ui = AquariumShopUI.new()
 	_shop_ui.shop_closed.connect(_close_modals)
 	add_child(_shop_ui)
@@ -1195,7 +1262,7 @@ func _setup_ui() -> void:
 	_pause_ui.resume_requested.connect(_close_pause)
 	_pause_ui.return_hallway_requested.connect(func():
 		_close_pause()
-		GameState.save_game()
+		_save_room_state()
 		SoundManager.play_sfx("door_open", 0.92, -2.0)
 		exit_to_hallway_requested.emit()
 	)
@@ -1217,6 +1284,8 @@ func _sync_pixel_shader() -> void:
 
 
 func _on_upgrades_changed() -> void:
+	if _phone != null:
+		_phone.refresh_badge()
 	if _player:
 		_player.swim_speed_mult = GameState.get_aquarium_swim_mult()
 	_update_hud_counters()
@@ -1250,6 +1319,8 @@ func _update_hud_counters() -> void:
 
 
 func _close_modals() -> void:
+	if _phone != null:
+		_phone.put_away()
 	_ui_open = false
 	_binder_ui.visible = false
 	_shop_ui.visible = false
@@ -1257,14 +1328,22 @@ func _close_modals() -> void:
 	_player.set_mouse_captured(true)
 
 
-func _open_shop() -> void:
+func _open_shop(via_phone: bool = false) -> void:
+	if via_phone and _phone != null:
+		_phone.pull_out()
 	_ui_open = true
 	_player.input_locked = true
 	_player.set_mouse_captured(false)
 	_shop_ui.open_shop()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree():
+		_save_room_state()
+
+
 func _open_pause() -> void:
+	_save_room_state(false)
 	_is_paused = true
 	_player.input_locked = true
 	_player.set_mouse_captured(false)
@@ -1306,7 +1385,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _shop_ui.visible:
 				_close_modals()
 			elif not _ui_open:
-				_open_shop()
+				_open_shop(true)
 			get_viewport().set_input_as_handled()
 		elif kc == KEY_TAB and not _is_paused:
 			if _binder_ui.visible:
@@ -1385,11 +1464,54 @@ func _swing_net() -> void:
 		SoundManager.play_sfx("fish_catch", randf_range(0.96, 1.14), -2.5)
 		_show_toast("Caught a %s! (%d/%d in basket)" % [str(AquariumCatalog.get_species(s_idx)["name"]), _caught_fish.size(), cap], 2.0)
 		_update_hud_counters()
+		_save_room_state(false)
+
+
+func _is_species_claimed_by_other_tank(s_idx: int, exclude_idx: int) -> bool:
+	for ti in range(_exhibit_tanks.size()):
+		if ti != exclude_idx and int(_exhibit_tanks[ti]["species_idx"]) == s_idx:
+			return true
+	return false
+
+
+func _count_caught(s_idx: int) -> int:
+	var n := 0
+	for c in _caught_fish:
+		if c == s_idx:
+			n += 1
+	return n
+
+
+func _assign_exhibit_species(tank_idx: int, s_idx: int) -> void:
+	var et: Dictionary = _exhibit_tanks[tank_idx]
+	et["species_idx"] = s_idx
+	var sp := AquariumCatalog.get_species(s_idx)
+	var lbl := et["label"] as Label3D
+	lbl.modulate = (sp["color"] as Color).lightened(0.30)
+	lbl.text = "%s\n%d / %d" % [str(sp["name"]), int(et["count"]), AquariumCatalog.FISH_PER_SPECIES]
 
 
 func _deposit_into_exhibit(tank_idx: int) -> void:
 	var et: Dictionary = _exhibit_tanks[tank_idx]
+	if _caught_fish.is_empty():
+		SoundManager.play_sfx("door_knock", 0.9, -8.0)
+		_show_toast("Your net basket is empty! Catch some fish from the 2.5-story Main Aquarium first!", 2.0)
+		return
+
 	var s_idx: int = int(et["species_idx"])
+	if s_idx < 0:
+		var bi := _caught_fish.size() - 1
+		while bi >= 0:
+			if not _is_species_claimed_by_other_tank(_caught_fish[bi], tank_idx):
+				s_idx = _caught_fish[bi]
+				break
+			bi -= 1
+		if s_idx < 0:
+			SoundManager.play_sfx("door_knock", 0.9, -8.0)
+			_show_toast("Every fish in your basket already has its own exhibit!", 2.2)
+			return
+		_assign_exhibit_species(tank_idx, s_idx)
+
 	var sp := AquariumCatalog.get_species(s_idx)
 	var deposited := 0
 	var i := _caught_fish.size() - 1
@@ -1398,20 +1520,7 @@ func _deposit_into_exhibit(tank_idx: int) -> void:
 			_caught_fish.remove_at(i)
 			et["count"] = int(et["count"]) + 1
 			deposited += 1
-			var inst := _instantiate_animated_fish(s_idx, Vector3(0.76, 0.76, 0.76))
-			var fn: Node3D = inst["node"]
-			fn.position = Vector3(_rng.randf_range(-0.52, 0.52), _rng.randf_range(-0.22, 0.24), _rng.randf_range(-0.16, 0.16))
-			(et["fish_holder"] as Node3D).add_child(fn)
-			(et["swimmers"] as Array).append({
-				"node": fn,
-				"mat": inst["mat"],
-				"phase": _rng.randf() * TAU,
-				"orbit_t": _rng.randf() * TAU,
-				"speed": _rng.randf_range(0.85, 1.25),
-				"radius_x": _rng.randf_range(0.46, 0.64),
-				"radius_z": _rng.randf_range(0.12, 0.22),
-				"y_base": _rng.randf_range(-0.22, 0.22),
-			})
+			_spawn_exhibit_swimmer(et)
 		i -= 1
 
 	if deposited > 0:
@@ -1422,9 +1531,13 @@ func _deposit_into_exhibit(tank_idx: int) -> void:
 		(et["label"] as Label3D).text = "%s\n%d / %d" % [str(sp["name"]), int(et["count"]), AquariumCatalog.FISH_PER_SPECIES]
 		_show_toast("★ Placed %d× %s into Exhibit! (+%d Doubloons) ★" % [deposited, str(sp["name"]), earn], 2.6)
 		_update_hud_counters()
+		_save_room_state()
 	else:
 		SoundManager.play_sfx("door_knock", 0.9, -8.0)
-		_show_toast("Catch %s from the 2.5-story Main Aquarium first!" % str(sp["name"]), 2.0)
+		if int(et["count"]) >= AquariumCatalog.FISH_PER_SPECIES:
+			_show_toast("The %s Exhibit is already full!" % str(sp["name"]), 2.0)
+		else:
+			_show_toast("No %s in your basket! Catch some from the 2.5-story Main Aquarium first!" % str(sp["name"]), 2.0)
 
 
 func _update_ladders_water_and_drip(delta: float) -> void:
@@ -1716,6 +1829,7 @@ func _process(delta: float) -> void:
 		_hud_prompt.text = "Return to Hallway"
 		_hud_sub.text = "[E / LMB] Exit Mermaid Aquarium Gallery"
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			_save_room_state()
 			SoundManager.play_sfx("door_open", 1.0, -2.0)
 			exit_to_hallway_requested.emit()
 		return
@@ -1731,10 +1845,16 @@ func _process(delta: float) -> void:
 	if col and col.has_meta("exhibit_tank"):
 		var tidx: int = int(col.get_meta("exhibit_tank"))
 		var et: Dictionary = _exhibit_tanks[tidx]
-		var sp := AquariumCatalog.get_species(int(et["species_idx"]))
+		var t_sp_idx: int = int(et["species_idx"])
 		_prompt_panel.visible = true
-		_hud_prompt.text = "%s Exhibit (%d/%d)" % [str(sp["name"]), int(et["count"]), AquariumCatalog.FISH_PER_SPECIES]
-		_hud_sub.text = "[LMB / E] Deposit Matching Fish"
+		if t_sp_idx < 0:
+			_hud_prompt.text = "Empty Exhibit"
+			_hud_sub.text = "[LMB / E] Deposit Any Fish to Claim This Tank"
+		else:
+			var sp := AquariumCatalog.get_species(t_sp_idx)
+			_hud_prompt.text = "%s Exhibit (%d/%d)" % [str(sp["name"]), int(et["count"]), AquariumCatalog.FISH_PER_SPECIES]
+			var held := _count_caught(t_sp_idx)
+			_hud_sub.text = ("[LMB / E] Deposit %d× %s" % [held, str(sp["name"])]) if held > 0 else "No matching fish in your basket"
 		if Input.is_action_just_pressed("primary_action") or Input.is_action_just_pressed("interact"):
 			_deposit_into_exhibit(tidx)
 		return

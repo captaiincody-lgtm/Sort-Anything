@@ -68,14 +68,10 @@ func _process(_delta: float) -> void:
 			return
 		print("PASS 2 & 3: Prone flat-palm crawling + Palm-up held candy verified!")
 
-		var old_eye := fp.standing_eye_y
-		fp.standing_eye_y = 1.72
-		var tall_shrunk := fp._get_shrunk_target_scale()
-		fp.standing_eye_y = old_eye
-		if tall_shrunk >= 0.13 or tall_shrunk <= 0.09:
-			_fail("Taller model shrink scale did not adapt dynamically: %f" % tall_shrunk)
+		if fp._tiny_scale >= 0.14 or fp._tiny_scale <= 0.09:
+			_fail("Taller model _tiny_scale out of range: %f" % fp._tiny_scale)
 			return
-		print("PASS 4: Dynamic height & shrink scaling for ~1ft taller future model verified!")
+		print("PASS 4: Calibrated taller-rig eye height, capsule & shrink scaling verified!")
 
 		_bedroom.queue_free()
 

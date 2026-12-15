@@ -2,8 +2,8 @@ class_name HallwayController
 extends Node3D
 
 ## First-Person Mode-Selection Hallway Hub!
-## Door 1: Halloween Candy (OPEN & PLAYABLE!)
-## Doors 2-6: Future Themed Rooms (playable knock + cozy preview!)
+## Doors 1-3 are playable. Doors 4-6 preview upcoming rooms.
+## North end: archway into Alice's Living Room & Kitchen (see HouseInterior.gd)
 
 signal enter_room_requested(room_id: String)
 
@@ -17,6 +17,7 @@ var _toast_label: Label
 var _toast_panel: PanelContainer
 var _toast_timer: float = 0.0
 var _is_paused: bool = false
+var _house: HouseInterior
 
 const DOOR_DEFS: Array[Dictionary] = [
 	{
@@ -80,6 +81,9 @@ func _ready() -> void:
 	SoundManager.play_music("hallway")
 	_setup_environment()
 	_build_hallway_architecture()
+	_house = HouseInterior.new()
+	_house.name = "HouseInterior"
+	add_child(_house)
 	_build_doors()
 	_setup_player()
 	_setup_ui()
@@ -162,7 +166,7 @@ func _build_hallway_architecture() -> void:
 	_make_static_box(Vector3(0.2, 3.8, 18.6), Vector3(-2.8, 1.8, -5.5), wall_mat)
 	_make_static_box(Vector3(0.2, 3.8, 18.6), Vector3(2.8, 1.8, -5.5), wall_mat)
 	_make_static_box(Vector3(5.8, 3.8, 0.2), Vector3(0.0, 1.8, 3.7), end_wall_mat)
-	_make_static_box(Vector3(5.8, 3.8, 0.2), Vector3(0.0, 1.8, -14.7), end_wall_mat)
+	# (North end wall is now the archway into the living room — built by HouseInterior.)
 
 	var runner := MeshInstance3D.new()
 	var rm := PlaneMesh.new()
@@ -193,14 +197,14 @@ func _build_hallway_architecture() -> void:
 		fixture.position = Vector3(0.0, 3.45, lz)
 		add_child(fixture)
 
-	# Physical 3D wooden welcome plaque mounted on the far hallway end wall!
+	# Physical 3D wooden welcome plaque mounted above the archway at the far end of the hallway!
 	_make_3d_plaque(
 		self,
-		Vector3(0.0, 2.38, -14.54),
-		Vector2(2.4, 0.68),
-		"SORT ANYTHING!\nPICK A DOOR",
+		Vector3(0.0, 3.2, -14.58),
+		Vector2(2.2, 0.48),
+		"SORT ANYTHING!  ✦  PICK A DOOR",
 		Color(1.0, 0.92, 0.52),
-		32
+		22
 	)
 
 
@@ -225,62 +229,18 @@ func _build_doors() -> void:
 		col.position = Vector3(0.0, 1.28, 0.05)
 		door_root.add_child(col)
 
-		var is_halloween: bool = (d["id"] == "halloween_candy")
-		var is_potion: bool = (d["id"] == "potion_pantry")
-		var is_aquarium: bool = (d["id"] == "aquarium_gallery")
-		var door_glb := "res://assets/models/props/halloween_candy_door.glb" if is_halloween else ("res://assets/models/props/potion_pantry_door.glb" if is_potion else ("res://assets/models/props/aquarium_door.glb" if is_aquarium else "res://assets/models/props/hallway_door.glb"))
-		var model := AssetHelper.instantiate_glb(door_glb, Vector3.ONE)
-		door_root.add_child(model)
-
-		if not is_halloween and not is_potion and not is_aquarium:
-			var trim_mat := StandardMaterial3D.new()
-			trim_mat.albedo_color = accent
-			trim_mat.roughness = 0.55
-			var top_bar := MeshInstance3D.new()
-			var tb_m := BoxMesh.new()
-			tb_m.size = Vector3(1.56, 0.14, 0.20)
-			tb_m.material = trim_mat
-			top_bar.mesh = tb_m
-			top_bar.position = Vector3(0.0, 2.52, 0.04)
-			door_root.add_child(top_bar)
-
-		if is_halloween:
-			_decorate_halloween_candy_door(door_root)
-		elif is_potion:
-			var pl := OmniLight3D.new()
-			pl.position = Vector3(0.0, 2.2, 0.85)
-			pl.light_color = Color(0.76, 0.40, 1.0)
-			pl.light_energy = 1.9
-			pl.omni_range = 4.6
-			door_root.add_child(pl)
-		elif is_aquarium:
-			var al := OmniLight3D.new()
-			al.position = Vector3(0.0, 1.95, 0.90)
-			al.light_color = Color(0.18, 0.88, 0.96)
-			al.light_energy = 2.0
-			al.omni_range = 4.8
-			door_root.add_child(al)
-
+		var progress := "COMING SOON"
+		match d["id"]:
+			"halloween_candy":
+				progress = "%d / %d CANDIES" % [GameState.halloween_sorted, GameState.halloween_total]
+				_decorate_halloween_candy_door(door_root)
+			"potion_pantry":
+				progress = "%d / %d DOSES" % [GameState.potions_purified, GameState.potions_total]
+			"aquarium_gallery":
+				progress = "%d / %d FISH" % [GameState.aquarium_sorted, GameState.aquarium_total]
+		var title := str(d["title"]).replace("DOOR ", "#")
+		DoorDesign.mount(door_root, d["id"], title, progress, accent)
 		add_child(door_root)
-
-		# Clean physical 3D wooden sign mounted right above each door (NO floating pop-up UI!)
-		var sign_txt: String = str(d["title"]).replace("DOOR ", "#")
-		if is_halloween:
-			sign_txt += "\n%d / %d" % [GameState.halloween_sorted, GameState.halloween_total]
-		elif is_potion:
-			sign_txt += "\n%d / %d DOSES" % [GameState.potions_purified, GameState.potions_total]
-		elif is_aquarium:
-			sign_txt += "\n%d / %d FISH" % [GameState.aquarium_sorted, GameState.aquarium_total]
-		else:
-			sign_txt += "\nCOMING SOON"
-		_make_3d_plaque(
-			door_root,
-			Vector3(0.0, 2.92 if (is_halloween or is_potion or is_aquarium) else 2.80, 0.14),
-			Vector2(1.54, 0.40),
-			sign_txt,
-			Color(1.0, 0.90, 0.45) if d["playable"] else (Color(0.55, 0.96, 1.0) if is_aquarium else Color(0.88, 0.84, 0.92)),
-			19
-		)
 
 	_build_player_bedroom_door()
 
@@ -305,34 +265,11 @@ func _build_player_bedroom_door() -> void:
 	col.position = Vector3(0.0, 1.28, 0.05)
 	door_root.add_child(col)
 
-	door_root.add_child(AssetHelper.instantiate_glb("res://assets/models/props/hallway_door.glb", Vector3.ONE))
-
-	# Cute pastel-pink trim bar matching the player's room personality!
-	var trim_mat := StandardMaterial3D.new()
-	trim_mat.albedo_color = Color(0.98, 0.56, 0.78)
-	trim_mat.roughness = 0.55
-	var top_bar := MeshInstance3D.new()
-	var tb_m := BoxMesh.new()
-	tb_m.size = Vector3(1.56, 0.14, 0.20)
-	tb_m.material = trim_mat
-	top_bar.mesh = tb_m
-	top_bar.position = Vector3(0.0, 2.52, 0.04)
-	door_root.add_child(top_bar)
-
+	DoorDesign.mount(door_root, "player_bedroom", "MY BEDROOM", "TRINKET ROOM", Color("ff7ebb"))
 	add_child(door_root)
-	_make_3d_plaque(
-		door_root,
-		Vector3(0.0, 2.82, 0.14),
-		Vector2(1.42, 0.36),
-		"MY BEDROOM\n★ TRINKET ROOM ★",
-		Color(1.0, 0.82, 0.94),
-		20
-	)
 
 
 func _decorate_halloween_candy_door(door_root: Node3D) -> void:
-	# Clean 2D wrapped pastel-rainbow candy emblem baked right onto the gothic door panel (NO 3D protrusion!),
-	# balanced symmetrically by the decorative Glass Candy Jar pedestal on the RIGHT and Jack-o'-Lantern on the LEFT!
 	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.72)
 
 	# Decorative dark-wood pedestal + clear Glass Candy Jar filled with colorful candies on the RIGHT side!
@@ -370,14 +307,6 @@ func _decorate_halloween_candy_door(door_root: Node3D) -> void:
 	jack.position = Vector3(-0.98, 0.0, 0.30)
 	door_root.add_child(jack)
 
-	# Moody amber-violet gothic sconce glow
-	var warm := OmniLight3D.new()
-	warm.position = Vector3(0.0, 2.2, 0.85)
-	warm.light_color = Color(1.0, 0.56, 0.22)
-	warm.light_energy = 1.9
-	warm.omni_range = 4.6
-	door_root.add_child(warm)
-
 
 func _apply_mat_rec(node: Node, mat: Material) -> void:
 	if node is MeshInstance3D:
@@ -391,6 +320,8 @@ func _setup_player() -> void:
 	_player.show_bucket = false
 	_player.default_floor_surface = "wood"
 	_player.footstep_surface_resolver = func(pos: Vector3) -> Dictionary:
+		if HouseInterior.contains(pos):
+			return {"surface": _house.get_floor_surface(pos)}
 		var on_rug := (pos.y < 0.24 and absf(pos.x) <= 1.18 and pos.z >= -13.9 and pos.z <= 2.95)
 		return {"surface": "rug" if on_rug else "wood"}
 	_player.position = Vector3(0.0, 0.1, 1.8)
@@ -562,6 +493,20 @@ func _toggle_pause() -> void:
 		_pause_ui.visible = false
 
 
+func _show_toast(msg: String, dur: float, wrap: bool = false) -> void:
+	"""wrap=true for Alice's longer inspect thoughts (keeps them to a readable column)."""
+	_toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
+	_toast_label.custom_minimum_size = Vector2(560, 0) if wrap else Vector2.ZERO
+	if wrap:
+		CuteUI.apply_body_font(_toast_label, 15, CuteUI.INK_DARK)
+	else:
+		CuteUI.apply_display_font(_toast_label, 17, CuteUI.INK_DARK)
+	_toast_label.text = msg
+	_toast_panel.reset_size()
+	_toast_panel.visible = true
+	_toast_timer = dur
+
+
 func _process(delta: float) -> void:
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
@@ -573,10 +518,22 @@ func _process(delta: float) -> void:
 
 	var hit := _player.get_aim_ray(4.0)
 	var aimed_door: Dictionary = {}
+	var aimed_inspect: Dictionary = {}
 	if not hit.is_empty():
 		var col = hit.get("collider")
 		if col and col.has_meta("hall_door"):
 			aimed_door = col.get_meta("hall_door")
+		elif col and col.has_meta("house_inspect"):
+			aimed_inspect = col.get_meta("house_inspect")
+
+	if not aimed_inspect.is_empty():
+		_prompt_panel.visible = true
+		_hud_prompt.text = str(aimed_inspect["title"])
+		_hud_sub.text = "[E] Look"
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			_show_toast(str(aimed_inspect["text"]), 5.5, true)
+			SoundManager.play_sfx("paper_rustle", randf_range(1.05, 1.2), -14.0)
+		return
 
 	if not aimed_door.is_empty():
 		_prompt_panel.visible = true
@@ -585,6 +542,8 @@ func _process(delta: float) -> void:
 			_hud_sub.text = "[E] or [Left-Click] Go Back Inside Alice's Bedroom"
 		elif aimed_door["id"] == "potion_pantry":
 			_hud_sub.text = "[E] or [Left-Click] Enter the Potion Pantry (Un-Mix & Purify Potions!)"
+		elif aimed_door["id"] == "aquarium_gallery":
+			_hud_sub.text = "[E] or [Left-Click] Dive In and Fill the Fish Tanks"
 		elif aimed_door["playable"]:
 			_hud_sub.text = "[E] or [Left-Click] Step Inside to Sort 10,000 Halloween Candies!"
 		else:
@@ -597,9 +556,7 @@ func _process(delta: float) -> void:
 				enter_room_requested.emit(aimed_door["id"])
 			else:
 				SoundManager.play_sfx("door_knock", randf_range(0.95, 1.06), -2.0)
-				_toast_label.text = "✦  %s — %s!  ✦" % [aimed_door["title"], aimed_door["subtitle"]]
-				_toast_panel.visible = true
-				_toast_timer = 3.0
+				_show_toast("✦  %s — %s!  ✦" % [aimed_door["title"], aimed_door["subtitle"]], 3.0)
 	else:
 		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
 			_prompt_panel.visible = true

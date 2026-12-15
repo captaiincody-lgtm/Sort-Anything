@@ -48,7 +48,7 @@ const OUTFIT_DEFS: Dictionary = {
 		"name": "Mermaid Goth Diving Suit",
 		"room_req": "aquarium_gallery",
 		"room_label": "Aquarium Gallery",
-		"desc": "Pearl shell swim top, iridescent scale leggings, fins, goggles & snorkel",
+		"desc": "Black lace bikini top, black bottoms, pink goggles & snorkel",
 	},
 }
 
@@ -304,6 +304,9 @@ var bgm_enabled: bool = true
 
 # Saved room state (jar assignments, counts, sealed/delivered states)
 var saved_room_state: Dictionary = {}
+# Saved Aquarium Gallery state (exhibit claims/counts + net basket) & Potion Library state (vessels + every vial)
+var aquarium_room_state: Dictionary = {}
+var potion_room_state: Dictionary = {}
 
 
 func _ready() -> void:
@@ -877,6 +880,8 @@ func save_game() -> void:
 			"bgm_enabled": bgm_enabled,
 		},
 		"room_state": saved_room_state,
+		"aquarium_room_state": aquarium_room_state,
+		"potion_room_state": potion_room_state,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -990,6 +995,10 @@ func load_game() -> void:
 	var rs = parsed.get("room_state", {})
 	if typeof(rs) == TYPE_DICTIONARY:
 		saved_room_state = rs
+	var ars = parsed.get("aquarium_room_state", {})
+	aquarium_room_state = ars if typeof(ars) == TYPE_DICTIONARY else {}
+	var prs = parsed.get("potion_room_state", {})
+	potion_room_state = prs if typeof(prs) == TYPE_DICTIONARY else {}
 	check_progress_badges()
 
 
@@ -1031,6 +1040,8 @@ func reset_all_progress() -> void:
 	for k in upgrades.keys():
 		upgrades[k] = 0
 	saved_room_state = {}
+	aquarium_room_state = {}
+	potion_room_state = {}
 	coins_changed.emit(0)
 	moon_drops_changed.emit(0)
 	potion_crystals_changed.emit(0)

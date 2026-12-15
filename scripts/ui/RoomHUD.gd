@@ -15,6 +15,8 @@ var _jars_label: Label
 var _rush_panel: PanelContainer
 var _rush_label: Label
 var _phone_notify_dot: Panel
+var _phone_wrap: Control
+var _phone_tween: Tween
 var _crosshair: Panel
 var _prompt_panel: PanelContainer
 var _prompt_label: Label
@@ -151,7 +153,9 @@ func _build_ui() -> void:
 	phone_wrap.offset_right = -12
 	phone_wrap.offset_top = 10
 	phone_wrap.offset_bottom = 72
+	phone_wrap.pivot_offset = Vector2(27, 31)
 	root.add_child(phone_wrap)
+	_phone_wrap = phone_wrap
 
 	var phone_card := PanelContainer.new()
 	phone_card.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -297,6 +301,22 @@ func set_golden_rush(seconds_left: float) -> void:
 		_rush_label.text = "⚡ SUGAR RUSH! 2× Cubes & Speed (%ds)" % int(ceil(seconds_left))
 	else:
 		_rush_panel.visible = false
+
+
+func wiggle_phone() -> void:
+	"""Little bounce of the top-right cell phone icon when Alice pulls her phone out with [T]."""
+	if _phone_wrap == null:
+		return
+	if _phone_tween != null and _phone_tween.is_valid():
+		_phone_tween.kill()
+	_phone_wrap.rotation = 0.0
+	_phone_wrap.scale = Vector2.ONE
+	_phone_tween = create_tween()
+	_phone_tween.tween_property(_phone_wrap, "scale", Vector2(1.18, 1.18), 0.07)
+	_phone_tween.parallel().tween_property(_phone_wrap, "rotation", 0.16, 0.07)
+	_phone_tween.tween_property(_phone_wrap, "rotation", -0.12, 0.08)
+	_phone_tween.tween_property(_phone_wrap, "rotation", 0.0, 0.08)
+	_phone_tween.parallel().tween_property(_phone_wrap, "scale", Vector2.ONE, 0.12)
 
 
 func _update_phone_badge() -> void:

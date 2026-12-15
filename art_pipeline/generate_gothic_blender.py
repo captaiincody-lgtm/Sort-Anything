@@ -6,7 +6,7 @@ Run via: blender --background --python art_pipeline/generate_gothic_blender.py
 Builds & exports:
   - assets/models/props/candy_jar.glb            (Clear wide-mouth apothecary glass jar)
   - assets/models/props/jar_lid.glb              (Vintage brass & cork lid for sealed 100% jars)
-  - assets/models/props/halloween_candy_door.glb (Sleek gothic dark-oak & wrought-iron candy door)
+  Door meshes are now built together by doors.py.
   - assets/models/props/animatronic_frank.glb    (Chunky animatronic Frankenstein decoration)
   - assets/models/props/crt_tv.glb               (Retro 1980s CRT TV with bunny ears)
   - assets/models/props/spider.glb               (Chunky 8-legged crawling pixel spider)
@@ -212,24 +212,6 @@ def build_jar_lid():
     return finalize_mesh(bm, "jar_lid", mat_lid, uv_mode="cylindrical")
 
 
-def build_gothic_halloween_door():
-    """Sleek, less cluttered, gothic dark-oak & wrought-iron door with clean candy-jar emblem!"""
-    mat_panel = make_pixel_mat("mat_gothic_hdoor", os.path.join(PROP_TEX, "gothic_door_halloween.png"), roughness=0.6)
-    mat_iron = make_pixel_mat("mat_gothic_iron", os.path.join(PROP_TEX, "gothic_iron.png"), roughness=0.42, metallic=0.65)
-    mat_brass = make_flat_mat("mat_gothic_brass", (0.85, 0.65, 0.24, 1.0), roughness=0.3, metallic=0.75)
-
-    panel = box_part("GothicDoor_Panel", (1.36, 0.12, 2.46), (0.0, 0.0, 1.23), mat_panel, uv_mode="front_planar")
-    # Refined dark wrought-iron gothic door frame & pointed peak trim!
-    left_p = box_part("GothicDoor_FrameL", (0.14, 0.20, 2.58), (-0.74, -0.03, 1.29), mat_iron)
-    right_p = box_part("GothicDoor_FrameR", (0.14, 0.20, 2.58), (0.74, -0.03, 1.29), mat_iron)
-    top_p = box_part("GothicDoor_FrameT", (1.66, 0.22, 0.16), (0.0, -0.04, 2.54), mat_iron)
-    peak_l = box_part("GothicDoor_PeakL", (0.85, 0.18, 0.12), (-0.34, -0.04, 2.74), mat_iron, rot_euler=(0, -0.42, 0))
-    peak_r = box_part("GothicDoor_PeakR", (0.85, 0.18, 0.12), (0.34, -0.04, 2.74), mat_iron, rot_euler=(0, 0.42, 0))
-    # Classic ornate brass ring handle on front (-Y in Blender -> +Z in Godot!)
-    handle = box_part("GothicDoor_Handle", (0.08, 0.10, 0.16), (0.48, -0.10, 1.12), mat_brass)
-    return [panel, left_p, right_p, top_p, peak_l, peak_r, handle]
-
-
 def build_animatronic_frank():
     """Chunky pixelated-3D Animatronic Frankenstein on a haunted wooden display base!"""
     mat_face = make_pixel_mat("mat_frank_face", os.path.join(PROP_TEX, "frank_face.png"), roughness=0.65)
@@ -363,12 +345,6 @@ def main():
     lid = build_jar_lid()
     export_glb([lid], os.path.join(PROP_OUT, "jar_lid.glb"))
     lid.location = Vector((-3.0, 0.0, 0.65))
-
-    gdoor = build_gothic_halloween_door()
-    export_glb(gdoor, os.path.join(PROP_OUT, "halloween_candy_door.glb"))
-    for p in gdoor:
-        p.location.x -= 1.0
-        p.location.y += 2.2
 
     frank = build_animatronic_frank()
     export_glb(frank, os.path.join(PROP_OUT, "animatronic_frank.glb"))
