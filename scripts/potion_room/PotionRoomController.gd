@@ -23,6 +23,7 @@ const DOOR_TABLE_POS := Vector3(1.55, 0.0, 7.62)
 var _player: FirstPersonController
 var _pause_ui: PauseSettingsUI
 var _binder_ui: TrinketBinderUI
+var _phone: CellPhoneHUD
 var _shop_ui: PotionShopUI
 var _wizard_event: EvilWizardEvent
 var _pixel_overlay: ColorRect
@@ -80,6 +81,9 @@ var _last_hovered_vial: PotionVial = null
 var _is_paused: bool = false
 var _ui_open: bool = false
 var _room_completed_triggered: bool = false
+var _state_dirty: bool = false
+var _autosave_t: float = 0.0
+const AUTOSAVE_INTERVAL := 15.0
 var _wizard_timer: float = 135.0
 var _floor_vial_spots: Array[Vector3] = []
 
@@ -92,13 +96,14 @@ func _ready() -> void:
 	_build_door_cigarette_table_and_mochi()
 	_spawn_mixed_and_empty_vials()
 	_build_giant_collector_vials()
+	_restore_saved_state()
 	_setup_player()
 	_setup_held_vial_viewmodels()
 	_setup_evil_wizard()
 	_setup_ui()
 
 	GameState.settings_changed.connect(_sync_pixel_shader)
-	GameState.potion_crystals_changed.connect(func(_c): _update_hud_counters())
+	GameState.potion_crystals_changed.connect(func(_c): _update_hud_counters(); _phone.refresh_badge())
 	GameState.upgrades_changed.connect(_on_upgrades_changed)
 	GameState.badge_unlocked.connect(func(b: Dictionary):
 		_show_toast("★ Badge Unlocked: %s %s ★" % [str(b.get("icon", "★")), str(b.get("name", ""))], 3.8)
@@ -107,7 +112,7 @@ func _ready() -> void:
 	_on_upgrades_changed()
 	_update_hud_counters()
 	_refresh_held_viewmodels()
-	_show_toast("Welcome to the Potion Library! Hold 2 vials ([Mouse Wheel] Swap) • [LMB] Pour Right Hand • [T] Crystal Shop!", 5.2)
+	_show_toast("Welcome to the Potion Library! Hold 2 vials ([Mouse Wheel] Swap) • [LMB] Pour Right Hand • [T] Phone Shop!", 5.2)
 
 
 func _setup_environment() -> void:
@@ -555,6 +560,62 @@ func _build_giant_collector_vials() -> void:
 	add_child(banner)
 
 
+func _restore_saved_state() -> void:
+	"""Re-applies saved vessel claims/fills and every vial's contents & resting spot from GameState."""
+	var st: Dictionary = GameState.potion_room_state
+	var vessels = st.get("vessels", [])
+	if typeof(vessels) == TYPE_ARRAY:
+		for gi in range(mini((vessels as Array).size(), _giant_vials.size())):
+			var entry = vessels[gi]
+			if typeof(entry) != TYPE_DICTIONARY:
+				continue
+			var gv := _giant_vials[gi]
+			var p_type := int(entry.get("type", -1))
+			if p_type >= 0 and p_type < PotionCatalog.POTIONS.size() and not _is_color_claimed_by_other_vessel(p_type, gv):
+				gv.assign_type(p_type)
+				gv.add_purified_potion(clampi(int(entry.get("filled", 0)), 0, gv.target_count))
+	var vials = st.get("vials", [])
+	# Vials spawn deterministically, so saved entries line up by index. Skip if the layout changed.
+	if typeof(vials) == TYPE_ARRAY and (vials as Array).size() == _vials.size():
+		for vi in range(_vials.size()):
+			var entry = vials[vi]
+			if typeof(entry) != TYPE_DICTIONARY:
+				continue
+			var v := _vials[vi]
+			var ls = entry.get("layers", [])
+			if typeof(ls) == TYPE_ARRAY:
+				v.layers.clear()
+				for c in ls:
+					var ci := int(c)
+					if ci >= 0 and ci < PotionCatalog.POTIONS.size() and v.layers.size() < v.max_layers:
+						v.layers.append(ci)
+				v.refresh_visuals()
+			var hp = entry.get("home", null)
+			if typeof(hp) == TYPE_ARRAY and (hp as Array).size() >= 3:
+				var pos := Vector3(float(hp[0]), float(hp[1]), float(hp[2]))
+				v.home_position = pos
+				v.stand_upright_at(pos)
+	_room_completed_triggered = GameState.completed_rooms.has("potion_pantry")
+
+
+func _save_room_state(write_to_disk: bool = true) -> void:
+	var vessels: Array = []
+	for gv in _giant_vials:
+		vessels.append({"type": gv.potion_type, "filled": gv.filled_count})
+	var vials: Array = []
+	for v in _vials:
+		if not is_instance_valid(v):
+			vials.append({})
+			continue
+		var hp := v.home_position
+		vials.append({"layers": Array(v.layers), "home": [snappedf(hp.x, 0.001), snappedf(hp.y, 0.001), snappedf(hp.z, 0.001)]})
+	GameState.potion_room_state = {"vessels": vessels, "vials": vials}
+	_state_dirty = false
+	_autosave_t = 0.0
+	if write_to_disk:
+		GameState.save_game()
+
+
 func _spawn_scattered_floor_vials() -> void:
 	_floor_vial_spots.clear()
 	var spots := [
@@ -904,6 +965,17 @@ func _setup_ui() -> void:
 	_binder_ui.binder_closed.connect(_close_modals)
 	add_child(_binder_ui)
 
+	# Alice's cell phone: [T] pulls it out to order from this room's shop anywhere!
+	_phone = CellPhoneHUD.new()
+	_phone.accent = Color(0.68, 0.32, 0.98)
+	_phone.can_afford_fn = func() -> bool:
+		for k in GameState.POTION_UPGRADE_DEFS.keys():
+			var cost := GameState.get_potion_upgrade_cost(k)
+			if cost >= 0 and GameState.potion_crystals >= cost:
+				return true
+		return false
+	add_child(_phone)
+
 	_shop_ui = PotionShopUI.new()
 	_shop_ui.shop_closed.connect(_close_modals)
 	add_child(_shop_ui)
@@ -912,7 +984,7 @@ func _setup_ui() -> void:
 	_pause_ui.resume_requested.connect(_close_pause)
 	_pause_ui.return_hallway_requested.connect(func():
 		_close_pause()
-		GameState.save_game()
+		_save_room_state()
 		SoundManager.play_sfx("door_open", 0.92, -2.0)
 		exit_to_hallway_requested.emit()
 	)
@@ -934,6 +1006,8 @@ func _sync_pixel_shader() -> void:
 
 
 func _on_upgrades_changed() -> void:
+	if _phone != null:
+		_phone.refresh_badge()
 	if _cig_pack_node:
 		_cig_pack_node.visible = GameState.has_wizard_cigarettes()
 	if _player:
@@ -968,6 +1042,8 @@ func _update_hud_counters() -> void:
 
 
 func _close_modals() -> void:
+	if _phone != null:
+		_phone.put_away()
 	_ui_open = false
 	_binder_ui.visible = false
 	_shop_ui.visible = false
@@ -975,14 +1051,22 @@ func _close_modals() -> void:
 	_player.set_mouse_captured(true)
 
 
-func _open_shop() -> void:
+func _open_shop(via_phone: bool = false) -> void:
+	if via_phone and _phone != null:
+		_phone.pull_out()
 	_ui_open = true
 	_player.input_locked = true
 	_player.set_mouse_captured(false)
 	_shop_ui.open_shop()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree():
+		_save_room_state()
+
+
 func _open_pause() -> void:
+	_save_room_state(false) # fresh snapshot so "Save & Quit Desktop" keeps this room's progress
 	_is_paused = true
 	_player.input_locked = true
 	_player.set_mouse_captured(false)
@@ -1028,7 +1112,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _shop_ui.visible:
 				_close_modals()
 			elif not _ui_open:
-				_open_shop()
+				_open_shop(true)
 			get_viewport().set_input_as_handled()
 		elif kc == KEY_TAB and not _is_paused:
 			if _binder_ui.visible:
@@ -1081,6 +1165,7 @@ func _place_right_vial_at(pos: Vector3) -> void:
 		return
 	_right_vial.home_position = pos
 	_right_vial.stand_upright_at(pos)
+	_state_dirty = true
 	_right_vial.set_held_state(false)
 	_right_vial = null
 	SoundManager.play_sfx("jar_clink", 0.94, -6.0)
@@ -1093,6 +1178,7 @@ func _pour_right_into_vial(target: PotionVial) -> void:
 	var color_poured := _right_vial.top_color()
 	var moved := target.pour_from(_right_vial)
 	if moved > 0:
+		_state_dirty = true
 		_pour_anim_t = 1.0
 		_undo_stack.append({"src": _right_vial, "dst": target, "count": moved, "color": color_poured})
 		if _undo_stack.size() > 25:
@@ -1134,6 +1220,7 @@ func _undo_last_pour() -> void:
 		if not dst.layers.is_empty() and dst.layers[dst.layers.size() - 1] == col and src.layers.size() < src.max_layers:
 			dst.layers.pop_back()
 			src.layers.append(col)
+	_state_dirty = true
 	src.refresh_visuals()
 	dst.refresh_visuals()
 	SoundManager.play_sfx("potion_pour", 0.82, -5.0)
@@ -1202,6 +1289,7 @@ func _dump_into_giant_vessel(gv: GiantCollectorVial) -> void:
 	_show_toast("★ Poured %d doses of %s! (+%d Crystals) ★" % [added, PotionCatalog.get_potion_name(gv.potion_type), reward], 3.0)
 	_refresh_held_viewmodels()
 	_update_hud_counters()
+	_save_room_state()
 
 
 func _update_mochi(delta: float) -> void:
@@ -1273,6 +1361,10 @@ func _step_mochi_swipe(delta: float) -> float:
 
 func _process(delta: float) -> void:
 	_wave_t += delta
+	if _state_dirty:
+		_autosave_t += delta
+		if _autosave_t >= AUTOSAVE_INTERVAL:
+			_save_room_state()
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:
@@ -1351,6 +1443,7 @@ func _process(delta: float) -> void:
 		_hud_prompt.text = "Return to Hallway"
 		_hud_sub.text = "[E / LMB] Exit Alchemist's Potion Library"
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			_save_room_state()
 			SoundManager.play_sfx("door_open", 1.0, -2.0)
 			exit_to_hallway_requested.emit()
 		return

@@ -124,6 +124,8 @@ func _load_streams() -> void:
 		"rat_pat",
 		"phone_dial",
 		"phone_hangup",
+		"phone_unlock",
+		"phone_lock",
 		"guitar_strum",
 		"jar_clink",
 		"lid_pop",

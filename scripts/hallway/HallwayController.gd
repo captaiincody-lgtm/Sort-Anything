@@ -4,6 +4,7 @@ extends Node3D
 ## First-Person Mode-Selection Hallway Hub!
 ## Door 1: Halloween Candy (OPEN & PLAYABLE!)
 ## Doors 2-6: Future Themed Rooms (playable knock + cozy preview!)
+## North end: archway into Alice's Living Room & Kitchen (see HouseInterior.gd)
 
 signal enter_room_requested(room_id: String)
 
@@ -17,6 +18,7 @@ var _toast_label: Label
 var _toast_panel: PanelContainer
 var _toast_timer: float = 0.0
 var _is_paused: bool = false
+var _house: HouseInterior
 
 const DOOR_DEFS: Array[Dictionary] = [
 	{
@@ -80,6 +82,9 @@ func _ready() -> void:
 	SoundManager.play_music("hallway")
 	_setup_environment()
 	_build_hallway_architecture()
+	_house = HouseInterior.new()
+	_house.name = "HouseInterior"
+	add_child(_house)
 	_build_doors()
 	_setup_player()
 	_setup_ui()
@@ -162,7 +167,7 @@ func _build_hallway_architecture() -> void:
 	_make_static_box(Vector3(0.2, 3.8, 18.6), Vector3(-2.8, 1.8, -5.5), wall_mat)
 	_make_static_box(Vector3(0.2, 3.8, 18.6), Vector3(2.8, 1.8, -5.5), wall_mat)
 	_make_static_box(Vector3(5.8, 3.8, 0.2), Vector3(0.0, 1.8, 3.7), end_wall_mat)
-	_make_static_box(Vector3(5.8, 3.8, 0.2), Vector3(0.0, 1.8, -14.7), end_wall_mat)
+	# (North end wall is now the archway into the living room — built by HouseInterior.)
 
 	var runner := MeshInstance3D.new()
 	var rm := PlaneMesh.new()
@@ -193,14 +198,14 @@ func _build_hallway_architecture() -> void:
 		fixture.position = Vector3(0.0, 3.45, lz)
 		add_child(fixture)
 
-	# Physical 3D wooden welcome plaque mounted on the far hallway end wall!
+	# Physical 3D wooden welcome plaque mounted above the archway at the far end of the hallway!
 	_make_3d_plaque(
 		self,
-		Vector3(0.0, 2.38, -14.54),
-		Vector2(2.4, 0.68),
-		"SORT ANYTHING!\nPICK A DOOR",
+		Vector3(0.0, 3.2, -14.58),
+		Vector2(2.2, 0.48),
+		"SORT ANYTHING!  ✦  PICK A DOOR",
 		Color(1.0, 0.92, 0.52),
-		32
+		22
 	)
 
 
@@ -391,6 +396,8 @@ func _setup_player() -> void:
 	_player.show_bucket = false
 	_player.default_floor_surface = "wood"
 	_player.footstep_surface_resolver = func(pos: Vector3) -> Dictionary:
+		if HouseInterior.contains(pos):
+			return {"surface": _house.get_floor_surface(pos)}
 		var on_rug := (pos.y < 0.24 and absf(pos.x) <= 1.18 and pos.z >= -13.9 and pos.z <= 2.95)
 		return {"surface": "rug" if on_rug else "wood"}
 	_player.position = Vector3(0.0, 0.1, 1.8)
@@ -562,6 +569,20 @@ func _toggle_pause() -> void:
 		_pause_ui.visible = false
 
 
+func _show_toast(msg: String, dur: float, wrap: bool = false) -> void:
+	"""wrap=true for Alice's longer inspect thoughts (keeps them to a readable column)."""
+	_toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
+	_toast_label.custom_minimum_size = Vector2(560, 0) if wrap else Vector2.ZERO
+	if wrap:
+		CuteUI.apply_body_font(_toast_label, 15, CuteUI.INK_DARK)
+	else:
+		CuteUI.apply_display_font(_toast_label, 17, CuteUI.INK_DARK)
+	_toast_label.text = msg
+	_toast_panel.reset_size()
+	_toast_panel.visible = true
+	_toast_timer = dur
+
+
 func _process(delta: float) -> void:
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
@@ -573,10 +594,22 @@ func _process(delta: float) -> void:
 
 	var hit := _player.get_aim_ray(4.0)
 	var aimed_door: Dictionary = {}
+	var aimed_inspect: Dictionary = {}
 	if not hit.is_empty():
 		var col = hit.get("collider")
 		if col and col.has_meta("hall_door"):
 			aimed_door = col.get_meta("hall_door")
+		elif col and col.has_meta("house_inspect"):
+			aimed_inspect = col.get_meta("house_inspect")
+
+	if not aimed_inspect.is_empty():
+		_prompt_panel.visible = true
+		_hud_prompt.text = str(aimed_inspect["title"])
+		_hud_sub.text = "[E] Look"
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			_show_toast(str(aimed_inspect["text"]), 5.5, true)
+			SoundManager.play_sfx("paper_rustle", randf_range(1.05, 1.2), -14.0)
+		return
 
 	if not aimed_door.is_empty():
 		_prompt_panel.visible = true
@@ -597,9 +630,7 @@ func _process(delta: float) -> void:
 				enter_room_requested.emit(aimed_door["id"])
 			else:
 				SoundManager.play_sfx("door_knock", randf_range(0.95, 1.06), -2.0)
-				_toast_label.text = "✦  %s — %s!  ✦" % [aimed_door["title"], aimed_door["subtitle"]]
-				_toast_panel.visible = true
-				_toast_timer = 3.0
+				_show_toast("✦  %s — %s!  ✦" % [aimed_door["title"], aimed_door["subtitle"]], 3.0)
 	else:
 		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
 			_prompt_panel.visible = true

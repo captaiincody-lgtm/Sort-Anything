@@ -33,7 +33,8 @@ var _carried_jar_prev_rot_y: float = 0.0
 var _jar_place_ring: MeshInstance3D = null
 var _moving_rat_drop_idx: int = -1
 var _phone_handset: Node3D = null
-var _on_phone: bool = false
+var _on_phone: bool = false # on the wall landline (555-SORT)
+var _on_cell_phone: bool = false # ordering from Alice's cell phone via [T]
 
 var _finger_pull_cd: float = 0.0
 var _deposit_cd: float = 0.0
@@ -807,7 +808,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _shop_ui.visible:
 			_close_all_modals()
 		elif not _pause_ui.visible and not _binder_ui.visible:
-			_open_shop()
+			_open_shop(true)
 		get_viewport().set_input_as_handled()
 		return
 
@@ -849,12 +850,19 @@ func _open_binder() -> void:
 	_binder_ui.open_binder()
 
 
-func _open_shop() -> void:
+func _open_shop(via_cell_phone: bool = false) -> void:
 	_ui_open = true
-	_on_phone = true
-	if _phone_handset != null:
-		_phone_handset.visible = false
-	SoundManager.play_sfx("phone_dial", 1.0, -2.0)
+	if via_cell_phone:
+		# [T] = Alice pulls out her cell phone (same unlock chime in every room)
+		_on_cell_phone = true
+		CellPhoneHUD.play_unlock()
+		_hud.wiggle_phone()
+	else:
+		# Walked up to the 555-SORT wall landline and picked up the handset
+		_on_phone = true
+		if _phone_handset != null:
+			_phone_handset.visible = false
+		SoundManager.play_sfx("phone_dial", 1.0, -2.0)
 	_player.pulse_hand("pickup")
 	_player.input_locked = true
 	_player.set_mouse_captured(false)
@@ -879,6 +887,9 @@ func _close_all_modals() -> void:
 		if _phone_handset != null:
 			_phone_handset.visible = true
 		SoundManager.play_sfx("phone_hangup", 1.0, -2.0)
+	if _on_cell_phone:
+		_on_cell_phone = false
+		CellPhoneHUD.play_lock()
 	_binder_ui.visible = false
 	_shop_ui.visible = false
 	_pause_ui.visible = false
@@ -1224,7 +1235,7 @@ func _handle_aim_and_interactions() -> void:
 
 	# 6. Wall Telephone (Sorting Hotline 555-SORT)!
 	if collider and collider.has_meta("wall_phone"):
-		_hud.set_prompt("555-SORT Hotline", "[E / T] Call Shop", Color(1.0, 0.68, 0.88))
+		_hud.set_prompt("555-SORT Hotline", "[E] Call Shop", Color(1.0, 0.68, 0.88))
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
 			_open_shop()
 		return
