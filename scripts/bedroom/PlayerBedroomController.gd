@@ -2,7 +2,7 @@ class_name PlayerBedroomController
 extends Node3D
 
 ## Alice's Cute-Goth Teenager Personal Bedroom! (Also serves as the live 3D Start Menu background!)
-##  - Heavy cute-goth aesthetic: red & black punk plaid bed, hot-pink Hello Kitty-inspired checkered rug,
+##  - Heavy cute-goth aesthetic: red & black punk plaid bed, winged black-cat rug,
 ##    hot-pink accents, Avril Lavigne punk-princess & goth-kitty posters, spiky gothic electric guitar,
 ##    hot-pink & black cat-ear gamer-girl chair, raised ceiling w/ spinning ceiling fan & hanging dream catcher!
 ##  - Almost EVERYTHING is interactable:
@@ -87,8 +87,8 @@ var _gamer_chair: Node3D
 var _chair_spin_vel: float = 0.0
 var _guitar_node: Node3D
 var _guitar_shake_t: float = 0.0
-var _fairy_bulbs: Array[StandardMaterial3D] = []
-var _fairy_mode: int = 0 # 0=Hot Pink, 1=Twinkle, 2=Off
+var _details: AliceRoom
+var _fairy_mode: int = 0 # 0=Steady, 1=Twinkle, 2=Off
 var _ceiling_light: OmniLight3D
 var _ceiling_light_on: bool = true
 var _ceiling_switch_lever: Node3D
@@ -178,7 +178,7 @@ func _setup_environment() -> void:
 	_bedroom_env.background_mode = Environment.BG_COLOR
 	_bedroom_env.background_color = Color(0.12, 0.07, 0.16)
 	_bedroom_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_bedroom_env.ambient_light_color = Color(0.92, 0.78, 0.88)
+	_bedroom_env.ambient_light_color = Color("c7b5f1")
 	_bedroom_env.ambient_light_energy = 0.62
 	_bedroom_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.environment = _bedroom_env
@@ -188,24 +188,24 @@ func _setup_environment() -> void:
 	_ceiling_light = OmniLight3D.new()
 	_ceiling_light.name = "CeilingMainLight"
 	_ceiling_light.position = Vector3(0.0, 3.65, 0.0)
-	_ceiling_light.light_color = Color(1.0, 0.90, 0.92)
-	_ceiling_light.light_energy = 1.95
+	_ceiling_light.light_color = Color("ffcebc")
+	_ceiling_light.light_energy = 1.22
 	_ceiling_light.omni_range = 11.5
 	add_child(_ceiling_light)
 
 	# 2. Bedside Skull Lamp Warm Hot-Pink Glow (toggled directly by clicking the Bedside Lamp!)
 	_lamp_light = OmniLight3D.new()
 	_lamp_light.name = "BedsideLampLight"
-	_lamp_light.position = Vector3(-1.12, 1.04, -2.80)
-	_lamp_light.light_color = Color(1.0, 0.34, 0.68)
-	_lamp_light.light_energy = 1.55
+	_lamp_light.position = Vector3(-1.13, 1.17, -2.64)
+	_lamp_light.light_color = Color("ff6581")
+	_lamp_light.light_energy = 1.15
 	_lamp_light.omni_range = 6.4
 	add_child(_lamp_light)
 
 	# 3. Soft CRT Monitor & Vinyl Corner accent lights
 	for ldef in [
-		[Vector3(2.2, 1.5, -1.8), Color(0.62, 0.86, 1.0), 1.05, 5.0],
-		[Vector3(-2.2, 1.6, 1.6), Color(1.0, 0.28, 0.62), 0.75, 4.6],
+		[Vector3(2.0, 1.47, -2.12), Color("76b4ff"), 0.53, 3.25],
+		[Vector3(-2.6, 1.65, 1.64), Color("ff476d"), 0.7, 3.5],
 	]:
 		var ol := OmniLight3D.new()
 		ol.position = ldef[0]
@@ -256,9 +256,9 @@ func _set_visual_layers_recursive(node: Node, layer_mask: int) -> void:
 
 func _build_bedroom_architecture() -> void:
 	"""Raised 4.25m-ceiling cute-goth teenager bedroom for Alice!
-	Dark wood floor, gothic plum walls, hot-pink & black Hello Kitty rug, and Hallway exit door."""
-	var floor_mat := AssetHelper.make_pixel_material("res://assets/textures/props/wood_warm.png", 0.72, Vector3(5.0, 5.0, 1.0))
-	var wall_mat := AssetHelper.make_pixel_material("res://assets/textures/props/bedroom_wall.png", 0.86, Vector3(4.0, 1.2, 1.0))
+	Dark wood floor, gothic plum walls, winged black-cat rug, and Hallway exit door."""
+	var floor_mat := AssetHelper.make_pixel_material("res://assets/textures/alice_room/walnut.png", 0.86, Vector3.ONE)
+	var wall_mat := AssetHelper.make_pixel_material("res://assets/textures/alice_room/damask.png", 0.92, Vector3(7.0, 4.0, 1.0))
 	var ceil_mat := AssetHelper.make_pixel_material("res://assets/textures/props/ceiling_planks.png", 0.84, Vector3(4.0, 4.0, 1.0))
 	var trim_mat := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.70, Vector3(4.0, 1.0, 1.0))
 
@@ -281,8 +281,8 @@ func _build_bedroom_architecture() -> void:
 		var e_trim := _make_decor_box(Vector3(0.08, 0.14, 6.7), Vector3(3.48, yt, 0.0), trim_mat)
 		e_trim.layers = 4
 
-	# Hot-Pink & Black Checkered Hello Kitty-Inspired Rug in the center of Alice's room!
-	var rug_mat := AssetHelper.make_pixel_material("res://assets/textures/props/hotpink_kitty_rug.png", 0.94, Vector3(1.0, 1.0, 1.0))
+	# Winged familiar rug in the center of Alice's room!
+	var rug_mat := AssetHelper.make_pixel_material("res://assets/textures/alice_room/familiar.png", 0.94, Vector3(1.0, 1.0, 1.0))
 	var rug := MeshInstance3D.new()
 	var rm := PlaneMesh.new()
 	rm.size = Vector2(3.4, 2.9)
@@ -413,7 +413,7 @@ func _build_personal_bedroom_furniture() -> void:
 	scrawl_mat.albedo_color = Color(0.86, 0.78, 0.78, 0.92)
 	scrawl_q.material = scrawl_mat
 	scrawl_mi.mesh = scrawl_q
-	scrawl_mi.position = Vector3(-3.44, 0.19, -1.86)
+	scrawl_mi.position = Vector3(-3.426, 0.24, -1.86)
 	scrawl_mi.rotation_degrees = Vector3(0.0, 90.0, -4.0)
 	add_child(scrawl_mi)
 
@@ -447,8 +447,9 @@ func _build_personal_bedroom_furniture() -> void:
 	var under_light := OmniLight3D.new()
 	under_light.position = Vector3(-2.88, 0.22, -1.84)
 	under_light.light_color = Color(0.74, 0.62, 0.70)
-	under_light.light_energy = 0.22
+	under_light.light_energy = 0.12
 	under_light.omni_range = 1.45
+	under_light.light_specular = 0.0
 	add_child(under_light)
 
 	# 3. Tiny subtle breadcrumb: rough, messy hand-scribbled tally scratches carved low on the North wall beneath the desk!
@@ -461,7 +462,7 @@ func _build_personal_bedroom_furniture() -> void:
 		tally_mat.albedo_texture = load("res://assets/textures/props/scribbled_tallies.png")
 	tally_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	tally_mat.roughness = 0.92
-	tally_mat.albedo_color = Color(0.86, 0.80, 0.84, 0.86)
+	tally_mat.albedo_color = Color(0.65, 0.54, 0.60, 1.0)
 	tally_q.material = tally_mat
 	tally_mi.mesh = tally_q
 	tally_mi.position = Vector3(2.15, 0.26, -3.285)
@@ -493,7 +494,7 @@ func _build_personal_bedroom_furniture() -> void:
 	_lamp_bulb_mat = StandardMaterial3D.new()
 	_lamp_bulb_mat.albedo_color = Color(1.0, 0.48, 0.78)
 	_lamp_bulb_mat.emission_enabled = true
-	_lamp_bulb_mat.emission = Color(1.0, 0.34, 0.68)
+	_lamp_bulb_mat.emission = Color("ff6581")
 	_lamp_bulb_mat.emission_energy_multiplier = 2.8
 	lbs.material = _lamp_bulb_mat
 	lbulb.mesh = lbs
@@ -639,7 +640,7 @@ func _build_personal_bedroom_furniture() -> void:
 
 	var shelf_sign := Label3D.new()
 	shelf_sign.text = "♥ ALICE'S TRINKETS ♥"
-	shelf_sign.position = Vector3(-0.08, 2.48, -3.26)
+	shelf_sign.position = Vector3(-0.08, 2.7, -2.848)
 	shelf_sign.font_size = 20
 	shelf_sign.pixel_size = 0.0038
 	shelf_sign.modulate = HOT_PINK_SOFT
@@ -699,30 +700,12 @@ func _build_personal_bedroom_furniture() -> void:
 		pb.add_child(mi)
 		add_child(pb)
 
-	# 6. HOT-PINK & NEON FAIRY STRING LIGHTS draped high along the North wall!
-	_fairy_bulbs.clear()
-	var fairy_cols := [HOT_PINK, Color(1.0, 0.55, 0.85), Color(0.96, 0.14, 0.42)]
-	for fi in range(18):
-		var u := float(fi) / 17.0
-		var fx := lerpf(-3.25, 3.25, u)
-		var sag := absf(sin(u * PI * 3.0)) * 0.26
-		var b := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.030
-		sm.radial_segments = 6
-		sm.rings = 4
-		var fm := StandardMaterial3D.new()
-		var fc: Color = fairy_cols[fi % fairy_cols.size()]
-		fm.albedo_color = fc
-		fm.emission_enabled = true
-		fm.emission = fc
-		fm.emission_energy_multiplier = 3.2
-		fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		sm.material = fm
-		b.mesh = sm
-		b.position = Vector3(fx, 3.68 - sag, -3.25)
-		add_child(b)
-		_fairy_bulbs.append(fm)
+	_details = AliceRoom.new()
+	_details.name = "AfterMidnight"
+	add_child(_details)
+	_details.furnish()
+	_details.fairy_mode(_fairy_mode)
+	_update_bedroom_ambient_lighting()
 
 	# 7. REFINED 3D WALL TOGGLE LIGHT SWITCHES right beside the Hallway Door (Ceiling Light + Fairy Lights!)
 	_build_wall_light_switches(Vector3(-1.05, 1.32, 3.27))
@@ -965,6 +948,8 @@ void fragment() {
 		dcol.position = Vector3(0.29, 1.18, 0.0)
 		door_body.add_child(dcol)
 		door_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/closet_door_half.glb", Vector3.ONE))
+		var face := "hinge_south" if piv == _closet_door_s_pivot else "hinge_north"
+		door_body.add_child(AssetHelper.instantiate_glb(AliceRoom.MODEL_ROOT + face + ".glb"))
 		piv.add_child(door_body)
 
 
@@ -1140,7 +1125,7 @@ func _build_vinyl_shelf_and_record_player() -> void:
 
 	var v_lbl := Label3D.new()
 	v_lbl.text = "♫ VINYL SHELF ♫"
-	v_lbl.position = Vector3(-3.45, 2.02, 1.75)
+	v_lbl.position = Vector3(-3.37, 2.05, 1.75)
 	v_lbl.rotation_degrees.y = 90.0
 	v_lbl.font_size = 18
 	v_lbl.pixel_size = 0.0038
@@ -1455,8 +1440,8 @@ func _ensure_title_camera() -> void:
 
 const BED_SIT_POS := Vector3(-2.54, 0.82, -2.26)
 const BED_SIT_YAW_DEG := -86.0 # Faces straight across the bedroom toward Alice's glowing CRT computer!
-const TITLE_CAM_BASE := Vector3(-1.12, 1.59, -1.14)
-const TITLE_CAM_LOOK := Vector3(-2.12, 1.21, -2.14)
+const TITLE_CAM_BASE := Vector3(-1.31, 1.31, -0.97)
+const TITLE_CAM_LOOK := Vector3(-1.62, 1.66, -2.25)
 
 
 func _enter_title_mode() -> void:
@@ -1480,7 +1465,7 @@ func _enter_title_mode() -> void:
 	_ensure_title_camera()
 	_title_cam.global_position = TITLE_CAM_BASE
 	_title_cam.look_at(TITLE_CAM_LOOK, Vector3.UP)
-	_title_cam.fov = 56.0
+	_title_cam.fov = 60.0
 	_title_cam.current = true
 
 
@@ -1859,24 +1844,24 @@ func _update_bedroom_ambient_lighting() -> void:
 	"""Smoothly updates bedroom lighting & ambient mood whenever Ceiling Light or Bedside Lamp is toggled!"""
 	if _ceiling_light:
 		_ceiling_light.visible = _ceiling_light_on
-		_ceiling_light.light_energy = 1.95 if _ceiling_light_on else 0.0
+		_ceiling_light.light_energy = 1.22 if _ceiling_light_on else 0.0
 	if _ceiling_switch_lever:
 		_ceiling_switch_lever.rotation_degrees.x = -28.0 if _ceiling_light_on else 28.0
 	if _lamp_light:
 		_lamp_light.visible = _lamp_on
-		_lamp_light.light_energy = 1.55 if _lamp_on else 0.0
+		_lamp_light.light_energy = 1.15 if _lamp_on else 0.0
 	if _lamp_bulb_mat:
 		_lamp_bulb_mat.emission_enabled = _lamp_on
 		_lamp_bulb_mat.emission_energy_multiplier = 2.8 if _lamp_on else 0.0
 		_lamp_bulb_mat.albedo_color = Color(1.0, 0.48, 0.78) if _lamp_on else Color(0.24, 0.20, 0.26)
 	if _bedroom_env:
-		var amb := 0.24
+		var amb := 0.18
 		if _ceiling_light_on:
-			amb += 0.30
+			amb += 0.24
 		if _lamp_on:
-			amb += 0.12
+			amb += 0.06
 		if _fairy_mode != 2:
-			amb += 0.08
+			amb += 0.05
 		_bedroom_env.ambient_light_energy = amb
 
 
@@ -1896,14 +1881,12 @@ func _toggle_bedside_lamp() -> void:
 
 func _toggle_fairy_lights() -> void:
 	_fairy_mode = (_fairy_mode + 1) % 3
-	for fm in _fairy_bulbs:
-		fm.emission_enabled = (_fairy_mode != 2)
-		fm.emission_energy_multiplier = 3.2 if _fairy_mode == 0 else (2.6 if _fairy_mode == 1 else 0.0)
+	_details.fairy_mode(_fairy_mode)
 	if _fairy_switch_lever:
 		_fairy_switch_lever.rotation_degrees.x = 28.0 if _fairy_mode == 2 else -28.0
 	_update_bedroom_ambient_lighting()
 	SoundManager.play_sfx("light_switch", 1.12, -4.0)
-	var m_names := ["Hot Pink Glow", "Party Twinkle", "Off"]
+	var m_names := ["Rose Glow", "Party Twinkle", "Off"]
 	_show_toast("Fairy Lights: %s" % m_names[_fairy_mode], 1.8)
 
 
@@ -2172,11 +2155,6 @@ func _process(delta: float) -> void:
 	if _playing_vinyl_idx >= 0 and _turntable_disc:
 		_turntable_disc.rotation.y -= delta * 2.6
 
-	# Twinkle fairy lights in party mode!
-	if _fairy_mode == 1:
-		for i in range(_fairy_bulbs.size()):
-			_fairy_bulbs[i].emission_energy_multiplier = 1.6 + 2.4 * (0.5 + 0.5 * sin(t * 2.6 + float(i) * 0.8))
-
 	# Gentle cozy bob on earned trinkets!
 	for dt in _displayed_trinkets:
 		var icon: Sprite3D = dt["icon"]
@@ -2270,7 +2248,7 @@ func _process(delta: float) -> void:
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
 			_toggle_ceiling_light()
 	elif col.has_meta("fairy_switch"):
-		var m_names := ["Hot Pink Glow", "Party Twinkle", "Off"]
+		var m_names := ["Rose Glow", "Party Twinkle", "Off"]
 		_prompt_panel.visible = true
 		_hud_prompt.text = "Fairy Lights Switch (%s)" % m_names[_fairy_mode]
 		_hud_sub.text = "[E] Flip Switch"
