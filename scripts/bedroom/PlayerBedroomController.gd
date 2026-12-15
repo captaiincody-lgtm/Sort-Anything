@@ -553,14 +553,14 @@ func _build_personal_bedroom_furniture() -> void:
 		"res://assets/models/props/plushies/kitty_bow_body.glb",
 		"res://assets/models/props/plushies/kitty_bow_arm.glb",
 		"res://assets/models/props/plushies/kitty_bow_leg.glb",
-		Vector3(-2.02, 1.07, -1.24), 22.0, 1.12
+		Vector3(-1.98, 1.022, -1.16), 22.0, 1.12
 	)
 	_spawn_floppy_plush(
 		"Hot-Pink Goth Bunny Plush",
 		"res://assets/models/props/plushies/goth_bunny_body.glb",
 		"res://assets/models/props/plushies/goth_bunny_arm.glb",
 		"res://assets/models/props/plushies/goth_bunny_leg.glb",
-		Vector3(-2.74, 1.07, -1.36), 44.0, 1.08,
+		Vector3(-2.74, 1.015, -1.24), 44.0, 1.08,
 		"res://assets/models/props/plushies/goth_bunny_ear.glb"
 	)
 	_spawn_floppy_plush(
@@ -568,21 +568,21 @@ func _build_personal_bedroom_furniture() -> void:
 		"res://assets/models/props/plushies/horned_kitty_body.glb",
 		"res://assets/models/props/plushies/horned_kitty_arm.glb",
 		"res://assets/models/props/plushies/horned_kitty_leg.glb",
-		Vector3(-1.86, 1.07, -2.54), -32.0, 1.06
+		Vector3(-1.92, 1.012, -1.78), -32.0, 1.06
 	)
 	_spawn_floppy_plush(
 		"Stitched Goth Bear Plush",
 		"res://assets/models/props/plushies/stitched_bear_body.glb",
 		"res://assets/models/props/plushies/stitched_bear_arm.glb",
 		"res://assets/models/props/plushies/stitched_bear_leg.glb",
-		Vector3(3.10, 1.16, -0.82), -80.0, 1.12
+		Vector3(3.14, 1.082, -0.18), -80.0, 1.12
 	)
 	_spawn_floppy_plush(
 		"Velvet Goth Bat Plush",
 		"res://assets/models/props/plushies/velvet_bat_body.glb",
 		"res://assets/models/props/plushies/velvet_bat_arm.glb",
 		"res://assets/models/props/plushies/velvet_bat_leg.glb",
-		Vector3(-3.04, 1.06, 2.24), 85.0, 1.08
+		Vector3(-3.06, 0.975, 2.22), 85.0, 1.08
 	)
 
 	# 2. COMPUTER DESK WITH INTERACTIVE CRT PC, DAD'S HANDWRITTEN LETTER, INTERACTIVE MUG & SCOOTABLE GAMER CHAIR!

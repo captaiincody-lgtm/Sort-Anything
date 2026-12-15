@@ -167,6 +167,7 @@ func _load_streams() -> void:
 		"candy_jar_drop_3", "candy_jar_drop_4", "candy_jar_drop_5",
 		"cat_purr_0", "cat_purr_1",
 		"water_splash_in", "water_splash_out",
+		"water_drip_0", "water_drip_1", "water_drip_2",
 		"bubble_pop_0", "bubble_pop_1",
 		"net_swoosh", "fish_catch", "pellet_plop",
 		"wizard_laugh", "wizard_tornado", "wizard_smoke_sigh",

@@ -30,7 +30,10 @@ var posture_mode: String = "normal" # "normal", "bed_sit", "bed_lay", "tummy_puz
 var is_prone: bool = false
 var is_shrunk: bool = false
 var is_underwater: bool = false
+var is_on_ladder: bool = false
+var ladder_forward: Vector3 = Vector3.FORWARD
 var swim_speed_mult: float = 1.0
+var _standing_capsule_h: float = 1.58
 var _shrink_scale: float = 1.0
 var _shrink_tween: Tween = null
 var _shrink_hud_layer: CanvasLayer = null
@@ -146,6 +149,14 @@ func _ready() -> void:
 		if avatar.build():
 			_alice_avatar = avatar
 			add_child(avatar)
+			# Dynamically sync eye height & capsule height from the rig so a taller Alice model works automatically!
+			standing_eye_y = _alice_avatar.get_standing_eye_height()
+			crouch_eye_y = standing_eye_y * 0.65
+			_standing_capsule_h = standing_eye_y + 0.167
+			_eye_y = standing_eye_y
+			head.position.y = standing_eye_y
+			_capsule.height = _standing_capsule_h
+			_col_shape.position.y = _standing_capsule_h * 0.5
 		else:
 			avatar.free()
 	if _alice_avatar == null:
@@ -424,10 +435,11 @@ func _build_sculpted_hands() -> void:
 	_hand_l.add_child(hl_mesh)
 	_hands_root.add_child(_hand_l)
 
-	# Visual cluster of currently held candies right in your sculpted fingertips / cupped hands!
+	# Visual cluster of currently held candies resting snugly inside Alice's open cupped palm!
 	_held_candy_root = Node3D.new()
 	_held_candy_root.name = "HeldCandyCluster"
-	_held_candy_root.position = Vector3(-0.025, 0.025, -0.075)
+	_held_candy_root.position = Vector3(-0.004, -0.015, -0.068)
+	_held_candy_root.rotation.z = PI
 	_hand_r.add_child(_held_candy_root)
 
 
@@ -791,10 +803,16 @@ func _build_shrink_potion_hud() -> void:
 	)
 
 
+func _get_shrunk_target_scale() -> float:
+	# Always shrinks Alice to ~0.20m eye height so mouse holes & under-beds fit regardless of base model height!
+	return clampf(0.198 / maxf(1.0, standing_eye_y), 0.08, 0.18)
+
+
 func toggle_shrink_potion() -> void:
-	"""Sips Alice's permanent Shrinking Elixir ([1]) — smoothly shrinks her to tiny mouse-hole size (0.14x) or back to normal!"""
+	"""Sips Alice's permanent Shrinking Elixir ([1]) — smoothly shrinks her to tiny mouse-hole size or back to normal!"""
+	var shrunk_s := _get_shrunk_target_scale()
 	if is_shrunk:
-		if not _has_headroom(1.52):
+		if not _has_headroom(_standing_capsule_h - 0.06):
 			SoundManager.play_sfx("door_knock", 0.92, -7.0)
 			if _shrink_hud_lbl:
 				_shrink_hud_lbl.text = "[1] Not enough headroom to grow!"
@@ -809,7 +827,7 @@ func toggle_shrink_potion() -> void:
 		SoundManager.play_sfx("shrink_sip", 0.96, -4.0)
 		SoundManager.play_sfx("shrink_down", 1.0, -3.0)
 
-	var target_s := 0.14 if is_shrunk else 1.0
+	var target_s := shrunk_s if is_shrunk else 1.0
 	if _shrink_tween != null and _shrink_tween.is_valid():
 		_shrink_tween.kill()
 	_shrink_tween = create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -817,7 +835,7 @@ func toggle_shrink_potion() -> void:
 		_shrink_scale = v
 		scale = Vector3.ONE * v
 		if camera:
-			camera.near = lerpf(0.006, 0.03, clampf((v - 0.14) / 0.86, 0.0, 1.0))
+			camera.near = lerpf(0.006, 0.03, clampf((v - shrunk_s) / maxf(0.1, 1.0 - shrunk_s), 0.0, 1.0))
 	, _shrink_scale, target_s, 0.52)
 	if _shrink_hud_lbl:
 		_shrink_hud_lbl.text = "[1] Grow Back" if is_shrunk else "[1] Shrink Elixir"
@@ -895,12 +913,29 @@ func _physics_process(delta: float) -> void:
 
 	var seated_static := (posture_mode == "bed_sit" or posture_mode == "bed_lay" or posture_mode == "tummy_puzzle")
 	var scooting_chair := (posture_mode == "chair_scoot")
-	if seated_static or scooting_chair or is_underwater:
+	if seated_static or scooting_chair or is_underwater or is_on_ladder:
 		is_prone = false
 
-	var scale_move_mult := lerpf(0.28, 1.0, clampf((_shrink_scale - 0.14) / 0.86, 0.0, 1.0))
+	var shrunk_s := _get_shrunk_target_scale()
+	var scale_move_mult := lerpf(0.28, 1.0, clampf((_shrink_scale - shrunk_s) / maxf(0.1, 1.0 - shrunk_s), 0.0, 1.0))
 
-	if is_underwater and not seated_static:
+	if is_on_ladder and not seated_static:
+		# Smooth climbable 3D ladder movement (W / Space climbs up, S / C climbs down, A/D steps off sideways!)
+		var climb_v := Vector3.ZERO
+		if not input_locked and not inspect_lock:
+			var iv := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+			var up_in := -iv.y
+			if Input.is_action_pressed("jump"):
+				up_in = 1.0
+			elif Input.is_action_pressed("crouch"):
+				up_in = -1.0
+			var side_dir := (transform.basis * Vector3(iv.x, 0.0, 0.0))
+			var fwd_push := ladder_forward * maxf(0.0, -iv.y) * 1.35
+			var back_step := -ladder_forward * maxf(0.0, iv.y) * (1.8 if is_on_floor() else 0.35)
+			var climb_spd := (3.65 if Input.is_action_pressed("sprint") else 2.75) * scale_move_mult
+			climb_v = Vector3(0.0, up_in * climb_spd, 0.0) + side_dir * 2.2 * scale_move_mult + fwd_push + back_step
+		velocity = velocity.lerp(climb_v, clampf(delta * 12.0, 0.0, 1.0))
+	elif is_underwater and not seated_static:
 		# Cozy 3D underwater swimming with gentle buoyancy!
 		var swim_v := Vector3.ZERO
 		if not input_locked and not inspect_lock:
@@ -914,12 +949,12 @@ func _physics_process(delta: float) -> void:
 				swim_v.y -= 1.0
 			if swim_v.length_squared() > 0.001:
 				swim_v = swim_v.normalized()
-			var sw_spd := 3.8 * swim_speed_mult * scale_move_mult
+			var sw_spd := 4.15 * swim_speed_mult * scale_move_mult
 			if Input.is_action_pressed("sprint"):
 				sw_spd *= 1.38
-			velocity = velocity.lerp(swim_v * sw_spd, clampf(delta * 6.0, 0.0, 1.0))
+			velocity = velocity.lerp(swim_v * sw_spd, clampf(delta * 6.5, 0.0, 1.0))
 			if swim_v.length_squared() < 0.01:
-				velocity.y = lerpf(velocity.y, -0.18, clampf(delta * 2.5, 0.0, 1.0))
+				velocity.y = lerpf(velocity.y, -0.14, clampf(delta * 2.5, 0.0, 1.0))
 		else:
 			velocity = velocity.lerp(Vector3.ZERO, clampf(delta * 5.0, 0.0, 1.0))
 	elif not seated_static:
@@ -931,9 +966,9 @@ func _physics_process(delta: float) -> void:
 	var move_dir := Vector3.ZERO
 	var is_crouching := false
 
-	if not is_underwater and not input_locked and not inspect_lock and not seated_static:
+	if not is_underwater and not is_on_ladder and not input_locked and not inspect_lock and not seated_static:
 		if not scooting_chair and not is_prone and Input.is_action_just_pressed("jump") and is_on_floor():
-			velocity.y = jump_velocity * lerpf(0.42, 1.0, clampf((_shrink_scale - 0.14) / 0.86, 0.0, 1.0))
+			velocity.y = jump_velocity * lerpf(0.42, 1.0, clampf((_shrink_scale - shrunk_s) / maxf(0.1, 1.0 - shrunk_s), 0.0, 1.0))
 		is_crouching = (not scooting_chair) and (not is_prone) and Input.is_action_pressed("crouch")
 
 		var input_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -950,7 +985,7 @@ func _physics_process(delta: float) -> void:
 		var accel_rate := 5.5 if scooting_chair else (9.5 if is_prone else 14.0)
 		velocity.x = lerpf(velocity.x, move_dir.x * speed, clampf(delta * accel_rate, 0.0, 1.0))
 		velocity.z = lerpf(velocity.z, move_dir.z * speed, clampf(delta * accel_rate, 0.0, 1.0))
-	elif not is_underwater:
+	elif not is_underwater and not is_on_ladder:
 		velocity.x = lerpf(velocity.x, 0.0, clampf(delta * 12.0, 0.0, 1.0))
 		velocity.z = lerpf(velocity.z, 0.0, clampf(delta * 12.0, 0.0, 1.0))
 
@@ -958,7 +993,8 @@ func _physics_process(delta: float) -> void:
 	_crouch_blend = lerpf(_crouch_blend, 1.0 if is_crouching else 0.0, clampf(delta * 10.0, 0.0, 1.0))
 	_prone_blend = lerpf(_prone_blend, 1.0 if is_prone else 0.0, clampf(delta * 9.0, 0.0, 1.0))
 	if _capsule and _col_shape:
-		var target_h := lerpf(lerpf(1.58, 1.08, _crouch_blend), 0.32, _prone_blend)
+		var crouch_cap_h := _standing_capsule_h * 0.68
+		var target_h := lerpf(lerpf(_standing_capsule_h, crouch_cap_h, _crouch_blend), 0.32, _prone_blend)
 		var target_r := lerpf(0.28, 0.15, _prone_blend)
 		_capsule.radius = target_r
 		_capsule.height = maxf(target_h, target_r * 2.02)
@@ -970,21 +1006,22 @@ func _physics_process(delta: float) -> void:
 	_eye_y = lerpf(lerpf(standing_eye_y, crouch_eye_y, _crouch_blend), prone_eye_y, _prone_blend)
 
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
-	var is_moving := (not seated_static) and (not scooting_chair) and is_on_floor() and horiz_speed > 0.22
+	var swim_moving := is_underwater and velocity.length() > 0.30
+	var is_moving := (not seated_static) and (not scooting_chair) and ((is_on_floor() and horiz_speed > 0.22) or swim_moving)
 	var crouch_move_blend := clampf((horiz_speed - 0.18) / 1.15, 0.0, 1.0) * _crouch_blend if is_on_floor() else 0.0
-	if is_moving:
+	if is_moving and not is_underwater:
 		var cadence := 4.4 if is_prone else lerpf(2.6, 3.8, _crouch_blend)
 		_bob_t += delta * horiz_speed * (4.2 if is_prone else lerpf(2.1, 3.6, _crouch_blend))
 		_stride_t += delta * horiz_speed * cadence
 	else:
 		_bob_t = lerpf(_bob_t, 0.0, delta * 4.0)
 
-	_update_footsteps_and_sniffle(delta, horiz_speed, is_moving, seated_static, scooting_chair)
+	_update_footsteps_and_sniffle(delta, horiz_speed, is_moving and not is_underwater, seated_static, scooting_chair)
 
 	var bob_amp_y := 0.012 if is_prone else lerpf(0.020, 0.028, _crouch_blend)
 	var bob_amp_x := 0.024 if is_prone else lerpf(0.012, 0.020, _crouch_blend)
-	var bob_y := sin(_bob_t) * bob_amp_y if is_moving else 0.0
-	var bob_x := cos(_bob_t * 0.5) * bob_amp_x if is_moving else 0.0
+	var bob_y := sin(_bob_t) * bob_amp_y if (is_moving and not is_underwater) else 0.0
+	var bob_x := cos(_bob_t * 0.5) * bob_amp_x if (is_moving and not is_underwater) else 0.0
 
 	# Switch seamlessly between relaxed side arms & raised sorting hands
 	_hands_raised_timer = maxf(0.0, _hands_raised_timer - delta)
@@ -998,8 +1035,13 @@ func _physics_process(delta: float) -> void:
 		_shoulder_l.visible = show_side_arms
 		_shoulder_r.visible = show_side_arms
 
-	# Update Alice V7 rig BEFORE placing camera so head.position locks straight onto her live eyes!
-	var avatar_posture := "prone_crawl" if (posture_mode == "normal" and is_prone) else posture_mode
+	# Update Alice rig BEFORE placing camera so head.position locks straight onto her live eyes!
+	var avatar_posture := posture_mode
+	if posture_mode == "normal":
+		if is_prone:
+			avatar_posture = "prone_crawl"
+		elif is_underwater:
+			avatar_posture = "swimming"
 	if _alice_avatar != null and _alice_avatar.visible:
 		var local_velocity := global_basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
 		var mirror_look_local := Vector3.ZERO
@@ -1011,15 +1053,19 @@ func _physics_process(delta: float) -> void:
 			_pitch, avatar_posture, _looking_in_mirror or title_screen_mode, mirror_look_local
 		)
 
-	# Place first-person camera directly at Alice V7's live animated eye height!
+	# Place first-person camera directly at Alice's live animated eye height!
 	if _alice_avatar != null and _alice_avatar.visible:
 		var live_eye := _alice_avatar.get_eye_local_position()
 		if posture_mode == "bed_sit" or posture_mode == "bed_lay" or posture_mode == "tummy_puzzle" or posture_mode == "chair_scoot":
 			head.position = head.position.lerp(live_eye, clampf(delta * 12.0, 0.0, 1.0))
 		elif is_prone:
-			# Frame Alice's eyes cleanly above the floor so her crawling arms & hands ahead are visible in 1st-person POV!
-			var prone_target := Vector3(bob_x, clampf(live_eye.y, 0.22, 0.34) + bob_y, live_eye.z + 0.04)
+			# Frame Alice's eyes cleanly above the floor so her crawling arms & flat palms ahead are visible in 1st-person POV!
+			var prone_target := Vector3(bob_x, clampf(live_eye.y, 0.22, 0.36) + bob_y, live_eye.z + 0.04)
 			head.position = head.position.lerp(prone_target, clampf(delta * 12.0, 0.0, 1.0))
+		elif is_underwater:
+			# Frame Alice's eyes slightly back above her shoulders while swimming so her paddling arms/hands are visible in water!
+			var swim_target := Vector3(0.0, clampf(live_eye.y + 0.08, 0.85, standing_eye_y), live_eye.z + 0.08)
+			head.position = head.position.lerp(swim_target, clampf(delta * 10.0, 0.0, 1.0))
 		else:
 			var stand_target := Vector3(bob_x, live_eye.y + bob_y, live_eye.z)
 			head.position = head.position.lerp(stand_target, clampf(delta * 18.0, 0.0, 1.0))
@@ -1132,37 +1178,44 @@ func _physics_process(delta: float) -> void:
 			_hip_r.rotation.z = lerpf(_hip_r.rotation.z, 0.0, clampf(delta * 14.0, 0.0, 1.0))
 			_knee_r.rotation.x = lerpf(_knee_r.rotation.x, target_knee_r, clampf(delta * 14.0, 0.0, 1.0))
 
-	# Animate sculpted first-person hands (pinch, cupped scoop, drop, head-pat!)
+	# Animate sculpted first-person hands (palm-UP candy cradling, cupped scoop, drop, palm-down head-pat!)
 	if _hands_root and _hands_root.visible:
 		_hand_anim_t = maxf(0.0, _hand_anim_t - delta * 4.8)
 		var anim_s := sin(_hand_anim_t * PI)
 
-		var cupping := (_held_is_scooped or _held_candy_count >= 6)
-		var base_r := Vector3(0.11, -0.21, -0.36) if cupping else Vector3(0.24, -0.23, -0.38)
-		var base_l := Vector3(-0.11, -0.21, -0.36) if cupping else Vector3(-0.26, -0.30, -0.42)
+		var cupping := (_held_is_scooped or _held_candy_count >= 4)
+		var patting_empty := (_hand_anim_t > 0.0 and _hand_anim_mode == "pat" and _held_candy_count <= 0)
+		var palm_up_r := (_held_candy_count > 0 or (_hand_anim_t > 0.0 and _hand_anim_mode == "scoop")) and not patting_empty
+		var palm_up_l := cupping or (_hand_anim_t > 0.0 and _hand_anim_mode == "scoop")
+
+		var base_r := Vector3(0.095, -0.22, -0.37) if cupping else Vector3(0.22, -0.23, -0.38)
+		var base_l := Vector3(-0.095, -0.22, -0.37) if cupping else Vector3(-0.26, -0.30, -0.42)
 
 		var off_r := Vector3(-bob_x * 0.6, -absf(bob_y) * 0.5, 0.0)
 		var off_l := Vector3(-bob_x * 0.6, -absf(bob_y) * 0.5, 0.0)
-		var rot_r := Vector3(0.0, 0.0, 0.24 if cupping else 0.05)
-		var rot_l := Vector3(0.0, 0.0, -0.24 if cupping else -0.05)
+		# In player_hand_r.glb rest pose, palm faces -Y and nails face +Y.
+		# Supinating around Z by -2.88 rad (-165 deg) turns the open palm UP (+Y) & slightly cupped inward!
+		var rot_r := Vector3(0.14, 0.06, -2.86 if cupping else -2.96) if palm_up_r else Vector3(0.0, 0.0, 0.05)
+		var rot_l := Vector3(0.14, -0.06, 2.86) if palm_up_l else Vector3(0.0, 0.0, -0.05)
 
 		if _hand_anim_t > 0.0:
 			match _hand_anim_mode:
 				"pinch":
 					off_r += Vector3(-0.04 * anim_s, 0.03 * anim_s, -0.09 * anim_s)
-					rot_r.x -= 0.28 * anim_s
+					rot_r.x += (0.24 if palm_up_r else -0.28) * anim_s
 				"drop":
 					off_r += Vector3(-0.03 * anim_s, -0.04 * anim_s, -0.08 * anim_s)
-					rot_r.x += 0.35 * anim_s
+					rot_r.x += (-0.30 if palm_up_r else 0.35) * anim_s
 				"scoop":
-					off_r += Vector3(-0.08 * anim_s, 0.05 * anim_s, -0.10 * anim_s)
-					off_l += Vector3(0.08 * anim_s, 0.08 * anim_s, -0.10 * anim_s)
-					rot_r.z += 0.35 * anim_s
-					rot_l.z -= 0.35 * anim_s
+					off_r += Vector3(-0.06 * anim_s, 0.05 * anim_s, -0.10 * anim_s)
+					off_l += Vector3(0.06 * anim_s, 0.06 * anim_s, -0.10 * anim_s)
+					rot_r.z += 0.22 * anim_s
+					rot_l.z -= 0.22 * anim_s
 				"pat":
 					var pat_bounce := absf(sin(_hand_anim_t * PI * 2.5))
 					off_r += Vector3(-0.10 * anim_s, -0.05 * pat_bounce, -0.16 * anim_s)
-					rot_r.x += 0.38 * pat_bounce
+					if not palm_up_r:
+						rot_r.x += 0.38 * pat_bounce
 
 		_hand_r.position = _hand_r.position.lerp(base_r + off_r, clampf(delta * 16.0, 0.0, 1.0))
 		_hand_l.position = _hand_l.position.lerp(base_l + off_l, clampf(delta * 16.0, 0.0, 1.0))

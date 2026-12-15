@@ -28,13 +28,14 @@ func setup(
 	plush_name = p_name
 	_base_scale = mesh_scale
 	name = "Plush_%s" % p_name.replace(" ", "")
-	collision_layer = 4
-	collision_mask = 1 | 4
+	collision_layer = 4 | 8
+	collision_mask = 1 | 8
 	mass = 0.65
 	gravity_scale = 1.0
 	linear_damp = 1.4
 	angular_damp = 2.4
 	can_sleep = true
+	sleeping = true
 	set_meta("plushie", self)
 
 	var pmat := PhysicsMaterial.new()
@@ -178,8 +179,8 @@ func set_held(held: bool) -> void:
 		linear_velocity = Vector3.ZERO
 		angular_velocity = Vector3.ZERO
 	else:
-		collision_layer = 4
-		collision_mask = 1 | 4
+		collision_layer = 4 | 8
+		collision_mask = 1 | 8
 		freeze = false
 		sleeping = false
 		# Gentle gravity release settle!
