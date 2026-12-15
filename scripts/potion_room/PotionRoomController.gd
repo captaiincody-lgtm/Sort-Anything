@@ -709,9 +709,19 @@ func _refresh_held_viewmodels() -> void:
 	_sync_hand_vm(_right_vial, _vm_right_root, _vm_right_shapes, _vm_right_mats)
 	_sync_hand_vm(_left_vial, _vm_left_root, _vm_left_shapes, _vm_left_mats)
 
-	var pure_col := _right_vial.top_color() if (_right_vial != null and _right_vial.is_purified()) else -1
+	# Highlight every vessel either hand's purified potion can go into (its claimed vessel,
+	# or any empty vessel if that color hasn't claimed one yet).
+	var held_pure: Array[int] = []
+	for hv in [_right_vial, _left_vial]:
+		if hv != null and hv.is_purified():
+			held_pure.append(hv.top_color())
 	for gv in _giant_vials:
-		gv.set_match_highlight(pure_col >= 0 and gv.potion_type == pure_col)
+		var lit := false
+		for pc in held_pure:
+			if _vessel_accepts_color(gv, pc):
+				lit = true
+				break
+		gv.set_match_highlight(lit)
 
 	_refresh_valid_pour_hints()
 
@@ -1131,25 +1141,59 @@ func _undo_last_pour() -> void:
 	_refresh_held_viewmodels()
 
 
-func _dump_right_into_giant_vessel(gv: GiantCollectorVial) -> void:
-	if _right_vial == null or gv == null:
+func _is_color_claimed_by_other_vessel(color_idx: int, exclude: GiantCollectorVial) -> bool:
+	for other in _giant_vials:
+		if other != exclude and other.potion_type == color_idx:
+			return true
+	return false
+
+
+func _vessel_accepts_color(gv: GiantCollectorVial, color_idx: int) -> bool:
+	if gv == null or color_idx < 0 or gv.is_complete():
+		return false
+	if gv.is_assigned():
+		return gv.potion_type == color_idx
+	return not _is_color_claimed_by_other_vessel(color_idx, gv)
+
+
+func _pick_vial_for_vessel(gv: GiantCollectorVial) -> PotionVial:
+	"""Returns whichever held vial (Right first, then Left) is purified and can go into this vessel."""
+	for hv in [_right_vial, _left_vial]:
+		if hv != null and hv.is_purified() and _vessel_accepts_color(gv, hv.top_color()):
+			return hv
+	return null
+
+
+func _dump_into_giant_vessel(gv: GiantCollectorVial) -> void:
+	if gv == null or (_right_vial == null and _left_vial == null):
 		return
-	if not _right_vial.is_purified():
+	if gv.is_complete():
+		_show_toast("%s Vessel is already 100%% complete!" % PotionCatalog.get_potion_name(gv.potion_type), 2.2)
+		return
+	var src := _pick_vial_for_vessel(gv)
+	if src == null:
 		SoundManager.play_sfx("door_knock", 0.85, -8.0)
-		_show_toast("Fill your RIGHT-hand %s completely (%d/%d) with one color first!" % [_right_vial.shape_name, _right_vial.layers.size(), _right_vial.max_layers], 2.5)
+		var any_pure := false
+		for hv in [_right_vial, _left_vial]:
+			if hv != null and hv.is_purified():
+				any_pure = true
+		if not any_pure:
+			var hv: PotionVial = _right_vial if _right_vial != null else _left_vial
+			_show_toast("Fill your %s completely (%d/%d) with one color first!" % [hv.shape_name, hv.layers.size(), hv.max_layers], 2.5)
+		elif gv.is_assigned():
+			_show_toast("This vessel holds %s! Bring your potion to its own vessel or an empty one." % PotionCatalog.get_potion_name(gv.potion_type), 2.6)
+		else:
+			_show_toast("That potion already has its own vessel! Pour it there instead.", 2.4)
 		return
-	if _right_vial.top_color() != gv.potion_type:
-		SoundManager.play_sfx("door_knock", 0.85, -8.0)
-		_show_toast("Wrong Giant Vessel! Bring %s to its matching glowing vessel." % PotionCatalog.get_potion_name(_right_vial.top_color()), 2.4)
-		return
-	var doses := _right_vial.layers.size()
+	if not gv.is_assigned():
+		gv.assign_type(src.top_color())
+	var doses := src.layers.size()
 	var added := gv.add_purified_potion(doses)
 	if added <= 0:
-		_show_toast("%s Vessel is already 100% complete!" % PotionCatalog.get_potion_name(gv.potion_type), 2.2)
 		return
 	_pour_anim_t = 1.0
-	GameState.record_potion_shape_purified(_right_vial.shape_id)
-	_right_vial.empty_all()
+	GameState.record_potion_shape_purified(src.shape_id)
+	src.empty_all()
 	_undo_stack.clear()
 	var reward := int(round(float(25 * added) * GameState.get_potion_crystal_mult()))
 	GameState.add_potion_crystals(reward)
@@ -1376,21 +1420,26 @@ func _process(delta: float) -> void:
 	# 3. Aiming at one of the 8 Giant Collector Vessels!
 	if col and col.has_meta("giant_vial"):
 		var gv: GiantCollectorVial = col.get_meta("giant_vial")
-		var pname := PotionCatalog.get_potion_name(gv.potion_type)
+		var pname := PotionCatalog.get_potion_name(gv.potion_type) if gv.is_assigned() else "Empty Vessel"
+		var usable := _pick_vial_for_vessel(gv)
 		_prompt_panel.visible = true
 		_hud_prompt.text = "%s (%d/%d doses)" % [pname, gv.filled_count, gv.target_count]
 		if gv.is_complete():
 			_hud_sub.text = "★ Vessel 100% Complete! ★"
-		elif _right_vial != null and _right_vial.is_purified() and _right_vial.top_color() == gv.potion_type:
-			_hud_sub.text = "[LMB] Dump Pure %s from Right Hand (+%d doses)!" % [pname, _right_vial.layers.size()]
-		elif _right_vial != null:
-			_hud_sub.text = "Hold a purified %s vial in your RIGHT hand ([Scroll] Swap)" % pname
+		elif usable != null:
+			var hand_name := "Right" if usable == _right_vial else "Left"
+			var verb := "Dump" if gv.is_assigned() else "Claim with"
+			_hud_sub.text = "[LMB] %s Pure %s from %s Hand (+%d doses)!" % [verb, PotionCatalog.get_potion_name(usable.top_color()), hand_name, usable.layers.size()]
+		elif not gv.is_assigned():
+			_hud_sub.text = "Pour any purified potion here to claim this vessel!"
+		elif _right_vial != null or _left_vial != null:
+			_hud_sub.text = "Hold a purified %s vial in either hand" % pname
 		else:
 			_hud_sub.text = "Purify a full vial of %s and pour it here!" % pname
 
-		if _right_vial != null:
+		if _right_vial != null or _left_vial != null:
 			if Input.is_action_just_pressed("primary_action"):
-				_dump_right_into_giant_vessel(gv)
+				_dump_into_giant_vessel(gv)
 			elif Input.is_action_just_pressed("secondary_action") or Input.is_action_just_pressed("drop_candy"):
 				_return_right_vial_home()
 		return

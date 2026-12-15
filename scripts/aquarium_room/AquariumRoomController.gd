@@ -5,7 +5,8 @@ extends Node3D
 ##  - Giant central open-top Main Aquarium Tank with classic decorations (sunken pirate chest,
 ##    sunken castle, coral reefs, swaying kelp, diver helmet, driftwood arch & rising bubble streams!)
 ##  - Jump right in for smooth 3D underwater swimming (WASD + Space up + C dive) with water splash FX!
-##  - 10 distinct 3D fish species (50 fish total) -> catch with [LMB] Net & deposit into their 10 wall Exhibit Aquariums!
+##  - 10 distinct 3D fish species (50 fish total) -> catch with [LMB] Net & deposit into the 10 wall Exhibit Aquariums!
+##    Exhibits start empty: the first fish you deposit claims that tank for its species (just like the Candy Jars!).
 ##  - Doubloon Bait & Dive Shop ([T] or shop counter [E]): buy Fish Pellets for each of the 10 species,
 ##    select with [Mouse Wheel], toss into the tank with [RMB] to lure that species right to you!
 
@@ -294,7 +295,8 @@ func _build_giant_central_tank_and_decor() -> void:
 
 
 func _build_ten_exhibit_aquariums() -> void:
-	"""10 smaller illuminated Exhibit Aquariums (5 West wall, 5 East wall) — 1 per fish species!"""
+	"""10 smaller illuminated Exhibit Aquariums (5 West wall, 5 East wall). Each starts unclaimed and
+	becomes the home of whichever species is deposited into it first!"""
 	_exhibit_tanks.clear()
 	var cab_mat := StandardMaterial3D.new()
 	cab_mat.albedo_color = Color(0.12, 0.20, 0.28)
@@ -305,7 +307,6 @@ func _build_ten_exhibit_aquariums() -> void:
 	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
 	for i in range(AquariumCatalog.FISH_SPECIES.size()):
-		var sp := AquariumCatalog.get_species(i)
 		var is_west := (i < 5)
 		var slot_i := i if is_west else (i - 5)
 		var x_pos := -7.85 if is_west else 7.85
@@ -313,7 +314,7 @@ func _build_ten_exhibit_aquariums() -> void:
 		var rot_y := 90.0 if is_west else -90.0
 
 		var tank_root := StaticBody3D.new()
-		tank_root.name = "ExhibitTank_%s" % str(sp["id"])
+		tank_root.name = "ExhibitTank_%d" % i
 		tank_root.collision_layer = 1 | 4
 		tank_root.position = Vector3(x_pos, 0.0, z_pos)
 		tank_root.rotation_degrees.y = rot_y
@@ -346,11 +347,11 @@ func _build_ten_exhibit_aquariums() -> void:
 
 		# Species nameplate above tank
 		var lbl := Label3D.new()
-		lbl.text = "%s\n0 / %d" % [str(sp["name"]), AquariumCatalog.FISH_PER_SPECIES]
+		lbl.text = "Empty Exhibit\nDeposit any fish!"
 		lbl.position = Vector3(0.0, 2.24, 0.36)
 		lbl.font_size = 20
 		lbl.pixel_size = 0.0036
-		lbl.modulate = (sp["color"] as Color).lightened(0.28)
+		lbl.modulate = Color(0.82, 0.94, 1.0)
 		lbl.outline_modulate = Color(0.04, 0.10, 0.16)
 		lbl.outline_size = 6
 		lbl.shaded = false
@@ -362,7 +363,7 @@ func _build_ten_exhibit_aquariums() -> void:
 		add_child(tank_root)
 
 		_exhibit_tanks.append({
-			"species_idx": i,
+			"species_idx": -1, # unclaimed until the first fish is deposited
 			"node": tank_root,
 			"label": lbl,
 			"fish_holder": fish_holder,
@@ -764,9 +765,52 @@ func _swing_net() -> void:
 		_update_hud_counters()
 
 
+func _is_species_claimed_by_other_tank(s_idx: int, exclude_idx: int) -> bool:
+	for ti in range(_exhibit_tanks.size()):
+		if ti != exclude_idx and int(_exhibit_tanks[ti]["species_idx"]) == s_idx:
+			return true
+	return false
+
+
+func _count_caught(s_idx: int) -> int:
+	var n := 0
+	for c in _caught_fish:
+		if c == s_idx:
+			n += 1
+	return n
+
+
+func _assign_exhibit_species(tank_idx: int, s_idx: int) -> void:
+	var et: Dictionary = _exhibit_tanks[tank_idx]
+	et["species_idx"] = s_idx
+	var sp := AquariumCatalog.get_species(s_idx)
+	var lbl := et["label"] as Label3D
+	lbl.modulate = (sp["color"] as Color).lightened(0.28)
+	lbl.text = "%s\n%d / %d" % [str(sp["name"]), int(et["count"]), AquariumCatalog.FISH_PER_SPECIES]
+
+
 func _deposit_into_exhibit(tank_idx: int) -> void:
 	var et: Dictionary = _exhibit_tanks[tank_idx]
+	if _caught_fish.is_empty():
+		SoundManager.play_sfx("door_knock", 0.9, -8.0)
+		_show_toast("Your net basket is empty! Catch some fish from the main tank first!", 2.0)
+		return
+
 	var s_idx: int = int(et["species_idx"])
+	if s_idx < 0:
+		# Unclaimed exhibit: claim it for the most recently caught species that doesn't have a tank yet.
+		var bi := _caught_fish.size() - 1
+		while bi >= 0:
+			if not _is_species_claimed_by_other_tank(_caught_fish[bi], tank_idx):
+				s_idx = _caught_fish[bi]
+				break
+			bi -= 1
+		if s_idx < 0:
+			SoundManager.play_sfx("door_knock", 0.9, -8.0)
+			_show_toast("Every fish in your basket already has its own exhibit!", 2.2)
+			return
+		_assign_exhibit_species(tank_idx, s_idx)
+
 	var sp := AquariumCatalog.get_species(s_idx)
 	var deposited := 0
 	var i := _caught_fish.size() - 1
@@ -792,7 +836,10 @@ func _deposit_into_exhibit(tank_idx: int) -> void:
 		_update_hud_counters()
 	else:
 		SoundManager.play_sfx("door_knock", 0.9, -8.0)
-		_show_toast("Catch %s from the main tank first!" % str(sp["name"]), 2.0)
+		if int(et["count"]) >= AquariumCatalog.FISH_PER_SPECIES:
+			_show_toast("The %s Exhibit is already full!" % str(sp["name"]), 2.0)
+		else:
+			_show_toast("No %s in your basket! Catch some from the main tank first!" % str(sp["name"]), 2.0)
 
 
 func _process(delta: float) -> void:
@@ -918,10 +965,16 @@ func _process(delta: float) -> void:
 	if col and col.has_meta("exhibit_tank"):
 		var tidx: int = int(col.get_meta("exhibit_tank"))
 		var et: Dictionary = _exhibit_tanks[tidx]
-		var sp := AquariumCatalog.get_species(int(et["species_idx"]))
+		var t_sp_idx: int = int(et["species_idx"])
 		_prompt_panel.visible = true
-		_hud_prompt.text = "%s Exhibit (%d/%d)" % [str(sp["name"]), int(et["count"]), AquariumCatalog.FISH_PER_SPECIES]
-		_hud_sub.text = "[LMB / E] Deposit Matching Fish"
+		if t_sp_idx < 0:
+			_hud_prompt.text = "Empty Exhibit"
+			_hud_sub.text = "[LMB / E] Deposit Any Fish to Claim This Tank"
+		else:
+			var sp := AquariumCatalog.get_species(t_sp_idx)
+			_hud_prompt.text = "%s Exhibit (%d/%d)" % [str(sp["name"]), int(et["count"]), AquariumCatalog.FISH_PER_SPECIES]
+			var held := _count_caught(t_sp_idx)
+			_hud_sub.text = ("[LMB / E] Deposit %d× %s" % [held, str(sp["name"])]) if held > 0 else "No matching fish in your basket"
 		if Input.is_action_just_pressed("primary_action") or Input.is_action_just_pressed("interact"):
 			_deposit_into_exhibit(tidx)
 		return
