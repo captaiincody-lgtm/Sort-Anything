@@ -152,17 +152,7 @@ func _build_aquarium_gallery_architecture() -> void:
 	dcol.shape = dbox
 	dcol.position = Vector3(0.0, 1.3, 0.0)
 	door.add_child(dcol)
-	door.add_child(AssetHelper.instantiate_glb("res://assets/models/props/aquarium_door.glb", Vector3.ONE))
-	var dlbl := Label3D.new()
-	dlbl.text = "← BACK TO HALLWAY"
-	dlbl.position = Vector3(0.0, 2.84, 0.18)
-	dlbl.font_size = 22
-	dlbl.pixel_size = 0.0042
-	dlbl.modulate = Color(0.75, 0.98, 1.0)
-	dlbl.outline_modulate = Color(0.04, 0.12, 0.18)
-	dlbl.outline_size = 6
-	dlbl.shaded = false
-	door.add_child(dlbl)
+	DoorDesign.mount(door, "aquarium_gallery", "BACK TO THE HALLWAY", "", Color("37deed"))
 	add_child(door)
 
 	# Doubloon Bait & Dive Shop Counter near South-East entrance!

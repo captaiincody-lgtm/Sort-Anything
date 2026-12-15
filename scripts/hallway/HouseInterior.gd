@@ -526,9 +526,7 @@ func _build_living_room() -> void:
 	add_child(fd)
 	var door := _glb(fd, "hallway_door", Vector3(0, 0, 0), 0.0, 1.0)
 	door.name = "FrontDoor"
-	_box(fd, Vector3(0.05, 0.05, 0.06), Vector3(0.45, 1.25, 0.12), _mat("brass", Color(0.78, 0.62, 0.30), 0.3, 0.8))
-	_box(fd, Vector3(0.04, 0.2, 0.02), Vector3(0.58, 1.5, 0.14), _mat("brass", Color(0.78, 0.62, 0.30), 0.3, 0.8))   # chain plate
-	_cyl(fd, 0.006, 0.006, 0.22, Vector3(0.48, 1.5, 0.15), _mat("chain", Color(0.7, 0.7, 0.72), 0.3, 0.9), Vector3(0, 0, 78))
+	# The chain and deadbolt are part of the front door mesh.
 	_box(fd, Vector3(1.1, 0.02, 0.6), Vector3(0, 0.01, 0.42), _mat("doormat", Color(0.18, 0.14, 0.12), 1.0))
 	var env_col := [Color(0.95, 0.95, 0.92), Color(0.86, 0.84, 0.70), Color(0.92, 0.80, 0.84), Color(0.95, 0.95, 0.92), Color(0.90, 0.60, 0.55)]
 	for i in range(5):

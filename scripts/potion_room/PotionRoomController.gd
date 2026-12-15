@@ -280,18 +280,7 @@ func _build_cozy_library_architecture() -> void:
 	dcol.shape = dbox
 	dcol.position = Vector3(0.0, 1.3, 0.0)
 	door.add_child(dcol)
-	door.add_child(AssetHelper.instantiate_glb("res://assets/models/props/potion_pantry_door.glb", Vector3.ONE))
-
-	var dlbl := Label3D.new()
-	dlbl.text = "← BACK TO HALLWAY"
-	dlbl.position = Vector3(0.0, 2.84, 0.18)
-	dlbl.font_size = 22
-	dlbl.pixel_size = 0.0042
-	dlbl.modulate = Color(1.0, 0.90, 0.72)
-	dlbl.outline_modulate = Color(0.14, 0.07, 0.04)
-	dlbl.outline_size = 6
-	dlbl.shaded = false
-	door.add_child(dlbl)
+	DoorDesign.mount(door, "potion_pantry", "BACK TO THE HALLWAY", "", Color("c886ff"))
 	add_child(door)
 
 

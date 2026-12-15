@@ -2,8 +2,7 @@ class_name HallwayController
 extends Node3D
 
 ## First-Person Mode-Selection Hallway Hub!
-## Door 1: Halloween Candy (OPEN & PLAYABLE!)
-## Doors 2-6: Future Themed Rooms (playable knock + cozy preview!)
+## Doors 1-3 are playable. Doors 4-6 preview upcoming rooms.
 ## North end: archway into Alice's Living Room & Kitchen (see HouseInterior.gd)
 
 signal enter_room_requested(room_id: String)
@@ -230,62 +229,18 @@ func _build_doors() -> void:
 		col.position = Vector3(0.0, 1.28, 0.05)
 		door_root.add_child(col)
 
-		var is_halloween: bool = (d["id"] == "halloween_candy")
-		var is_potion: bool = (d["id"] == "potion_pantry")
-		var is_aquarium: bool = (d["id"] == "aquarium_gallery")
-		var door_glb := "res://assets/models/props/halloween_candy_door.glb" if is_halloween else ("res://assets/models/props/potion_pantry_door.glb" if is_potion else ("res://assets/models/props/aquarium_door.glb" if is_aquarium else "res://assets/models/props/hallway_door.glb"))
-		var model := AssetHelper.instantiate_glb(door_glb, Vector3.ONE)
-		door_root.add_child(model)
-
-		if not is_halloween and not is_potion and not is_aquarium:
-			var trim_mat := StandardMaterial3D.new()
-			trim_mat.albedo_color = accent
-			trim_mat.roughness = 0.55
-			var top_bar := MeshInstance3D.new()
-			var tb_m := BoxMesh.new()
-			tb_m.size = Vector3(1.56, 0.14, 0.20)
-			tb_m.material = trim_mat
-			top_bar.mesh = tb_m
-			top_bar.position = Vector3(0.0, 2.52, 0.04)
-			door_root.add_child(top_bar)
-
-		if is_halloween:
-			_decorate_halloween_candy_door(door_root)
-		elif is_potion:
-			var pl := OmniLight3D.new()
-			pl.position = Vector3(0.0, 2.2, 0.85)
-			pl.light_color = Color(0.76, 0.40, 1.0)
-			pl.light_energy = 1.9
-			pl.omni_range = 4.6
-			door_root.add_child(pl)
-		elif is_aquarium:
-			var al := OmniLight3D.new()
-			al.position = Vector3(0.0, 1.95, 0.90)
-			al.light_color = Color(0.18, 0.88, 0.96)
-			al.light_energy = 2.0
-			al.omni_range = 4.8
-			door_root.add_child(al)
-
+		var progress := "COMING SOON"
+		match d["id"]:
+			"halloween_candy":
+				progress = "%d / %d CANDIES" % [GameState.halloween_sorted, GameState.halloween_total]
+				_decorate_halloween_candy_door(door_root)
+			"potion_pantry":
+				progress = "%d / %d DOSES" % [GameState.potions_purified, GameState.potions_total]
+			"aquarium_gallery":
+				progress = "%d / %d FISH" % [GameState.aquarium_sorted, GameState.aquarium_total]
+		var title := str(d["title"]).replace("DOOR ", "#")
+		DoorDesign.mount(door_root, d["id"], title, progress, accent)
 		add_child(door_root)
-
-		# Clean physical 3D wooden sign mounted right above each door (NO floating pop-up UI!)
-		var sign_txt: String = str(d["title"]).replace("DOOR ", "#")
-		if is_halloween:
-			sign_txt += "\n%d / %d" % [GameState.halloween_sorted, GameState.halloween_total]
-		elif is_potion:
-			sign_txt += "\n%d / %d DOSES" % [GameState.potions_purified, GameState.potions_total]
-		elif is_aquarium:
-			sign_txt += "\n%d / %d FISH" % [GameState.aquarium_sorted, GameState.aquarium_total]
-		else:
-			sign_txt += "\nCOMING SOON"
-		_make_3d_plaque(
-			door_root,
-			Vector3(0.0, 2.92 if (is_halloween or is_potion or is_aquarium) else 2.80, 0.14),
-			Vector2(1.54, 0.40),
-			sign_txt,
-			Color(1.0, 0.90, 0.45) if d["playable"] else (Color(0.55, 0.96, 1.0) if is_aquarium else Color(0.88, 0.84, 0.92)),
-			19
-		)
 
 	_build_player_bedroom_door()
 
@@ -310,34 +265,11 @@ func _build_player_bedroom_door() -> void:
 	col.position = Vector3(0.0, 1.28, 0.05)
 	door_root.add_child(col)
 
-	door_root.add_child(AssetHelper.instantiate_glb("res://assets/models/props/hallway_door.glb", Vector3.ONE))
-
-	# Cute pastel-pink trim bar matching the player's room personality!
-	var trim_mat := StandardMaterial3D.new()
-	trim_mat.albedo_color = Color(0.98, 0.56, 0.78)
-	trim_mat.roughness = 0.55
-	var top_bar := MeshInstance3D.new()
-	var tb_m := BoxMesh.new()
-	tb_m.size = Vector3(1.56, 0.14, 0.20)
-	tb_m.material = trim_mat
-	top_bar.mesh = tb_m
-	top_bar.position = Vector3(0.0, 2.52, 0.04)
-	door_root.add_child(top_bar)
-
+	DoorDesign.mount(door_root, "player_bedroom", "MY BEDROOM", "TRINKET ROOM", Color("ff7ebb"))
 	add_child(door_root)
-	_make_3d_plaque(
-		door_root,
-		Vector3(0.0, 2.82, 0.14),
-		Vector2(1.42, 0.36),
-		"MY BEDROOM\n★ TRINKET ROOM ★",
-		Color(1.0, 0.82, 0.94),
-		20
-	)
 
 
 func _decorate_halloween_candy_door(door_root: Node3D) -> void:
-	# Clean 2D wrapped pastel-rainbow candy emblem baked right onto the gothic door panel (NO 3D protrusion!),
-	# balanced symmetrically by the decorative Glass Candy Jar pedestal on the RIGHT and Jack-o'-Lantern on the LEFT!
 	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.72)
 
 	# Decorative dark-wood pedestal + clear Glass Candy Jar filled with colorful candies on the RIGHT side!
@@ -374,14 +306,6 @@ func _decorate_halloween_candy_door(door_root: Node3D) -> void:
 	var jack := AssetHelper.instantiate_glb("res://assets/models/props/jack_o_lantern.glb", Vector3(0.78, 0.78, 0.78))
 	jack.position = Vector3(-0.98, 0.0, 0.30)
 	door_root.add_child(jack)
-
-	# Moody amber-violet gothic sconce glow
-	var warm := OmniLight3D.new()
-	warm.position = Vector3(0.0, 2.2, 0.85)
-	warm.light_color = Color(1.0, 0.56, 0.22)
-	warm.light_energy = 1.9
-	warm.omni_range = 4.6
-	door_root.add_child(warm)
 
 
 func _apply_mat_rec(node: Node, mat: Material) -> void:
@@ -618,6 +542,8 @@ func _process(delta: float) -> void:
 			_hud_sub.text = "[E] or [Left-Click] Go Back Inside Alice's Bedroom"
 		elif aimed_door["id"] == "potion_pantry":
 			_hud_sub.text = "[E] or [Left-Click] Enter the Potion Pantry (Un-Mix & Purify Potions!)"
+		elif aimed_door["id"] == "aquarium_gallery":
+			_hud_sub.text = "[E] or [Left-Click] Dive In and Fill the Fish Tanks"
 		elif aimed_door["playable"]:
 			_hud_sub.text = "[E] or [Left-Click] Step Inside to Sort 10,000 Halloween Candies!"
 		else:

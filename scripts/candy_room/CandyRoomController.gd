@@ -704,9 +704,10 @@ func _build_shop_cart_and_exit_door() -> void:
 	dcol.shape = dbox
 	dcol.position = Vector3(0.0, 1.25, 0.0)
 	door.add_child(dcol)
-	door.add_child(AssetHelper.instantiate_glb("res://assets/models/props/halloween_candy_door.glb", Vector3.ONE))
+	door.rotation.y = PI
+	DoorDesign.mount(door, "halloween_candy", "BACK TO THE HALLWAY", "", Color("ff9439"))
 	add_child(door)
-	_world_labels.register_label(door, Vector3(0.0, 2.85, -0.22), "← BACK TO THE HALLWAY\n[E] Save & Exit Bedroom", 14, Color(0.98, 0.92, 0.80), 8.5, true)
+	_world_labels.register_label(door, Vector3(0.0, 3.22, 0.2), "[E] Save & Exit", 14, Color(0.98, 0.92, 0.80), 8.5, true)
 
 
 func _setup_player() -> void:
