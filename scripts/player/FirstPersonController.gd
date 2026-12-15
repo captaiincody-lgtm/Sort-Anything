@@ -43,6 +43,9 @@ var camera: Camera3D
 
 var _col_shape: CollisionShape3D
 var _capsule: CapsuleShape3D
+var _standing_height := 1.58
+var _crouching_height := 1.08
+var _tiny_scale := 0.14
 var _alice_avatar: AliceAvatar
 var _body_root: Node3D
 var _torso_node: Node3D
@@ -121,9 +124,7 @@ func _ready() -> void:
 	_col_shape = CollisionShape3D.new()
 	_capsule = CapsuleShape3D.new()
 	_capsule.radius = 0.28
-	_capsule.height = 1.58
 	_col_shape.shape = _capsule
-	_col_shape.position = Vector3(0.0, 0.79, 0.0)
 	add_child(_col_shape)
 
 	head = Node3D.new()
@@ -146,8 +147,15 @@ func _ready() -> void:
 		if avatar.build():
 			_alice_avatar = avatar
 			add_child(avatar)
+			_standing_height = AliceAvatar.STANDING_HEIGHT
+			_crouching_height = AliceAvatar.CROUCH_HEIGHT
+			# Keep her shrunken height at 22 cm for the 24 cm mouse holes.
+			_tiny_scale = 0.22 / _standing_height
+			head.position.y = AliceAvatar.EYE_HEIGHT
 		else:
 			avatar.free()
+	_capsule.height = _standing_height
+	_col_shape.position.y = _standing_height * 0.5
 	if _alice_avatar == null:
 		_build_sculpted_pj_body()
 	_build_sculpted_hands()
@@ -297,7 +305,7 @@ func _clear_slot_children(slot: Node3D, preserve: Array = []) -> void:
 
 
 func set_outfit(outfit_id: String) -> void:
-	"""Hot-swaps Alice's full-body 3D outfit (pajamas, casual_goth, halloween, potion_witch)!"""
+	"""Change Alice's outfit on the live rig and her first-person sorting hands."""
 	if not GameState.OUTFIT_DEFS.has(outfit_id):
 		outfit_id = "pajamas"
 	current_outfit = outfit_id
@@ -381,17 +389,22 @@ const SORTING_COLORS := {
 	"casual_goth": [Color("211b29"), Color("be1539")],
 	"halloween": [Color("100d18"), Color("f41e83")],
 	"potion_witch": [Color("391853"), Color("ffbd5b")],
-	"mermaid_diver": [Color("17112e"), Color("27cfc4")],
 }
 
 
 func _style_sorting_sleeves(outfit_id: String) -> void:
 	var colors: Array = SORTING_COLORS.get(outfit_id, [])
+	var sleeveless := outfit_id in AliceAvatar.SLEEVELESS_OUTFITS
 	for part in _hands_root.find_children("*", "MeshInstance3D", true, false):
 		var mesh := part as MeshInstance3D
+		if mesh.name == &"Bare_Wrist":
+			# The wrist starts at the palm and extends 10.5 cm along +Z. Cover the full 34 cm forearm.
+			mesh.scale.z = 0.34 / 0.105 if sleeveless else 1.0
+			continue
 		var index := ["PJ_Sleeve", "Sleeve_Cuff"].find(String(mesh.name))
 		if index < 0:
 			continue
+		mesh.visible = not sleeveless
 		if colors.is_empty():
 			mesh.material_override = null
 		else:
@@ -706,7 +719,7 @@ func _input(event: InputEvent) -> void:
 		if kc == KEY_C and posture_mode == "normal" and not is_underwater:
 			var now := Time.get_ticks_msec()
 			if is_prone:
-				if _has_headroom(1.05 * _shrink_scale):
+				if _has_headroom(_crouching_height * _shrink_scale):
 					is_prone = false
 					SoundManager.play_sfx("step_rug", 1.05, -10.0)
 				_last_c_tap_ms = -9999
@@ -718,7 +731,7 @@ func _input(event: InputEvent) -> void:
 				else:
 					_last_c_tap_ms = now
 		elif kc == KEY_SPACE and is_prone and posture_mode == "normal" and not is_underwater:
-			if _has_headroom(1.05 * _shrink_scale):
+			if _has_headroom(_standing_height * _shrink_scale):
 				is_prone = false
 				SoundManager.play_sfx("step_rug", 1.05, -10.0)
 
@@ -792,9 +805,9 @@ func _build_shrink_potion_hud() -> void:
 
 
 func toggle_shrink_potion() -> void:
-	"""Sips Alice's permanent Shrinking Elixir ([1]) — smoothly shrinks her to tiny mouse-hole size (0.14x) or back to normal!"""
+	"""Sips Alice's permanent Shrinking Elixir to smoothly change between mouse-hole size and full height."""
 	if is_shrunk:
-		if not _has_headroom(1.52):
+		if not _has_headroom(_standing_height):
 			SoundManager.play_sfx("door_knock", 0.92, -7.0)
 			if _shrink_hud_lbl:
 				_shrink_hud_lbl.text = "[1] Not enough headroom to grow!"
@@ -809,7 +822,7 @@ func toggle_shrink_potion() -> void:
 		SoundManager.play_sfx("shrink_sip", 0.96, -4.0)
 		SoundManager.play_sfx("shrink_down", 1.0, -3.0)
 
-	var target_s := 0.14 if is_shrunk else 1.0
+	var target_s := _tiny_scale if is_shrunk else 1.0
 	if _shrink_tween != null and _shrink_tween.is_valid():
 		_shrink_tween.kill()
 	_shrink_tween = create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -817,7 +830,7 @@ func toggle_shrink_potion() -> void:
 		_shrink_scale = v
 		scale = Vector3.ONE * v
 		if camera:
-			camera.near = lerpf(0.006, 0.03, clampf((v - 0.14) / 0.86, 0.0, 1.0))
+			camera.near = lerpf(0.006, 0.03, clampf(inverse_lerp(_tiny_scale, 1.0, v), 0.0, 1.0))
 	, _shrink_scale, target_s, 0.52)
 	if _shrink_hud_lbl:
 		_shrink_hud_lbl.text = "[1] Grow Back" if is_shrunk else "[1] Shrink Elixir"
@@ -898,7 +911,8 @@ func _physics_process(delta: float) -> void:
 	if seated_static or scooting_chair or is_underwater:
 		is_prone = false
 
-	var scale_move_mult := lerpf(0.28, 1.0, clampf((_shrink_scale - 0.14) / 0.86, 0.0, 1.0))
+	var size_blend := clampf(inverse_lerp(_tiny_scale, 1.0, _shrink_scale), 0.0, 1.0)
+	var scale_move_mult := lerpf(0.28, 1.0, size_blend)
 
 	if is_underwater and not seated_static:
 		# Cozy 3D underwater swimming with gentle buoyancy!
@@ -933,8 +947,10 @@ func _physics_process(delta: float) -> void:
 
 	if not is_underwater and not input_locked and not inspect_lock and not seated_static:
 		if not scooting_chair and not is_prone and Input.is_action_just_pressed("jump") and is_on_floor():
-			velocity.y = jump_velocity * lerpf(0.42, 1.0, clampf((_shrink_scale - 0.14) / 0.86, 0.0, 1.0))
+			velocity.y = jump_velocity * lerpf(0.42, 1.0, size_blend)
 		is_crouching = (not scooting_chair) and (not is_prone) and Input.is_action_pressed("crouch")
+		if not is_crouching and not scooting_chair and not is_prone and (_crouch_blend > 0.5 or _prone_blend > 0.05):
+			is_crouching = not _has_headroom(_standing_height * _shrink_scale)
 
 		var input_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		move_dir = (transform.basis * Vector3(input_vec.x, 0.0, input_vec.y)).normalized()
@@ -958,7 +974,7 @@ func _physics_process(delta: float) -> void:
 	_crouch_blend = lerpf(_crouch_blend, 1.0 if is_crouching else 0.0, clampf(delta * 10.0, 0.0, 1.0))
 	_prone_blend = lerpf(_prone_blend, 1.0 if is_prone else 0.0, clampf(delta * 9.0, 0.0, 1.0))
 	if _capsule and _col_shape:
-		var target_h := lerpf(lerpf(1.58, 1.08, _crouch_blend), 0.32, _prone_blend)
+		var target_h := lerpf(lerpf(_standing_height, _crouching_height, _crouch_blend), 0.32, _prone_blend)
 		var target_r := lerpf(0.28, 0.15, _prone_blend)
 		_capsule.radius = target_r
 		_capsule.height = maxf(target_h, target_r * 2.02)
@@ -1021,7 +1037,9 @@ func _physics_process(delta: float) -> void:
 			var prone_target := Vector3(bob_x, clampf(live_eye.y, 0.22, 0.34) + bob_y, live_eye.z + 0.04)
 			head.position = head.position.lerp(prone_target, clampf(delta * 12.0, 0.0, 1.0))
 		else:
-			var stand_target := Vector3(bob_x, live_eye.y + bob_y, live_eye.z)
+			# Lean over the item when looking down so the neckline stays below the sorting reticle.
+			var lean := 0.125 * smoothstep(0.76, 1.39, -_pitch)
+			var stand_target := Vector3(bob_x, live_eye.y + bob_y, live_eye.z - lean)
 			head.position = head.position.lerp(stand_target, clampf(delta * 18.0, 0.0, 1.0))
 	else:
 		if posture_mode == "bed_sit":
@@ -1305,6 +1323,8 @@ func _update_footsteps_and_sniffle(delta: float, horiz_speed: float, is_moving: 
 	if is_moving:
 		var sprinting := (not input_locked) and Input.is_action_pressed("sprint") and _crouch_blend < 0.25
 		var stride_len := lerpf(1.68, 1.05, _crouch_blend) * (1.16 if sprinting else 1.0)
+		if _alice_avatar and not is_prone:
+			stride_len *= AliceAvatar.STRIDE_SCALE
 		_step_dist_accum += horiz_speed * delta
 		if _step_dist_accum >= stride_len:
 			_step_dist_accum -= stride_len

@@ -3,6 +3,14 @@ extends Node3D
 
 const SCENE_PATH := "res://assets/models/player/alice_wardrobe.glb"
 const BAREFOOT_OUTFITS := ["pajamas", "mermaid_diver"]
+const SLEEVELESS_OUTFITS := ["mermaid_diver"]
+const STANDING_HEIGHT := 1.85
+const CROUCH_HEIGHT := 1.38
+const EYE_HEIGHT := 1.69
+const EYE_OFFSET := Vector3(0.0, 0.041, 0.0734)
+# Resting pelvis in avatar space, including the model's forward offset.
+const HIP_PIVOT := Vector3(0.0, 1.078, 0.1336)
+const STRIDE_SCALE := 1.186
 const POSTURES := {
 	"bed_sit": &"BedSit", "chair_scoot": &"Chair",
 	"bed_lay": &"BedLay", "tummy_puzzle": &"Puzzle",
@@ -149,12 +157,11 @@ func build() -> bool:
 		var body := model.find_child(id + "_body", true, false) as GeometryInstance3D
 		var sleeves := model.find_child(id + "_sleeves", true, false) as GeometryInstance3D
 		var hat := model.find_child(id + "_headwear", true, false) as GeometryInstance3D
-		if body == null or sleeves == null:
+		if body == null or (sleeves == null and id not in SLEEVELESS_OUTFITS):
 			continue
-		_parts[id] = [body, sleeves]
+		_parts[id] = {"body": body, "sleeves": sleeves, "hat": hat}
 		if hat:
 			hat.layers = 2  # Only visible in the mirror and title camera.
-			_parts[id].append(hat)
 	if not _parts.has("pajamas"):
 		return false
 	_animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
@@ -164,11 +171,13 @@ func build() -> bool:
 func equip(outfit_id: String) -> void:
 	var target_id := outfit_id if _parts.has(outfit_id) else "pajamas"
 	for id in _parts:
-		for part in _parts[id]:
-			part.visible = id == target_id
+		for part in _parts[id].values():
+			if part:
+				part.visible = id == target_id
 	_bare_feet.visible = target_id in BAREFOOT_OUTFITS
-	_sleeves = _parts[target_id][1]
-	_sleeves.layers = _arms.layers
+	_sleeves = _parts[target_id].sleeves
+	if _sleeves:
+		_sleeves.layers = _arms.layers
 
 
 func get_bone_local_position(bone_idx: int, bone_offset: Vector3 = Vector3.ZERO) -> Vector3:
@@ -189,16 +198,16 @@ func get_bone_local_position(bone_idx: int, bone_offset: Vector3 = Vector3.ZERO)
 func get_eye_local_position() -> Vector3:
 	"""Returns Alice V7's exact eye position in FirstPersonController local space from the live Head bone."""
 	if _skeleton == null or _head_index < 0 or _model == null:
-		return Vector3(0.0, 1.413, 0.0)
-	return get_bone_local_position(_head_index, Vector3(0.0, 0.038, 0.068))
+		return Vector3(0.0, EYE_HEIGHT, 0.0)
+	return get_bone_local_position(_head_index, EYE_OFFSET)
 
 
 func get_head_forward_local() -> Vector3:
 	"""Returns Alice's live face-forward direction in FirstPersonController local space."""
 	if _skeleton == null or _head_index < 0 or _model == null:
 		return Vector3(0.0, 0.0, -1.0)
-	var p0 := get_bone_local_position(_head_index, Vector3(0.0, 0.038, 0.0))
-	var p1 := get_bone_local_position(_head_index, Vector3(0.0, 0.038, 0.12))
+	var p0 := get_eye_local_position()
+	var p1 := get_bone_local_position(_head_index, EYE_OFFSET + Vector3.BACK * 0.12)
 	return (p1 - p0).normalized()
 
 
@@ -229,20 +238,20 @@ func _update_posture(posture: String, weight: float, crawl_phase: float = 0.0) -
 	var roll := 0.0
 	match posture:
 		"bed_sit":
-			offset = Vector3(0, -0.807, 0.0)
+			offset = Vector3(0, 0.10 - HIP_PIVOT.y, 0.0)
 		"chair_scoot":
-			offset = Vector3(0, -0.38, 0.05)
+			offset = Vector3(0, 0.57 - HIP_PIVOT.y, 0.05)
 		"bed_lay", "tummy_puzzle":
 			var lying := posture == "bed_lay"
 			angle = 1.48 if lying else -1.43
-			var hips := Vector3(0, 0.18, -0.41) if lying else Vector3(0, 0.10, 0.35)
-			offset = hips - Vector3(0, 0.917, 0.13).rotated(Vector3.RIGHT, angle)
+			var hips := Vector3(0, 0.19, -0.41) if lying else Vector3(0, 0.13, 0.35)
+			offset = hips - HIP_PIVOT.rotated(Vector3.RIGHT, angle)
 		"prone_crawl":
 			# Exact flat prone alignment (-PI/2) so pelvis, thighs, shins & feet rest 100% ON TOP of the floor (zero clipping!)
 			# while the Spine+Chest arch lifts Alice's upper chest & head naturally forward!
 			angle = -PI * 0.5
-			var hips := Vector3(0.0, 0.115, 0.42)
-			offset = hips - Vector3(0.0, 0.917, 0.13).rotated(Vector3.RIGHT, angle)
+			var hips := Vector3(0.0, 0.14, 0.42)
+			offset = hips - HIP_PIVOT.rotated(Vector3.RIGHT, angle)
 			roll = sin(crawl_phase) * 0.025 * _crawl_amp
 	position = position.lerp(offset, weight)
 	rotation.x = lerpf(rotation.x, angle, weight)
@@ -283,7 +292,7 @@ func update_pose(
 	if _clip == &"Kneel":
 		_animator.seek(crouch * _animator.get_animation(_clip).length)
 	if _clip in [&"Walk", &"CrouchWalk"]:
-		var reference_speed := 2.05 if _clip == &"Walk" else 1.35
+		var reference_speed := (2.05 if _clip == &"Walk" else 1.35) * STRIDE_SCALE
 		var direction := -1.0 if local_velocity.z > 0.2 else 1.0
 		_animator.speed_scale = clampf(local_velocity.length() / reference_speed, 0.45, 2.6) * direction
 	else:

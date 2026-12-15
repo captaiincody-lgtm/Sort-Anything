@@ -36,15 +36,15 @@ Start on a cozy, colorful **Start Menu (`Sort Anything!`)** overlaid live on **Y
 
 ## Alice’s wardrobe
 
-![Alice wearing all four outfits in the Godot bedroom](art_pipeline/alice_wardrobe_godot.png)
+![Alice wearing all five outfits in the Godot bedroom](art_pipeline/alice_wardrobe_godot.png)
 
 [View the Blender outfit sheet](art_pipeline/alice_wardrobe.png)
 
 Plaid Goth Pajamas and Goth Band Tee & Plaid Skirt are available in the bedroom from the start.
-Alice wears the Halloween Goth Corset Costume in the Halloween Candy Room and the Midnight Velvet Witch Dress in the Potion Pantry.
+Alice wears the Halloween Goth Corset Costume in the Halloween Candy Room, the Midnight Velvet Witch Dress in the Potion Pantry and the Mermaid Goth Diving Suit in the Aquarium Gallery.
 Finish each room to unlock its outfit in the bedroom closet. The game remembers your bedroom selection.
 
-The [Blender source](blender_src/alice_wardrobe.blend) opens in pajamas. For another look, hide the pajamas and show the body, sleeves and optional headwear with the matching outfit ID in the Outliner. Keep AliceHead and AliceArms visible. The export script includes all outfits on the same skeleton, regardless of the preview selection.
+The [Blender source](blender_src/alice_wardrobe.blend) opens in pajamas. Alice stands about 1.85 m tall without headwear. For another look, hide the pajamas and show the body and any sleeves or headwear with the matching outfit ID in the Outliner. Keep AliceFoundation, AliceHead and AliceArms visible. Show AliceFeet only for pajamas and the diving suit. The diving suit uses a sleeveless black lace bikini with goggles and a snorkel. The export script includes all outfits on the same skeleton, regardless of the preview selection.
 
 Run the following from the project root to rebuild the GLB with Blender 3.6 and test it with Godot 4.7.
 
