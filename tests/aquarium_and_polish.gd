@@ -167,6 +167,36 @@ func _process(_delta: float) -> void:
 			_fail("Wall exhibits should cap how many fish they draw")
 			return
 
+		# Check the single-fish shader against the batched shader for every species.
+		for i in range(AquariumCatalog.FISH_SPECIES.size()):
+			var exhibit: Dictionary = _aquarium._exhibit_tanks[i]
+			if i != 0:
+				exhibit["species_idx"] = i
+				_aquarium._spawn_exhibit_swimmer(exhibit)
+			var swimmer: Dictionary = exhibit["swimmers"][0]
+			var school: Dictionary = _aquarium._species_mm[i]
+			var tank_mat := school["body"].material_override as ShaderMaterial
+			var display_mat := swimmer["mat"] as ShaderMaterial
+			if not tank_mat or not display_mat or not school["eyes"]:
+				_fail("Missing fish material or eye mesh for species %d" % i)
+				return
+			var atlas := tank_mat.get_shader_parameter("albedo_tex") as Texture2D
+			if not atlas or display_mat.get_shader_parameter("albedo_tex") != atlas:
+				_fail("Mismatched main and exhibit textures for species %d" % i)
+				return
+			var specimen: Dictionary = _aquarium._fish_list[school["members"][0]]
+			if swimmer["beat"] != specimen["beat"] or swimmer["sweep"] != specimen["sweep"]:
+				_fail("Mismatched swimming styles for species %d" % i)
+				return
+		_aquarium._process(0.033)
+		for exhibit in _aquarium._exhibit_tanks:
+			var swimmer: Dictionary = exhibit["swimmers"][0]
+			var mat := swimmer["mat"] as ShaderMaterial
+			if not is_equal_approx(mat.get_shader_parameter("swim_amp"), 0.032 * swimmer["sweep"]):
+				_fail("Exhibit fin animation stalled")
+				return
+		print("PASS: All ten exhibit fish match the school textures and fin strokes.")
+
 		# Interior exit ladder inside tank!
 		p.global_position = Vector3(5.40, 5.0, _aquarium.TANK_MAX_Z - 0.55)
 		_aquarium._process(0.033)

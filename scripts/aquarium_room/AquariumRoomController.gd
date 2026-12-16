@@ -9,7 +9,7 @@ extends Node3D
 ##  - Twin Exterior & Interior Climbable Ladders + automatic top-rim vaulting so Alice climbs up easily,
 ##    dives in with a delightful multi-ring water splash, swims with her full-body breaststroke animation,
 ##    climbs out effortlessly (never gets stuck!), and drips water droplets for ~5 seconds after exiting!
-##  - 10 sculpted, painted 3D fish species (50 fish total) with S-wave tail undulation & 3D Boids schooling AI,
+##  - 10 sculpted, painted 3D fish species (500 fish total) with S-wave tail undulation & 3D Boids schooling AI,
 ##    sorted into 10 crystal-clear wavy-water Wall Exhibit Aquariums + Doubloon Bait & Dive Shop ([T] / [E])!
 
 signal exit_to_hallway_requested()
@@ -881,11 +881,16 @@ func _spawn_exhibit_swimmer(et: Dictionary) -> void:
 	var s_idx: int = int(et["species_idx"])
 	var inst := _instantiate_animated_fish(s_idx, Vector3(0.76, 0.76, 0.76))
 	var fn: Node3D = inst["node"]
+	var species := AquariumCatalog.get_species(s_idx)
+	if inst["mat"] != null:
+		inst["mat"].set_shader_parameter("tint_shift", _fish_tint(et["swimmers"].size()))
 	fn.position = Vector3(_rng.randf_range(-0.52, 0.52), _rng.randf_range(-0.22, 0.24), _rng.randf_range(-0.16, 0.16))
 	(et["fish_holder"] as Node3D).add_child(fn)
 	(et["swimmers"] as Array).append({
 		"node": fn,
 		"mat": inst["mat"],
+		"beat": species["beat"],
+		"sweep": species["sweep"],
 		"phase": _rng.randf() * TAU,
 		"orbit_t": _rng.randf() * TAU,
 		"speed": _rng.randf_range(0.85, 1.25),
@@ -893,6 +898,11 @@ func _spawn_exhibit_swimmer(et: Dictionary) -> void:
 		"radius_z": _rng.randf_range(0.12, 0.22),
 		"y_base": _rng.randf_range(-0.22, 0.22),
 	})
+
+
+func _fish_tint(slot: int) -> float:
+	# Stable colour variation without consuming the seeded school RNG.
+	return float((slot * 7) % 11 - 5) * 0.028
 
 
 func _instantiate_animated_fish(s_idx: int, scale_vec: Vector3) -> Dictionary:
@@ -917,7 +927,7 @@ func _instantiate_animated_fish(s_idx: int, scale_vec: Vector3) -> Dictionary:
 
 
 func _apply_fish_body_shader_only(node: Node, smat: ShaderMaterial) -> void:
-	# Apply S-wave swimming shader ONLY to FishBody (leaving FishEyes, barbels, spines & beaks glossy & crisp!)
+	# Keep the glossy eye domes rigid. The shader reads fin weights from the body atlas.
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		if "Eyes" not in String(mi.name):
@@ -983,9 +993,14 @@ func _spawn_schooling_fish() -> void:
 				"burst_t": _rng.randf_range(1.5, 5.0),
 				"burst_mult": 1.0,
 				"phase": _rng.randf() * 4.0 * PI,
+				"beat": sp["beat"],
+				"sweep": sp["sweep"],
+				"tint": _fish_tint(k),
 				"turn_bend": 0.0,
 				"amp": 0.03,
 			})
+			# Cosmetic tail cadence must never alter the phase used for pellet steering.
+			_fish_list[fi]["stroke"] = _fish_list[fi]["phase"]
 		mm_entry["members"] = members
 		_species_mm.append(mm_entry)
 	_write_fish_buffers()
@@ -1072,7 +1087,7 @@ func _write_fish_buffers() -> void:
 			buf[o] = b.x.x; buf[o + 1] = b.y.x; buf[o + 2] = b.z.x; buf[o + 3] = p.x
 			buf[o + 4] = b.x.y; buf[o + 5] = b.y.y; buf[o + 6] = b.z.y; buf[o + 7] = p.y
 			buf[o + 8] = b.x.z; buf[o + 9] = b.y.z; buf[o + 10] = b.z.z; buf[o + 11] = p.z
-			buf[o + 12] = float(f["phase"]); buf[o + 13] = float(f["amp"]); buf[o + 14] = float(f["turn_bend"]); buf[o + 15] = 0.0
+			buf[o + 12] = float(f["stroke"]); buf[o + 13] = float(f["amp"]); buf[o + 14] = float(f["turn_bend"]); buf[o + 15] = float(f["tint"])
 		entry["buf"] = buf
 		for part in ["body", "eyes"]:
 			var mmi: MultiMeshInstance3D = entry[part]
@@ -1940,8 +1955,10 @@ func _update_boids_fish_ai(delta: float) -> void:
 
 		# Yaw, pitch & turn-banking + S-wave tail undulation (fed to the shader via custom data)
 		var spd_now := vel.length()
-		phase = fposmod(phase + delta * (4.6 + spd_now * 4.2), 4.0 * PI)
+		var step_phase := delta * (4.6 + spd_now * 4.2)
+		phase = fposmod(phase + step_phase, 4.0 * PI)
 		f["phase"] = phase
+		f["stroke"] = fposmod(float(f["stroke"]) + step_phase * float(f["beat"]), 4.0 * PI)
 		var dir := vel / maxf(0.01, spd_now)
 		var rot := _f_rot[i]
 		var tyaw := atan2(-dir.x, -dir.z)
@@ -1952,7 +1969,7 @@ func _update_boids_fish_ai(delta: float) -> void:
 		rot.z = lerpf(rot.z, clampf(-yaw_err * 0.52, -0.38, 0.38), k_bank)
 		_f_rot[i] = rot
 		f["turn_bend"] = lerpf(float(f["turn_bend"]), clampf(yaw_err * 0.9, -1.0, 1.0), k_bend)
-		f["amp"] = 0.028 + clampf(spd_now * 0.012, 0.0, 0.032)
+		f["amp"] = (0.028 + clampf(spd_now * 0.012, 0.0, 0.032)) * float(f["sweep"])
 
 	_write_fish_buffers()
 
@@ -1988,7 +2005,7 @@ func _process(delta: float) -> void:
 		for sw in et["swimmers"]:
 			var spd_e: float = float(sw["speed"])
 			sw["orbit_t"] = float(sw["orbit_t"]) + delta * 0.72 * spd_e
-			sw["phase"] = float(sw["phase"]) + delta * 6.8 * spd_e
+			sw["phase"] = float(sw["phase"]) + delta * 6.8 * spd_e * float(sw["beat"])
 			var ot: float = float(sw["orbit_t"])
 			var rx: float = float(sw["radius_x"])
 			var rz: float = float(sw["radius_z"])
@@ -2005,7 +2022,7 @@ func _process(delta: float) -> void:
 			var emat: ShaderMaterial = sw["mat"]
 			if emat != null:
 				emat.set_shader_parameter("swim_phase", float(sw["phase"]))
-				emat.set_shader_parameter("swim_amp", 0.032)
+				emat.set_shader_parameter("swim_amp", 0.032 * float(sw["sweep"]))
 
 	# Animate Net viewmodel swing
 	if _net_vm:
