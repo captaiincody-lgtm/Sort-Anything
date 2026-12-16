@@ -1,5 +1,15 @@
 extends Node3D
-## A single skeleton keeps its current animation and expression across wardrobe changes.
+## Alice's rigged body. A single skeleton keeps her current pose and expression across wardrobe changes.
+##
+## Each frame a small pose mixer builds her body:
+##   1. Base layer   – procedural standing body (AliceLocomotion: 8-way walk/jog/run, crouch-walk,
+##                     jumps & landings, idle stance) or an authored clip (BedSit, BedLay, Chair,
+##                     Puzzle, Kneel), cross-faded by weight.
+##   2. Overrides    – prone forearm-crawl & breaststroke swimming.
+##   3. Mannerisms   – AliceBehavior: mirror faces, nail checks, crossed arms, stretches, sneezes,
+##                     bed-sit fidgets… (arm IK, spine & head offsets, facial expression).
+##   4. Look         – head/eyes follow the camera, or hold eye contact with her reflection.
+##   5. Face & hair  – AliceFace expressions/gaze, AliceHair spring physics (hair & skirt).
 
 const SCENE_PATH := "res://assets/models/player/alice_wardrobe.glb"
 const BAREFOOT_OUTFITS := ["pajamas", "mermaid_diver"]
@@ -15,6 +25,9 @@ const POSTURES := {
 	"bed_sit": &"BedSit", "chair_scoot": &"Chair",
 	"bed_lay": &"BedLay", "tummy_puzzle": &"Puzzle",
 }
+const ORIGINAL_BONE_COUNT := 23
+const MIRROR_HEAD_YAW_LIMIT := 1.30   # chest + neck + head together (rad)
+const MIRROR_EYE_YAW_LIMIT := 0.32
 
 # Exact FK-verified anatomical prone forearm-crawl & breaststroke swimming poses (rest-relative quaternions).
 # - Prone: pelvis, thighs, shins & plantarflexed feet rest cleanly ON TOP of the floor (min_y > 0, ZERO clipping!),
@@ -177,12 +190,15 @@ var _bone_indices: Dictionary = {}
 var _hip_rest_avatar := Vector3(0.0, 0.917, 0.13)
 var _standing_eye_height := 1.413
 
+var rig: AliceRig
+var loco: AliceLocomotion
+var face: AliceFace
+var hair: AliceHair
+var behavior: AliceBehavior
+
 var _clip: StringName
 var _parts: Dictionary = {}
 var _sleeves: GeometryInstance3D
-var _blink := -1
-var _smile := -1
-var _blink_timer := 2.5
 var _crawl_t := 0.0
 var _crawl_amp := 0.0
 var _prone_blend := 0.0
@@ -191,6 +207,25 @@ var _swim_blend := 0.0
 var _bone_prev_poses: Dictionary = {} # bone_idx -> Quaternion before override
 var _mirror_yaw := 0.0
 var _mirror_pitch := 0.0
+var _mirror_attention := 0.0
+
+# Pose mixer
+var _clip_data: Dictionary = {}        # StringName -> {anim, tracks}
+var _mode_w: Dictionary = {}           # mode key -> weight
+var _posture_t := 0.0
+var _pose_a: Array = []
+var _pose_b: Array = []
+var _hips_a := [Vector3.ZERO]
+var _hips_b := [Vector3.ZERO]
+var _kneel_hips_y := 0.62
+var _first_frame := true
+var _last_posture := "normal"
+var _look_yaw := 0.0
+var _look_pitch := 0.0
+var _prev_ctrl_yaw := 0.0
+var _yaw_rate := 0.0
+var _idle_time := 0.0
+var _prev_pitch_in := 0.0
 
 
 func build() -> bool:
@@ -239,8 +274,6 @@ func build() -> bool:
 		if eye_r.y > 0.65:
 			_standing_eye_height = eye_r.y
 
-	_blink = _head.find_blend_shape_by_name("Blink")
-	_smile = _head.find_blend_shape_by_name("Smile")
 	for id in GameState.OUTFIT_DEFS:
 		var body := model.find_child(id + "_body", true, false) as GeometryInstance3D
 		var sleeves := model.find_child(id + "_sleeves", true, false) as GeometryInstance3D
@@ -253,6 +286,33 @@ func build() -> bool:
 	if not _parts.has("pajamas"):
 		return false
 	_animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+
+	# ── Procedural animation stack ──
+	var head_data := AliceHeadMesh.extract(_head)
+	hair = AliceHair.new()
+	hair.build(_head, _skeleton, model, head_data)  # hair chains + skirt springs (adds bones & re-skins hair)
+	face = AliceFace.new()
+	face.build(_head, _skeleton, head_data)         # extra expressions, mouth interior, teeth, tongue, blush
+	head_data.commit()
+	face.on_committed()
+	rig = AliceRig.new(_skeleton)
+	loco = AliceLocomotion.new(rig)
+	behavior = AliceBehavior.new(rig, face)
+	for clip in [&"Kneel", &"BedSit", &"BedLay", &"Chair", &"Puzzle", &"Airborne"]:
+		var anim := _animator.get_animation(clip)
+		_clip_data[clip] = {"anim": anim, "tracks": rig.clip_tracks(anim)}
+	_pose_a.resize(rig.bone_count)
+	_pose_b.resize(rig.bone_count)
+	# Hip height at the bottom of the kneel, so the moving crouch matches the camera height.
+	# Moving crouch height = the authored CrouchWalk's average pelvis height (keeps the camera where it was).
+	var cw := _animator.get_animation(&"CrouchWalk")
+	var cw_tracks := rig.clip_tracks(cw)
+	var hy := 0.0
+	for k in 8:
+		var hk := [rig.rpos("Hips")]
+		rig.sample_clip(cw, cw_tracks, cw.length * k / 8.0, _pose_a, hk, _hips_index)
+		hy += (hk[0] as Vector3).y / 8.0
+	_kneel_hips_y = clampf(hy, 0.5, 0.95)
 	return true
 
 
@@ -282,6 +342,8 @@ func equip(outfit_id: String) -> void:
 	_sleeves = _parts[target_id].sleeves
 	if _sleeves:
 		_sleeves.layers = _arms.layers
+	if hair:
+		hair.set_outfit(target_id)
 
 
 func get_bone_local_position(bone_idx: int, bone_offset: Vector3 = Vector3.ZERO) -> Vector3:
@@ -309,24 +371,24 @@ func get_head_forward_local() -> Vector3:
 	return (p1 - p0).normalized()
 
 
+func get_motion_state() -> StringName:
+	return _clip
+
+
+func is_doing_mannerism() -> bool:
+	return behavior != null and behavior.is_busy()
+
+
 func _apply_bone_override(bone_idx: int, q: Quaternion, replace_anim: bool = false, blend: float = 1.0) -> void:
 	if bone_idx < 0:
 		return
 	var cur := _skeleton.get_bone_pose_rotation(bone_idx)
-	if not _bone_prev_poses.has(bone_idx):
-		_bone_prev_poses[bone_idx] = cur
 	if replace_anim:
 		var rest_q := _skeleton.get_bone_rest(bone_idx).basis.get_rotation_quaternion()
 		var target_q := (rest_q * q).normalized()
 		_skeleton.set_bone_pose_rotation(bone_idx, cur.slerp(target_q, clampf(blend, 0.0, 1.0)))
 	else:
 		_skeleton.set_bone_pose_rotation(bone_idx, (cur * q).normalized())
-
-
-func _clear_bone_overrides() -> void:
-	for bidx in _bone_prev_poses.keys():
-		_skeleton.set_bone_pose_rotation(int(bidx), _bone_prev_poses[bidx])
-	_bone_prev_poses.clear()
 
 
 func _update_posture(posture: String, weight: float, phase: float = 0.0) -> void:
@@ -350,7 +412,7 @@ func _update_posture(posture: String, weight: float, phase: float = 0.0) -> void
 			angle = -PI * 0.5
 			var hips := Vector3(0.0, 0.14, 0.42)
 			offset = hips - HIP_PIVOT.rotated(Vector3.RIGHT, angle)
-			roll = sin(phase) * 0.025 * _crawl_amp
+			roll = sin(phase) * 0.035 * _crawl_amp
 		"swimming":
 			# Graceful forward-pitched breaststroke swim alignment with gentle buoyant water bob & roll!
 			angle = -1.16 + sin(phase) * 0.055
@@ -395,6 +457,7 @@ func update_pose(
 	crouch: float, show_arms: bool, look_pitch: float, posture: String, smiling: bool,
 	mirror_look_dir_local: Vector3 = Vector3.ZERO
 ) -> void:
+	var dt := clampf(delta, 0.0005, 0.1)
 	var is_prone_posture := (posture == "prone_crawl")
 	var is_swim_posture := (posture == "swimming")
 	# Show Alice's arms & sleeves in 1st-person POV when crawling prone or swimming so her flat palms / breaststroke strokes are visible!
@@ -406,52 +469,146 @@ func update_pose(
 	if is_swim_posture:
 		_swim_t += delta * (3.25 if moving else 1.35)
 	_crawl_amp = lerpf(_crawl_amp, 1.0 if (is_prone_posture and moving) else 0.0, clampf(delta * 8.0, 0.0, 1.0))
-	var instant := 1.0 if _clip == &"" else clampf(delta * 12.0, 0.0, 1.0)
+	var instant := 1.0 if _first_frame else clampf(delta * 12.0, 0.0, 1.0)
 	_prone_blend = lerpf(_prone_blend, 1.0 if is_prone_posture else 0.0, instant)
 	_swim_blend = lerpf(_swim_blend, 1.0 if is_swim_posture else 0.0, instant)
-	_update_posture(posture, 1.0 if _clip == &"" else minf(delta * 12.0, 1.0), _swim_t if is_swim_posture else _crawl_t)
+	_update_posture(posture, 1.0 if _first_frame else minf(delta * 12.0, 1.0), _swim_t if is_swim_posture else _crawl_t)
 
-	var next_clip: StringName = &"Idle"
+	# ── context from the controller ──
+	var ctrl := get_parent()
+	var vy := 0.0
+	var ctrl_yaw := 0.0
+	var title := false
+	if ctrl is CharacterBody3D:
+		vy = (ctrl as CharacterBody3D).velocity.y
+		ctrl_yaw = (ctrl as Node3D).global_rotation.y
+		title = bool(ctrl.get("title_screen_mode"))
+	var scale_f := maxf(0.05, global_basis.get_scale().y)
+	if not _first_frame:
+		_yaw_rate = AliceRig.damp(_yaw_rate, angle_difference(_prev_ctrl_yaw, ctrl_yaw) / dt, 10.0, dt)
+	_prev_ctrl_yaw = ctrl_yaw
+	var looked := absf(look_pitch - _prev_pitch_in) > 0.0015 or absf(_yaw_rate) > 0.2
+	_prev_pitch_in = look_pitch
+	var active := moving or not grounded or looked or crouch > 0.05 or posture != "normal"
+	_idle_time = 0.0 if active else _idle_time + dt
+
+	# ── which base layer? ──
+	var label: StringName = &"Idle"
+	var mode: StringName = &"stand"
 	if is_prone_posture:
-		next_clip = &"Puzzle"
+		mode = &"Puzzle"
+		label = &"Puzzle"
 	elif is_swim_posture:
-		next_clip = &"Airborne"
+		mode = &"Airborne"
+		label = &"Airborne"
 	elif POSTURES.has(posture):
-		next_clip = POSTURES[posture]
+		mode = POSTURES[posture]
+		label = mode
 	elif not grounded:
-		next_clip = &"Airborne"
+		label = &"Airborne"
 	elif crouch > 0.02:
-		next_clip = &"CrouchWalk" if moving and crouch > 0.72 else &"Kneel"
+		if moving and crouch > 0.72:
+			label = &"CrouchWalk"
+		else:
+			mode = &"Kneel"
+			label = &"Kneel"
 	elif moving:
-		next_clip = &"Walk"
+		label = &"Walk"
+	if label != _clip:
+		_animator.play(label) # bookkeeping only: the pose itself is mixed below
+		_clip = label
+	if posture != _last_posture:
+		loco.reset_planting()
+		if behavior:
+			behavior.on_posture_changed(posture)
+		_last_posture = posture
+	_posture_t += dt
 
-	if next_clip != _clip:
-		_animator.play(next_clip, 0.14, 0.0 if next_clip == &"Kneel" else 1.0)
-		_clip = next_clip
-	if _clip == &"Kneel":
-		_animator.seek(crouch * _animator.get_animation(_clip).length)
-	if _clip in [&"Walk", &"CrouchWalk"]:
-		var reference_speed := (2.05 if _clip == &"Walk" else 1.35) * STRIDE_SCALE
-		var direction := -1.0 if local_velocity.z > 0.2 else 1.0
-		_animator.speed_scale = clampf(local_velocity.length() / reference_speed, 0.45, 2.6) * direction
-	else:
-		_animator.speed_scale = 1.0
+	# Mode weights cross-fade
+	if not _mode_w.has(mode):
+		_mode_w[mode] = 0.0
+	for k in _mode_w.keys():
+		var tw := 1.0 if k == mode else 0.0
+		_mode_w[k] = tw if _first_frame else AliceRig.damp(float(_mode_w[k]), tw, 11.0, dt)
+		if k != mode and float(_mode_w[k]) < 0.002:
+			_mode_w.erase(k)
 
-	_clear_bone_overrides()
-	_animator.advance(delta)
+	# ── build the base pose ──
+	var n := rig.bone_count
+	_skeleton.reset_bone_poses()
+	var have := false
+	var acc := 0.0
+	var stand_w := float(_mode_w.get(&"stand", 0.0))
+	if stand_w > 0.002:
+		var vel_skel := Vector3(-local_velocity.x, 0.0, -local_velocity.z) / scale_f
+		loco.update({
+			"dt": dt, "vel": vel_skel, "grounded": grounded, "vy": vy / scale_f,
+			"crouch": crouch, "skel_xform": _skeleton.global_transform,
+			"crouch_hips": _kneel_hips_y, "allow_steps": true,
+		})
+		rig.read_pose(_pose_a)
+		_hips_a[0] = _skeleton.get_bone_pose_position(_hips_index)
+		have = true
+		acc = stand_w
+	for k in _mode_w.keys():
+		if k == &"stand":
+			continue
+		var w := float(_mode_w[k])
+		if w <= 0.002:
+			continue
+		var cd: Dictionary = _clip_data[k]
+		var anim: Animation = cd["anim"]
+		_skeleton.reset_bone_poses()
+		rig.read_pose(_pose_b)
+		_hips_b[0] = rig.rpos("Hips")
+		var tt := crouch * anim.length if k == &"Kneel" else fposmod(_posture_t, anim.length)
+		rig.sample_clip(anim, cd["tracks"], tt, _pose_b, _hips_b, _hips_index)
+		if not have:
+			for i in n:
+				_pose_a[i] = _pose_b[i]
+			_hips_a[0] = _hips_b[0]
+			have = true
+			acc = w
+		else:
+			acc += w
+			AliceRig.blend_pose(_pose_a, _pose_b, w / acc, n)
+			_hips_a[0] = (_hips_a[0] as Vector3).lerp(_hips_b[0], w / acc)
+	rig.write_pose(_pose_a, n)
+	_skeleton.set_bone_pose_position(_hips_index, _hips_a[0])
 
-	# Compute smooth Mirror Eye-Contact yaw & pitch when Alice is looking at herself in the mirror!
+	# ── prone forearm crawl & swimming overrides ──
 	var want_m_yaw := 0.0
 	var want_m_pitch := 0.0
-	if mirror_look_dir_local.length_squared() > 0.01:
+	var mirror_ok := mirror_look_dir_local.length_squared() > 0.01
+	if mirror_ok:
 		var d := mirror_look_dir_local.normalized()
 		var horiz_len := maxf(0.05, sqrt(d.x * d.x + d.z * d.z))
 		var yaw_from_fwd := atan2(d.x, -d.z)
-		want_m_yaw = clampf(-yaw_from_fwd, -0.62, 0.62)
-		want_m_pitch = clampf(atan2(d.y, horiz_len), -0.38, 0.42)
+		want_m_yaw = -yaw_from_fwd
+		want_m_pitch = clampf(atan2(d.y, horiz_len), -0.5, 0.5)
+		if absf(want_m_yaw) > MIRROR_HEAD_YAW_LIMIT + MIRROR_EYE_YAW_LIMIT:
+			mirror_ok = false # too far round: she gives up and looks where she's going
+		elif moving and absf(want_m_yaw) > 0.7:
+			mirror_ok = false # walking past: only glance when it's roughly ahead
+	_mirror_attention = AliceRig.damp(_mirror_attention, 1.0 if mirror_ok else 0.0, 6.0 if mirror_ok else 3.5, dt)
+	var head_yaw_cap := MIRROR_HEAD_YAW_LIMIT
 	var eye_lerp := clampf(delta * 9.0, 0.0, 1.0)
-	_mirror_yaw = lerpf(_mirror_yaw, want_m_yaw, eye_lerp)
-	_mirror_pitch = lerpf(_mirror_pitch, want_m_pitch, eye_lerp)
+	_mirror_yaw = lerpf(_mirror_yaw, clampf(want_m_yaw, -head_yaw_cap, head_yaw_cap) if mirror_ok else 0.0, eye_lerp)
+	_mirror_pitch = lerpf(_mirror_pitch, want_m_pitch if mirror_ok else 0.0, eye_lerp)
+
+	# ── mannerisms decide what they're doing this frame ──
+	var gaze := Vector3.INF
+	if _mirror_attention > 0.05 and mirror_look_dir_local.length_squared() > 0.01:
+		gaze = global_transform * (get_eye_local_position() + mirror_look_dir_local)
+	var body_free := _prone_blend < 0.1 and _swim_blend < 0.1
+	if behavior:
+		behavior.update(dt, {
+			"posture": posture, "moving": moving, "grounded": grounded, "crouch": crouch,
+			"idle_time": _idle_time, "free_arms": show_arms and body_free,
+			"mirror": _mirror_attention, "mirror_facing": absf(want_m_yaw) < 0.75 and mirror_ok,
+			"title": title, "smiling": smiling, "loco": loco, "skel_xform": _skeleton.global_transform,
+			"gaze": gaze, "underwater": is_swim_posture, "prone": is_prone_posture,
+		})
 
 	if _prone_blend > 0.01:
 		var pb := _prone_blend
@@ -476,6 +633,7 @@ func update_pose(
 				var extra_h := Quaternion.from_euler(Vector3(extra_pitch, _mirror_yaw * 0.65, 0.0))
 				q_target = (q_target * extra_h).normalized()
 			_apply_bone_override(bidx, q_target, true, pb)
+		_apply_crawl_legs(c_phase, pb)
 	elif _swim_blend > 0.01:
 		var sb := _swim_blend
 		var cyc := fposmod(_swim_t / TAU, 1.0)
@@ -490,20 +648,72 @@ func update_pose(
 				q_target = (q_target * Quaternion.from_euler(Vector3(extra_pitch, 0.0, 0.0))).normalized()
 			_apply_bone_override(bidx, q_target, true, sb)
 	else:
-		# Standing / Seated / Mirror Eye Contact head tracking!
-		var pitch_rad := clampf(-look_pitch * 0.48, -0.42, 0.42)
-		if mirror_look_dir_local.length_squared() > 0.01:
-			pitch_rad = clampf(-_mirror_pitch * 0.72, -0.40, 0.42)
-			_apply_bone_override(_neck_index, Quaternion.from_euler(Vector3(pitch_rad * 0.28, _mirror_yaw * 0.35, 0.0)))
-			_apply_bone_override(_head_index, Quaternion.from_euler(Vector3(pitch_rad * 0.72, _mirror_yaw * 0.65, 0.0)))
-		else:
-			_apply_bone_override(_head_index, Quaternion.from_euler(Vector3(pitch_rad, 0.0, 0.0)))
+		if behavior:
+			behavior.apply_body()
+		_apply_look(look_pitch, posture, dt)
+		if behavior:
+			behavior.apply_after_look()
+	if behavior and behavior.gaze_override != Vector3.INF:
+		gaze = behavior.gaze_override
 
-	if _blink >= 0:
-		_blink_timer -= delta
-		if _blink_timer < -0.16:
-			_blink_timer = randf_range(2.2, 4.8) if smiling else randf_range(2.6, 5.6)
-		_head.set_blend_shape_value(_blink, sin(clampf(-_blink_timer / 0.16, 0.0, 1.0) * PI))
-	if _smile >= 0:
-		var amount := _head.get_blend_shape_value(_smile)
-		_head.set_blend_shape_value(_smile, move_toward(amount, float(smiling), delta * 4.0))
+	# A hand up at her face (kiss, fixing bangs, sneezing into her elbow…) would fill the first-person
+	# view, so while that happens her arms only render in the mirror / title camera.
+	if behavior and behavior.hands_near_face and _arms.layers == 3:
+		_arms.layers = 2
+		if _sleeves:
+			_sleeves.layers = 2
+
+	# ── face: expressions, blinks & eye gaze ──
+	if face:
+		face.update(dt, {
+			"smile": (0.85 if title else 0.3) if smiling else 0.0, "gaze": gaze,
+			"skel_xform": _skeleton.global_transform, "head_bone": _head_index,
+			"yaw_rate": _yaw_rate, "moving": moving,
+		})
+
+	# ── hair & skirt springs (last, after the body is final) ──
+	if hair:
+		hair.update(dt, _skeleton.global_transform, ctrl as Node3D)
+	_first_frame = false
+
+
+func _apply_look(look_pitch: float, posture: String, dt: float) -> void:
+	"""Head & neck follow where the camera looks; in front of the mirror they hold eye contact
+	with her reflection, turning chest, neck and head together when she turns away from it."""
+	var cam_pitch := clampf(-look_pitch * 0.62, -0.55, 0.5)
+	if posture != "normal":
+		cam_pitch *= 0.75
+	var m := _mirror_attention
+	var pitch := lerpf(cam_pitch, clampf(-_mirror_pitch * 0.8, -0.45, 0.45), m)
+	var yaw := _mirror_yaw * m
+	_look_pitch = AliceRig.damp(_look_pitch, pitch, 14.0, dt)
+	_look_yaw = yaw
+	var chest := rig.b("Chest")
+	var neck := rig.b("Neck")
+	var head := _head_index
+	var chest_share := 0.18 if posture == "normal" else 0.08
+	rig.rotate(chest, Vector3.UP, _look_yaw * chest_share, rig.b("Spine"))
+	rig.rotate(neck, Vector3.UP, _look_yaw * 0.36, chest)
+	rig.rotate(neck, Vector3.RIGHT, _look_pitch * 0.38, chest)
+	rig.rotate(head, Vector3.UP, _look_yaw * (1.0 - chest_share - 0.36), neck)
+	rig.rotate(head, Vector3.RIGHT, _look_pitch * 0.62, head)
+
+
+func _apply_crawl_legs(c_phase: float, w: float) -> void:
+	"""Commando crawl: the knee opposite the reaching arm pulls up and out, then pushes back."""
+	var hips := rig.b("Hips")
+	for side in [1.0, -1.0]:
+		# left arm reaches when c_phase > 0 -> right knee pulls up
+		var pull := maxf(0.0, -c_phase * side) * w
+		var th := rig.b("Thigh.L" if side > 0 else "Thigh.R")
+		var sh := rig.b("Shin.L" if side > 0 else "Shin.R")
+		var ft := rig.b("Foot.L" if side > 0 else "Foot.R")
+		# rotate the leg outward first so the bending knee slides out along the floor (not up in the air)
+		rig.rotate(th, Vector3.UP, side * 1.25 * pull, th)
+		rig.rotate(th, Vector3.BACK, side * 0.75 * pull, hips)
+		rig.rotate(th, Vector3.RIGHT, -0.45 * pull, hips)
+		rig.rotate(sh, Vector3.RIGHT, 1.25 * pull, th)
+		rig.rotate(ft, Vector3.RIGHT, -0.2 * pull, sh)
+	# a little hip wiggle & head bob
+	rig.rotate(hips, Vector3.UP, c_phase * 0.06 * w)
+	rig.rotate(rig.b("Head"), Vector3.RIGHT, absf(c_phase) * 0.05 * w, rig.b("Head"))

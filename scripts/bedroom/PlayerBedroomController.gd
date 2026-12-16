@@ -1821,8 +1821,11 @@ func _update_working_mirror() -> void:
 
 	var to_mirror := (MIRROR_CENTER - _player.camera.global_position)
 	var dist := to_mirror.length()
-	var cam_fwd := -_player.camera.global_transform.basis.z
-	var looking := (dist < 3.4) and (cam_fwd.dot(to_mirror.normalized()) > 0.52)
+	# Alice keeps eye contact with her reflection even when she turns well away from it
+	# (her head, neck & chest turn to hold it); the avatar decides when it's too far round.
+	var body_fwd := -_player.global_transform.basis.z
+	var flat := Vector3(to_mirror.x, 0.0, to_mirror.z).normalized()
+	var looking := (dist < 3.6) and (Vector3(body_fwd.x, 0.0, body_fwd.z).normalized().dot(flat) > -0.2)
 	var reflected_eye := Vector3(2.0 * MIRROR_GLASS_X - p.x, p.y, p.z)
 	_player.set_looking_in_mirror(looking, reflected_eye)
 

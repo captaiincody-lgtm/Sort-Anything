@@ -54,6 +54,22 @@ godot --headless --path . --import
 godot --headless --path . --fixed-fps 60 res://tests/alice_wardrobe.tscn
 ```
 
+## Alice’s body language
+
+Alice is animated by a small procedural stack in `scripts/player/alice/` (driven by `AliceAvatar.gd`). Nothing in `alice_wardrobe.glb` or the `.blend` changed — the extra face shapes, mouth, hair bones and poses are all built at load time from the existing model.
+
+| Script | What it does |
+| :--- | :--- |
+| `AliceRig.gd` | Skeleton toolkit: anatomical rotations, two-bone IK for legs & arms, clip sampling. Axes: Alice faces +Z, her left is +X. |
+| `AliceLocomotion.gd` | 8-way walk / jog / run with planted feet, backpedal, strafe (lower body twists toward travel), crouch-walk, turn-in-place steps, jump tuck & reach, landing knee-bend, idle weight shifts & breathing. |
+| `AliceFace.gd` + `AliceHeadMesh.gd` | Wink L/R, smirk L/R, frown, pout, pucker, mouth open, toothy grin, tongue out, eye gaze & blush — plus mouth interior, teeth and tongue meshes. Natural blinks (double blinks, blinks on fast turns) and micro-saccades. |
+| `AliceHair.gd` | Re-skins her long hair onto 7 spring chains (roots keep their style, lengths hang under gravity, collide with head/neck/shoulders/back) and swings the skirt. |
+| `AliceBehavior.gd` | Mannerisms as small keyframed actions: mirror faces & eye contact, nail checks, crossed arms, hand on hip, hair tuck, stretch & yawn, arm rubs, sighs, knee-hugging & phone scrolling on the bed, and a rare sneeze into her elbow. Player input interrupts idle actions instantly. |
+
+Tuning tips: gait cadence/stride live in `AliceLocomotion._cadence()` and the `max_range` line; hair stiffness/hang in `AliceHair.update()`; how often she fidgets in the `_idle_cd` / `_mirror_cd` / `_sit_cd` / `_sneeze_cd` timers of `AliceBehavior.gd`. To try a specific action, call e.g. `behavior._start(behavior._mirror_action_named("wink"))`.
+
+Her new voice sounds (sneezes, sigh, yawn, giggle) are synthesized by `python3 art_pipeline/generate_alice_voice.py`.
+
 ## Controls (Also Available Anytime in `Esc` Pause Menu)
 
 | Input | Action |

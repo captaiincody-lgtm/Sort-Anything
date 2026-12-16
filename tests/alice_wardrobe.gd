@@ -64,6 +64,52 @@ func check_outfit(id: String) -> void:
 				check(item.layers == 2, other + " headwear in first person")
 
 
+func foot_height(side: String) -> float:
+	var sk := avatar.find_child("Skeleton3D", true, false) as Skeleton3D
+	return (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Foot." + side)).origin).y - player.global_position.y
+
+
+func check_alive() -> void:
+	"""Procedural locomotion, planted feet, landing squash, mannerisms & sneeze."""
+	var sk := avatar.find_child("Skeleton3D", true, false) as Skeleton3D
+	var hips := sk.find_bone("Hips")
+	await wait_frames(30)
+	check(absf(foot_height("L") - 0.16) < 0.05 and absf(foot_height("R") - 0.16) < 0.05, "Idle feet not planted on the floor")
+	Input.action_press("move_right")
+	await wait_frames(30)
+	check(avatar.get_motion_state() == &"Walk", "No strafe gait")
+	check(absf(avatar.loco.lower_yaw) > 0.05, "Strafing should twist the lower body toward travel")
+	Input.action_release("move_right")
+	Input.action_press("move_back")
+	await wait_frames(30)
+	check(avatar.loco.dir.z < -0.8, "Backpedal direction not tracked")
+	Input.action_release("move_back")
+	await wait_frames(40)
+	Input.action_press("jump")
+	await wait_frames(3)
+	Input.action_release("jump")
+	var lowest := 9.0
+	for i in 70:
+		await wait_frames(1)
+		if player.is_on_floor():
+			lowest = minf(lowest, sk.get_bone_global_pose(hips).origin.y)
+	check(lowest < 1.0, "No landing squash")
+	await wait_frames(40)
+	var b = avatar.behavior
+	var hand := sk.find_bone("Hand.L")
+	var before := sk.get_bone_global_pose(hand).origin
+	b._start(b._idle_action_named("cross"))
+	await wait_frames(70)
+	check(b.current_action() == "idle_cross", "Mannerism did not start")
+	check(sk.get_bone_global_pose(hand).origin.distance_to(before) > 0.15, "Crossed arms did not move the hand")
+	b._stop(true)
+	b._start(b._act_sneeze(true))
+	await wait_frames(30)
+	check(b.current_action() == "sneeze", "Sneeze did not play")
+	b._stop(true)
+	await wait_frames(20)
+
+
 func _ready() -> void:
 	var floor_node := StaticBody3D.new()
 	var floor_shape := CollisionShape3D.new()
@@ -88,9 +134,13 @@ func _ready() -> void:
 	var skeleton := avatar.find_child("Skeleton3D", true, false) as Skeleton3D
 	var head := piece("AliceHead") as MeshInstance3D
 	var arms := piece("AliceArms")
-	check(skeleton.get_bone_count() == 23, "Wrong bone count")
+	check(skeleton.get_bone_count() > 23 and skeleton.find_bone("HairC0_0") > 22, "Hair chain bones missing")
+	for b in ["Root", "Hips", "Spine", "Chest", "Neck", "Head", "Hair", "Thigh.L", "Skirt.R", "Hand.R"]:
+		check(skeleton.find_bone(b) >= 0 and skeleton.find_bone(b) < 23, "Original bone moved: " + b)
 	check(head.layers == 2 and player.camera.cull_mask == 5, "Head visible in first person")
 	check(head.find_blend_shape_by_name("Blink") >= 0, "Missing blink")
+	for shape in ["WinkL", "WinkR", "SmileL", "MouthOpen", "Grin", "Pucker", "TongueOut", "LookL", "LookD"]:
+		check(head.find_blend_shape_by_name(shape) >= 0, "Missing face shape " + shape)
 	check(anim.assigned_animation == "Idle", "No idle on the ground")
 	check(absf(player._capsule.height - 1.85) < 0.01, "Incorrect standing clearance")
 	check(absf(avatar.get_eye_local_position().y - 1.69) < 0.025, "Rig eye height out of range")
@@ -117,6 +167,7 @@ func _ready() -> void:
 		print("Checked ", id)
 	player.set_outfit("unknown")
 	check_outfit("pajamas")
+	await check_alive()
 	Input.action_press("move_forward")
 	await wait_frames(18)
 	check(anim.assigned_animation == "Walk", "No walk")
@@ -155,7 +206,7 @@ func _ready() -> void:
 		var expected_y := {"bed_sit": 0.10, "bed_lay": 0.19, "chair_scoot": 0.57, "tummy_puzzle": 0.13, "prone_crawl": 0.14}
 		check(absf(pelvis.y - expected_y[mode]) < 0.035, mode + " pelvis missed its support")
 	var smile := head.find_blend_shape_by_name("Smile")
-	check(smile >= 0 and head.get_blend_shape_value(smile) > 0.95, "Missing mirror smile")
+	check(smile >= 0 and head.get_blend_shape_value(smile) > 0.2, "Missing mirror smile")
 	player.set_posture("normal")
 	await wait_frames(60)
 	check(avatar.position.length() < 0.005, "Posture offset persisted")

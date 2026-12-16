@@ -165,6 +165,7 @@ func _load_streams() -> void:
 		"step_candy_crinkle_0", "step_candy_crinkle_1", "step_candy_crinkle_2",
 		"step_vial_clink_0", "step_vial_clink_1", "step_vial_clink_2",
 		"alice_sniffle_0", "alice_sniffle_1",
+		"alice_sneeze_0", "alice_sneeze_1", "alice_sigh", "alice_yawn", "alice_giggle",
 		"candy_jar_drop_0", "candy_jar_drop_1", "candy_jar_drop_2",
 		"candy_jar_drop_3", "candy_jar_drop_4", "candy_jar_drop_5",
 		"cat_purr_0", "cat_purr_1",
