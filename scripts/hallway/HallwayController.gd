@@ -87,6 +87,7 @@ func _ready() -> void:
 	_build_doors()
 	_setup_player()
 	_setup_ui()
+	_house.meals.thought.connect(_show_toast.bind(2.45))
 	GameState.settings_changed.connect(_sync_pixel_shader)
 	_sync_pixel_shader()
 
@@ -302,7 +303,7 @@ func _setup_ui() -> void:
 	header_center.add_child(header)
 
 	var hlbl := Label.new()
-	hlbl.text = "♥  The Sorting Hallway  ✦  ★ %d Coins  ✦  [WASD] Walk  [E / Click] Open Door  [Esc] Menu" % GameState.sugar_coins
+	hlbl.text = "The Sorting Hallway    /    %d Coins    /    [WASD] Walk    [E / Click] Interact    [Esc] Menu" % GameState.sugar_coins
 	hlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hlbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	CuteUI.apply_body_font(hlbl, 14, CuteUI.INK_DARK)
@@ -455,12 +456,25 @@ func _process(delta: float) -> void:
 	var hit := _player.get_aim_ray(4.0)
 	var aimed_door: Dictionary = {}
 	var aimed_inspect: Dictionary = {}
+	var kitchen_id := ""
 	if not hit.is_empty():
 		var col = hit.get("collider")
-		if col and col.has_meta("hall_door"):
+		if col and col.has_meta("kitchen_use") and _player.camera.global_position.distance_to(hit.position) <= KitchenMeals.ACTION_RANGE:
+			kitchen_id = col.get_meta("kitchen_use")
+		elif col and col.has_meta("hall_door"):
 			aimed_door = col.get_meta("hall_door")
 		elif col and col.has_meta("house_inspect"):
 			aimed_inspect = col.get_meta("house_inspect")
+
+	var meals := _house.meals
+	var action := meals.prompt(kitchen_id)
+	if not action.is_empty() and (not kitchen_id.is_empty() or meals.stage != KitchenMeals.Stage.COLD or (aimed_door.is_empty() and aimed_inspect.is_empty())):
+		_prompt_panel.visible = true
+		_hud_prompt.text = action[0]
+		_hud_sub.text = action[1]
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			meals.use(kitchen_id,_player.camera)
+		return
 
 	if not aimed_inspect.is_empty():
 		_prompt_panel.visible = true

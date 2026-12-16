@@ -38,6 +38,7 @@ var _mats: Dictionary = {}
 var _tv_light: OmniLight3D
 var _kitchen_light: OmniLight3D
 var _kitchen_tube_mat: StandardMaterial3D
+var meals: KitchenMeals
 var _chair: Node3D
 var _fan_blades: Node3D
 var _flicker_cd: float = 4.0
@@ -116,37 +117,6 @@ func _tex_mat(key: String, path: String, uv: Vector3, tint: Color = Color.WHITE,
 	m.albedo_color = tint
 	_mats[key] = m
 	return m
-
-
-func _pattern_mat(key: String, img: Image, uv: Vector3, rough: float = 0.6) -> StandardMaterial3D:
-	if _mats.has(key):
-		return _mats[key]
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = ImageTexture.create_from_image(img)
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	m.uv1_scale = uv
-	m.roughness = rough
-	_mats[key] = m
-	return m
-
-
-func _checker_image(a: Color, b: Color) -> Image:
-	var img := Image.create(2, 2, false, Image.FORMAT_RGBA8)
-	img.set_pixel(0, 0, a); img.set_pixel(1, 1, a)
-	img.set_pixel(1, 0, b); img.set_pixel(0, 1, b)
-	return img
-
-
-func _tile_image(tile: Color, grout: Color, n: int = 8) -> Image:
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	img.fill(tile)
-	for i in range(n):
-		img.set_pixel(i, 0, grout)
-		img.set_pixel(0, i, grout)
-	# a little hand-made unevenness
-	img.set_pixel(n - 2, n - 3, tile.darkened(0.06))
-	img.set_pixel(2, n - 2, tile.darkened(0.04))
-	return img
 
 
 func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO, solid: bool = false) -> Node3D:
@@ -261,11 +231,11 @@ func _omni(pos: Vector3, col: Color, energy: float, rng_m: float) -> OmniLight3D
 
 func _build_architecture() -> void:
 	var wood_floor := Hearth.finish(Hearth.FLOOR)
-	var tile_floor := _pattern_mat("floor_tile", _checker_image(Color(0.86, 0.84, 0.80), Color(0.18, 0.15, 0.20)), Vector3(132.0, 38.0, 1.0), 0.45)
+	var tile_floor := _kitchen_surface(0)
 	var lr_wall := Hearth.finish(Hearth.PARLOR)
 	var hall_face := Hearth.finish(Hearth.GALLERY)
-	var kit_wall := _mat("kit_wall", Color(0.50, 0.58, 0.54), 0.9)
-	var ceil := _mat("house_ceil", Color(0.22, 0.17, 0.27), 0.9)
+	var kit_wall := _kitchen_surface(1)
+	var ceil := Hearth.finish(Hearth.CEILING)
 	var trim := _tex_mat("dark_trim", "res://assets/textures/props/dark_wood.png", Vector3(1.0, 1.0, 1.0), Color(0.80, 0.74, 0.76), 0.7)
 
 	var lr_len := HALL_END_Z - DIVIDER_Z # 8.3
@@ -316,44 +286,6 @@ func _build_architecture() -> void:
 	for side in [-1.0, 1.0]:
 		_box(self, Vector3(seg_w, 0.12, 0.04), Vector3(side * (ARCH_HALF_W + seg_w * 0.5), 0.06, HALL_END_Z - 0.12), bb)
 
-
-func _night_window(parent: Node3D, center: Vector3, size: Vector2, rot_y: float, curtain_col: Color, curtains_parted: float) -> void:
-	"""Window set flush on a wall: night-sky pane, frame, sill & two curtains. rot_y faces it into the room."""
-	var root := Node3D.new()
-	root.position = center
-	root.rotation_degrees.y = rot_y
-	parent.add_child(root)
-	var night := _glow_mat("night_pane", Color(0.10, 0.14, 0.30), 0.55)
-	var frame := _mat("window_frame", Color(0.92, 0.90, 0.88), 0.6)
-	_box(root, Vector3(size.x, size.y, 0.02), Vector3(0, 0, 0.0), night)
-	# tiny moon + a few stars
-	_sphere(root, 0.07, Vector3(size.x * 0.25, size.y * 0.22, 0.02), _glow_mat("moon", Color(0.95, 0.94, 0.84), 2.0), Vector3(1, 1, 0.2))
-	for s in range(5):
-		var sp := Vector3(_rng.randf_range(-0.45, 0.45) * size.x, _rng.randf_range(-0.1, 0.45) * size.y, 0.02)
-		_box(root, Vector3(0.018, 0.018, 0.01), sp, _glow_mat("star", Color(1, 1, 0.9), 2.4))
-	_box(root, Vector3(size.x + 0.12, 0.06, 0.08), Vector3(0, size.y * 0.5, 0.03), frame)
-	_box(root, Vector3(size.x + 0.12, 0.06, 0.08), Vector3(0, -size.y * 0.5, 0.03), frame)
-	_box(root, Vector3(0.06, size.y, 0.08), Vector3(-size.x * 0.5, 0, 0.03), frame)
-	_box(root, Vector3(0.06, size.y, 0.08), Vector3(size.x * 0.5, 0, 0.03), frame)
-	_box(root, Vector3(0.04, size.y, 0.05), Vector3(0, 0, 0.03), frame)
-	_box(root, Vector3(size.x, 0.04, 0.05), Vector3(0, 0, 0.03), frame)
-	_box(root, Vector3(size.x + 0.3, 0.05, 0.18), Vector3(0, -size.y * 0.5 - 0.04, 0.09), frame)
-	# Curtain rod + curtains
-	_cyl(root, 0.015, 0.015, size.x + 0.7, Vector3(0, size.y * 0.5 + 0.16, 0.14), _mat("rod", Color(0.12, 0.10, 0.12), 0.4, 0.6), Vector3(0, 0, 90))
-	var cmat := _mat("curtain_%s" % curtain_col.to_html(), curtain_col, 0.95)
-	var cw := size.x * 0.5 * (1.0 - curtains_parted) + 0.2
-	var ch := size.y + 0.5
-	for side in [-1.0, 1.0]:
-		var cx: float = side * (size.x * 0.5 + 0.2 - cw * 0.5)
-		var c := _box(root, Vector3(cw, ch, 0.04), Vector3(cx, size.y * 0.5 + 0.12 - ch * 0.5, 0.16), cmat)
-		# soft folds
-		for f in range(3):
-			_box(c, Vector3(0.03, ch, 0.05), Vector3(-cw * 0.5 + (f + 0.5) * cw / 3.0, 0, 0.02), _mat("curtain_fold_%s" % curtain_col.to_html(), curtain_col.darkened(0.25), 0.95))
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Living Room
-# ─────────────────────────────────────────────────────────────────────────────
 
 func _build_living_room() -> void:
 	Hearth.parlor(self)
@@ -443,54 +375,37 @@ func _build_living_room() -> void:
 	_glb(self,"laundry_shirt",Vector3(.5,0,-21.6),-70.,.85)
 
 
+func _kitchen_surface(kind: int) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://assets/shaders/kitchen_tile.gdshader")
+	mat.set_shader_parameter("surface_kind",kind)
+	return mat
+
+
 func _build_kitchen() -> void:
-	var wood_body := _tex_mat("cab_wood", "res://assets/textures/props/wood_warm.png", Vector3(1.0, 1.0, 1.0), Color(0.82, 0.62, 0.44), 0.7)
-	var wood_front := _tex_mat("cab_wood_front", "res://assets/textures/props/wood_warm.png", Vector3(1.0, 1.0, 1.0), Color(0.92, 0.72, 0.52), 0.65)
-	var counter_top := _mat("counter_top", Color(0.16, 0.15, 0.17), 0.3)
+	var wood_body := _mat("cabinet",Color("164341"))
+	var counter_top := _mat("counter_top",Color("f7d8b8"))
 	var steel := _mat("steel", Color(0.72, 0.74, 0.76), 0.25, 0.85)
-	var backsplash := _pattern_mat("backsplash", _tile_image(Color(0.92, 0.92, 0.90), Color(0.66, 0.64, 0.62), 8), Vector3(60.0, 6.0, 1.0), 0.3)
-	var backsplash_w := _pattern_mat("backsplash_w", _tile_image(Color(0.92, 0.92, 0.90), Color(0.66, 0.64, 0.62), 8), Vector3(24.0, 6.0, 1.0), 0.3)
+	var backsplash := _kitchen_surface(2)
+	var backsplash_w := backsplash
 
 	var wall_z := NORTH_Z
 	var front_z := wall_z + COUNTER_D          # front face of the north counter run
 	var cz := wall_z + COUNTER_D * 0.5
 	var west_front_x := MIN_X + COUNTER_D      # front face of the west (left-hand) run
 	var west_end_z := -25.2                    # where the L-wrap ends
-	var fridge_x := K_EAST_X - 0.55
-	var run_end_x := fridge_x - 0.55           # north run stops at the fridge
+	var run_end_x := 2.22
 	var stove_x := -4.6
 	var sink_x := -2.25
 
 	# ── North run of base cabinets (wooden drawers & doors) ──
 	_box(self, Vector3(COUNTER_D, 0.86, COUNTER_D), Vector3(MIN_X + COUNTER_D * 0.5, 0.43, cz), wood_body, Vector3.ZERO, true) # blind corner
-	var north_units := [
-		[-5.96, -5.36, "drawers"], [-5.36, -4.98, "door"],
-		[-4.22, -3.62, "drawers"], [-3.62, -2.75, "doors"],
-		[-2.75, -1.75, "sink"],
-		[-1.75, -1.15, "drawers"], [-1.15, -0.25, "doors"], [-0.25, 0.35, "drawers"],
-		[0.35, 1.3, "doors"], [1.3, run_end_x, "drawers"],
-	]
-	for u in north_units:
-		var x0: float = u[0]
-		var x1: float = u[1]
-		var unit := Node3D.new()
-		unit.position = Vector3((x0 + x1) * 0.5, 0.0, cz)
-		add_child(unit)
-		_base_unit(unit, x1 - x0, str(u[2]), wood_body, wood_front, steel)
-
-	# ── West run: the counter wraps the left-hand corner (more drawers + the dishwasher) ──
-	var west_units := [
-		[front_z, -27.56, "doors"], [-27.56, -26.96, "drawers"], [-26.96, -26.36, "dishwasher"],
-		[-26.36, -25.76, "drawers"], [-25.76, west_end_z, "doors"],
-	]
-	for u in west_units:
-		var z0: float = u[0]
-		var z1: float = u[1]
-		var unit := Node3D.new()
-		unit.position = Vector3(MIN_X + COUNTER_D * 0.5, 0.0, (z0 + z1) * 0.5)
-		unit.rotation_degrees.y = 90.0 # local +Z (cabinet front) faces into the kitchen (+X)
-		add_child(unit)
-		_base_unit(unit, absf(z1 - z0), str(u[2]), wood_body, wood_front, steel)
+	KitchenMeals.model(self,"north_run",Vector3(0,0,cz))
+	KitchenMeals.model(self,"west_run",Vector3(MIN_X+.32,0,-26.68),90.)
+	for span in [[-5.96,-4.98],[-4.22,-2.75],[-1.75,run_end_x]]:
+		_box(self,Vector3(span[1]-span[0],.86,.627), Vector3((span[0]+span[1])*.5,.43,cz),wood_body,Vector3.ZERO,true)
+	_box(self,Vector3(1.,.634,.627),Vector3(sink_x,.317,cz),wood_body,Vector3.ZERO,true)
+	_box(self,Vector3(.627,.86,2.96),Vector3(MIN_X+.32,.43,-26.68),wood_body,Vector3.ZERO,true)
 	_inspect(self, Vector3(0.7, 0.9, 0.62), Vector3(MIN_X + 0.35, 0.45, -26.66), "Dishwasher",
 		"Full of clean dishes from last week. Unloading it feels like a whole thing, so I just wash what I need.")
 
@@ -526,11 +441,7 @@ func _build_kitchen() -> void:
 	_box(self, Vector3(sink_half_w * 2.0, 0.008, 0.03), Vector3(sink_x, rim, sink_z1 - 0.01), steel)
 	_box(self, Vector3(0.03, 0.008, 0.42), Vector3(sink_x - sink_half_w + 0.01, rim, cz), steel)
 	_box(self, Vector3(0.03, 0.008, 0.42), Vector3(sink_x + sink_half_w - 0.01, rim, cz), steel)
-	# gooseneck faucet
-	_cyl(self, 0.03, 0.035, 0.04, Vector3(sink_x, rim + 0.02, wall_z + 0.08), steel)
-	_cyl(self, 0.016, 0.016, 0.34, Vector3(sink_x, rim + 0.19, wall_z + 0.08), steel)
-	_cyl(self, 0.016, 0.016, 0.2, Vector3(sink_x, rim + 0.36, wall_z + 0.17), steel, Vector3(90, 0, 0))
-	_cyl(self, 0.018, 0.016, 0.06, Vector3(sink_x, rim + 0.33, wall_z + 0.26), steel)
+	KitchenMeals.model(self,"sink",Vector3(sink_x,0,cz))
 	# dirty dishes piled in the left basin, a soaking pan & mug in the right
 	var plate := _mat("plate", Color(0.94, 0.94, 0.96), 0.3)
 	var bowl := _mat("bowl_blue", Color(0.32, 0.42, 0.62), 0.4)
@@ -541,64 +452,29 @@ func _build_kitchen() -> void:
 	_cyl(self, 0.12, 0.12, 0.005, Vector3(sink_x + 0.21, basin_floor + 0.06, cz), _mat("pot_water", Color(0.62, 0.56, 0.40), 0.1))
 	_box(self, Vector3(0.02, 0.02, 0.24), Vector3(sink_x + 0.21, basin_floor + 0.1, cz + 0.16), _mat("pan_handle", Color(0.08, 0.08, 0.08), 0.4), Vector3(-20, 0, 0))
 	_glb(self, "desk_mug", Vector3(sink_x + 0.3, basin_floor + 0.07, cz - 0.1), 30.0, 1.0)
-	# dish rack with Dad's plate, still drying
-	_box(self, Vector3(0.42, 0.1, 0.3), Vector3(-1.45, 0.96, cz), _mat("rack", Color(0.85, 0.85, 0.88), 0.4))
-	_cyl(self, 0.11, 0.11, 0.015, Vector3(-1.45, 1.07, cz), plate, Vector3(80, 0, 0), 14)
 	_inspect(self, Vector3(1.0, 0.5, 0.5), Vector3(sink_x, 0.85, cz), "Kitchen Sink",
 		"Every plate in the house is in here. Except the one in the rack. That one's Dad's. It's been dry for weeks.")
-	_night_window(self, Vector3(sink_x, 1.9, wall_z + 0.02), Vector2(1.1, 0.85), 0.0, Color(0.85, 0.80, 0.74), 0.55)
-
-	# ── Backsplash ──
-	_box(self, Vector3(run_end_x - MIN_X, 0.96, 0.02), Vector3((MIN_X + run_end_x) * 0.5, 1.39, wall_z + 0.01), backsplash)
-	_box(self, Vector3(0.02, 0.96, absf(west_end_z - wall_z)), Vector3(MIN_X + 0.01, 1.39, (wall_z + west_end_z) * 0.5), backsplash_w)
-
-	# ── Upper cabinets (wood), north wall + over the wrap-around ──
-	for seg in [[MIN_X, -5.05], [-4.15, -2.9], [-1.6, run_end_x]]:
-		var x0: float = seg[0]
-		var x1: float = seg[1]
-		_upper_run(self, x0, x1, wall_z, false, wood_body, wood_front)
-	_upper_run(self, wall_z + 0.36, west_end_z, MIN_X, true, wood_body, wood_front)
-	# one door left hanging open, a few glasses inside
-	_box(self, Vector3(0.48, 0.72, 0.02), Vector3(0.62, 2.26, wall_z + 0.62), wood_front, Vector3(0, -70, 0))
-	for i in range(3):
-		_cyl(self, 0.045, 0.04, 0.1, Vector3(0.2 + i * 0.13, 2.02, wall_z + 0.2), _glass_mat("cab_glass", Color(0.86, 0.94, 1.0, 0.4)))
-
-	# ── Stove & hood ──
-	_box(self, Vector3(0.76, 0.86, 0.64), Vector3(stove_x, 0.43, cz), _mat("stove_body", Color(0.88, 0.86, 0.84), 0.4), Vector3.ZERO, true)
-	_box(self, Vector3(0.62, 0.42, 0.02), Vector3(stove_x, 0.44, front_z + 0.01), _mat("oven_glass", Color(0.06, 0.06, 0.08), 0.1))
-	_box(self, Vector3(0.5, 0.025, 0.025), Vector3(stove_x, 0.72, front_z + 0.05), steel)
-	_box(self, Vector3(0.16, 0.3, 0.012), Vector3(stove_x + 0.1, 0.6, front_z + 0.07), _mat("dish_towel", Color(0.86, 0.30, 0.42), 0.95), Vector3(0, 0, 3))
-	_box(self, Vector3(0.76, 0.04, 0.64), Vector3(stove_x, 0.88, cz), _mat("stovetop", Color(0.06, 0.06, 0.07), 0.2))
-	for bxz in [Vector2(-0.18, -0.15), Vector2(0.18, -0.15), Vector2(-0.18, 0.15), Vector2(0.18, 0.15)]:
-		_cyl(self, 0.1, 0.1, 0.012, Vector3(stove_x + bxz.x, 0.905, cz + bxz.y), _mat("burner", Color(0.18, 0.18, 0.18), 0.4, 0.4), Vector3.ZERO, 16)
-	_cyl(self, 0.12, 0.11, 0.08, Vector3(stove_x + 0.18, 0.95, cz + 0.15), _mat("skillet", Color(0.12, 0.12, 0.13), 0.4, 0.5))
-	_box(self, Vector3(0.03, 0.02, 0.22), Vector3(stove_x + 0.18, 0.97, cz + 0.36), _mat("pan_handle", Color(0.08, 0.08, 0.08), 0.4))
-	_box(self, Vector3(0.8, 0.3, 0.5), Vector3(stove_x, 2.05, wall_z + 0.25), steel)
-	_box(self, Vector3(0.3, 0.75, 0.3), Vector3(stove_x, 2.6, wall_z + 0.15), steel)
+	var rain := ShaderMaterial.new()
+	rain.shader = preload("res://assets/shaders/alice_window.gdshader")
+	rain.set_shader_parameter("skyline",preload("res://assets/textures/alice_room/midnight.png"))
+	rain.set_shader_parameter("village",preload("res://assets/textures/alice_room/roofs.png"))
+	rain.set_shader_parameter("trees",preload("res://assets/textures/alice_room/pines.png"))
+	Hearth.pane(self,Vector3(sink_x,1.979,wall_z+.06),Vector2(1.325,1.294),rain)
+	_box(self, Vector3(run_end_x-MIN_X, .93,.022),Vector3((MIN_X+run_end_x)/2,1.37,wall_z+.011),backsplash)
+	_box(self, Vector3(.021,.93,absf(west_end_z-wall_z)),Vector3(MIN_X+.011,1.37,(wall_z+west_end_z)*.5),backsplash_w)
+	KitchenMeals.model(self,"range",Vector3(stove_x,0,cz))
+	Hearth.solid(self,Vector3(stove_x,.426,cz),Vector3(.748,.852,.664))
 	_inspect(self, Vector3(0.8, 0.4, 0.7), Vector3(stove_x, 0.95, cz), "Stove",
 		"I made grilled cheese last week. That counts as cooking.")
 
 	# ── Seasonings: spice rack, salt & pepper, olive oil, utensil crock ──
 	var rack_x := -5.45
-	_box(self, Vector3(0.52, 0.02, 0.1), Vector3(rack_x, 0.92, wall_z + 0.08), wood_front)
-	_box(self, Vector3(0.52, 0.02, 0.1), Vector3(rack_x, 1.04, wall_z + 0.06), wood_front)
-	_box(self, Vector3(0.52, 0.16, 0.02), Vector3(rack_x, 1.0, wall_z + 0.02), wood_front)
-	var lid_cols := [Color(0.85, 0.2, 0.15), Color(0.95, 0.75, 0.2), Color(0.2, 0.5, 0.25), Color(0.55, 0.3, 0.15), Color(0.9, 0.9, 0.85), Color(0.6, 0.15, 0.4)]
-	var spice_cols := [Color(0.78, 0.25, 0.12), Color(0.9, 0.7, 0.2), Color(0.35, 0.5, 0.2), Color(0.45, 0.28, 0.15), Color(0.85, 0.82, 0.72), Color(0.55, 0.12, 0.12)]
-	for i in range(6):
-		var tier := i / 3
-		var jx := rack_x - 0.16 + (i % 3) * 0.16
-		var jy := 0.93 + tier * 0.12
-		var jz := wall_z + 0.1 - tier * 0.02
-		_cyl(self, 0.025, 0.025, 0.08, Vector3(jx, jy + 0.04, jz), _glass_mat("spice_%d" % i, Color(spice_cols[i].r, spice_cols[i].g, spice_cols[i].b, 0.9)))
-		_cyl(self, 0.027, 0.027, 0.018, Vector3(jx, jy + 0.09, jz), _mat("spice_lid_%d" % i, lid_cols[i], 0.5))
-	_cyl(self, 0.024, 0.03, 0.14, Vector3(rack_x - 0.12, 0.98, wall_z + 0.3), _mat("salt_mill", Color(0.95, 0.95, 0.93), 0.4))
-	_cyl(self, 0.024, 0.03, 0.14, Vector3(rack_x - 0.04, 0.98, wall_z + 0.32), _mat("pepper_mill", Color(0.12, 0.10, 0.10), 0.4))
-	_cyl(self, 0.035, 0.04, 0.22, Vector3(rack_x + 0.16, 1.02, wall_z + 0.3), _glass_mat("olive_oil", Color(0.35, 0.45, 0.12, 0.8)))
-	_cyl(self, 0.012, 0.016, 0.05, Vector3(rack_x + 0.16, 1.15, wall_z + 0.3), _mat("oil_cap", Color(0.1, 0.1, 0.1), 0.4))
-	_cyl(self, 0.07, 0.065, 0.16, Vector3(-3.85, 0.99, wall_z + 0.2), _mat("crock", Color(0.86, 0.82, 0.72), 0.5))
+	KitchenMeals.model(self,"spices",Vector3(rack_x,.91,wall_z+.152))
+	_cyl(self,.077,.061,.181,Vector3(-3.75,1.,cz),_mat("crock",Color("27716a")))
 	for i in range(4):
-		_box(self, Vector3(0.018, 0.32, 0.012), Vector3(-3.85 + (i - 1.5) * 0.025, 1.14, wall_z + 0.2), _mat("wood_spoon", Color(0.72, 0.52, 0.32), 0.8), Vector3(0, 0, (i - 1.5) * 9.0))
+		var angle := (i-1.5)*10.
+		_cyl(self,.009,.009,.309,Vector3(-3.75-angle*.003,1.16,cz),_mats["dark_trim"],Vector3(0,0,angle))
+		_sphere(self,.041,Vector3(-3.75-angle*.00565,1.305,cz),_mat("spoon",Color("c98249")) if i%2 else steel,Vector3(.77,1.38,.42))
 	_inspect(self, Vector3(0.6, 0.35, 0.3), Vector3(rack_x, 1.0, wall_z + 0.15), "Spice Rack",
 		"Mom's spice rack. Half of these expired in 2019. The cinnamon's the only one I use.")
 
@@ -629,44 +505,14 @@ func _build_kitchen() -> void:
 	_cyl(self, 0.031, 0.029, 0.05, Vector3(px - 0.13, 0.938, pz + 0.08), _glass_mat("water", Color(0.70, 0.86, 1.0, 0.45)))
 
 	# ── Coffee maker, takeout bag, microwave (blinking 12:00), ramen stack ──
-	_box(self, Vector3(0.24, 0.34, 0.24), Vector3(0.05, 1.08, wall_z + 0.2), _mat("coffee_maker", Color(0.08, 0.08, 0.09), 0.3))
-	_cyl(self, 0.08, 0.07, 0.14, Vector3(0.05, 0.98, wall_z + 0.34), _glass_mat("carafe", Color(0.30, 0.18, 0.10, 0.75)))
-	_box(self, Vector3(0.05, 0.02, 0.01), Vector3(0.12, 1.2, wall_z + 0.325), _glow_mat("coffee_led", Color(1.0, 0.25, 0.2), 3.0))
+	KitchenMeals.model(self,"coffee",Vector3(.33,.911,cz-.074))
 	_inspect(self, Vector3(0.35, 0.45, 0.35), Vector3(0.05, 1.1, wall_z + 0.25), "Coffee Maker",
 		"Burnt half-pot from yesterday morning. Or the morning before.")
-	_box(self, Vector3(0.22, 0.28, 0.14), Vector3(0.65, 1.05, wall_z + 0.3), _mat("takeout_bag", Color(0.72, 0.56, 0.38), 0.95), Vector3(0, 20, 4))
-	var mw := Node3D.new()
-	mw.position = Vector3(1.6, 0.91, wall_z + 0.26)
-	add_child(mw)
-	_box(mw, Vector3(0.56, 0.32, 0.38), Vector3(0, 0.16, 0), _mat("microwave", Color(0.86, 0.86, 0.88), 0.4))
-	_box(mw, Vector3(0.36, 0.24, 0.01), Vector3(-0.07, 0.16, 0.19), _mat("mw_window", Color(0.06, 0.06, 0.07), 0.1))
-	_box(mw, Vector3(0.13, 0.05, 0.01), Vector3(0.2, 0.25, 0.19), _mat("mw_display", Color(0.02, 0.06, 0.03), 0.4))
-	_text(mw, "12:00", Vector3(0.2, 0.25, 0.197), Vector3.ZERO, 0.0017, Color(0.35, 1.0, 0.45), 28).name = "MicrowaveClock"
-	_inspect(mw, Vector3(0.65, 0.42, 0.48), Vector3(0, 0.16, 0), "Microwave",
-		"Blinking 12:00 since the power went out. Dinner every night.")
-	for i in range(4):
-		_box(self, Vector3(0.18, 0.05, 0.13), Vector3(2.08, 0.935 + i * 0.052, wall_z + 0.2), _mat("ramen_%d" % (i % 2), [Color(0.95, 0.30, 0.20), Color(0.98, 0.78, 0.20)][i % 2], 0.6), Vector3(0, _rng.randf_range(-10, 10), 0))
-
-	# ── Big fridge in the corner, covered in notes (and a first-grade drawing) ──
-	var fz := wall_z + 0.41
-	var ff := fz + 0.4 # front face
-	_box(self, Vector3(1.0, 2.05, 0.8), Vector3(fridge_x, 1.025, fz), _mat("fridge", Color(0.90, 0.90, 0.92), 0.35), Vector3.ZERO, true)
-	_box(self, Vector3(1.0, 0.012, 0.01), Vector3(fridge_x, 1.42, ff), _mat("fridge_seam", Color(0.55, 0.55, 0.58), 0.4))
-	_box(self, Vector3(0.03, 0.4, 0.04), Vector3(fridge_x - 0.42, 1.72, ff + 0.02), steel)
-	_box(self, Vector3(0.03, 0.62, 0.04), Vector3(fridge_x - 0.42, 0.98, ff + 0.02), steel)
-	_box(self, Vector3(0.2, 0.3, 0.07), Vector3(fridge_x + 0.2, 2.2, fz), _mat("cereal", Color(0.30, 0.56, 0.86), 0.7), Vector3(0, -8, 0))
-	_box(self, Vector3(0.16, 0.22, 0.06), Vector3(fridge_x - 0.1, 2.16, fz - 0.05), _mat("cereal_2", Color(0.92, 0.82, 0.3), 0.7), Vector3(0, 12, 0))
-	# Dad's note (top door)
-	var note := _mat("note_paper", Color(0.98, 0.96, 0.82), 0.9)
-	_box(self, Vector3(0.2, 0.24, 0.005), Vector3(fridge_x + 0.18, 1.72, ff + 0.003), note, Vector3(0, 0, -4))
-	for li in range(4):
-		_box(self, Vector3(0.14, 0.008, 0.002), Vector3(fridge_x + 0.18, 1.79 - li * 0.04, ff + 0.007), _mat("ink", Color(0.18, 0.22, 0.45), 0.9), Vector3(0, 0, -4))
-	_cyl(self, 0.02, 0.02, 0.015, Vector3(fridge_x + 0.18, 1.83, ff + 0.01), _mat("magnet_red", Color(0.9, 0.2, 0.25), 0.4), Vector3(90, 0, 0))
-	_inspect(self, Vector3(0.26, 0.3, 0.06), Vector3(fridge_x + 0.18, 1.72, ff + 0.02), "Note From Dad",
-		"\"Alice — $60 on the table for groceries. Back Thurs (maybe Fri). Take your meds. Love you, kiddo. — Dad\"")
-	_box(self, Vector3(0.16, 0.22, 0.004), Vector3(fridge_x - 0.15, 1.75, ff + 0.002), _mat("menu", Color(0.92, 0.3, 0.2), 0.8), Vector3(0, 0, 6))
-	_box(self, Vector3(0.06, 0.2, 0.004), Vector3(fridge_x + 0.4, 1.12, ff + 0.002), _mat("photo_strip", Color(0.35, 0.28, 0.38), 0.6))
-	# Alice's first-grade crayon drawing of her and her dad (lower door, right at kid height)
+	meals = KitchenMeals.new()
+	meals.name = "KitchenMeals"
+	add_child(meals)
+	_inspect(meals.freezer,Vector3(.24,.271,.034),Vector3(.171,.004,.105),"Note From Dad",
+		"\"Alice - $60 on the table for groceries. Back Thurs (maybe Fri). Take your meds. Love you, kiddo. - Dad\"")
 	var drawing := MeshInstance3D.new()
 	var dq := QuadMesh.new()
 	dq.size = Vector2(0.3, 0.375)
@@ -676,105 +522,49 @@ func _build_kitchen() -> void:
 	dmat.roughness = 0.95
 	dq.material = dmat
 	drawing.mesh = dq
-	drawing.position = Vector3(fridge_x + 0.08, 1.0, ff + 0.004)
-	drawing.rotation_degrees.z = 3.0
-	add_child(drawing)
-	_cyl(self, 0.022, 0.022, 0.015, Vector3(fridge_x - 0.04, 1.17, ff + 0.01), _mat("magnet_yellow", Color(0.98, 0.82, 0.2), 0.4), Vector3(90, 0, 0))
-	_cyl(self, 0.022, 0.022, 0.015, Vector3(fridge_x + 0.2, 1.18, ff + 0.01), _mat("magnet_blue", Color(0.25, 0.55, 0.95), 0.4), Vector3(90, 0, 0))
-	_inspect(self, Vector3(0.34, 0.42, 0.06), Vector3(fridge_x + 0.08, 1.0, ff + 0.02), "Crayon Drawing",
-		"\"ME + DADDY\" — I drew this in first grade. He put it up the day I brought it home. It's never come down, not even when we got the new fridge.")
-	_inspect(self, Vector3(1.05, 2.1, 0.85), Vector3(fridge_x, 1.025, fz), "Fridge",
-		"Condiments, a leftover slice of pizza, and milk that expired last week.")
+	drawing.position = Vector3(.08,.245,.084)
+	drawing.rotation_degrees.z = 3.
+	meals.fridge.add_child(drawing)
+	_inspect(meals.fridge,Vector3(.312,.38,.038),Vector3(.08,.245,.109),"Crayon Drawing",
+		"\"ME + DADDY\" - I drew this in first grade. He put it up the day I brought it home. It's never come down, not even when we got the new fridge.")
+	_inspect(self,Vector3(.606,.223,.03),KitchenMeals.FRIDGE+Vector3(0,.627,.766),"Fridge",
+		"Eggs, three kinds of mustard, and one last slice of pizza. Dad always leaves me the last slice.")
 
-	# ── Kitchen island: butcher-block top, cutting board & knife, fruit basket ──
-	var isl := Node3D.new()
-	isl.position = Vector3(-2.4, 0.0, -25.85)
-	add_child(isl)
-	_box(isl, Vector3(1.9, 0.86, 0.8), Vector3(0, 0.43, -0.05), wood_body, Vector3.ZERO, true)
-	var block := _tex_mat("butcher_block", "res://assets/textures/props/wood_warm.png", Vector3(2.0, 1.0, 1.0), Color(1.0, 0.86, 0.66), 0.6)
-	_box(isl, Vector3(2.1, 0.06, 1.1), Vector3(0, 0.89, 0.05), block)
-	for i in range(3):
-		var fx := -0.62 + i * 0.62
-		for d in range(3):
-			_box(isl, Vector3(0.58, 0.24 - d * 0.02, 0.02), Vector3(fx, 0.71 - d * 0.26, -0.46), wood_front)
-			_box(isl, Vector3(0.12, 0.018, 0.025), Vector3(fx, 0.74 - d * 0.26, -0.48), steel)
-	# cutting board, knife, half an apple
-	_box(isl, Vector3(0.42, 0.025, 0.28), Vector3(-0.35, 0.935, 0.05), _mat("cutting_board", Color(0.86, 0.68, 0.44), 0.7), Vector3(0, 8, 0))
-	_box(isl, Vector3(0.2, 0.004, 0.035), Vector3(-0.3, 0.952, 0.02), steel, Vector3(0, 25, 0))
-	_box(isl, Vector3(0.1, 0.018, 0.024), Vector3(-0.44, 0.957, 0.08), _mat("knife_handle", Color(0.08, 0.07, 0.07), 0.4), Vector3(0, 25, 0))
-	var apple := _mat("apple_red", Color(0.78, 0.1, 0.12), 0.5)
-	var apple_in := _mat("apple_flesh", Color(0.96, 0.92, 0.74), 0.7)
-	_sphere(isl, 0.045, Vector3(-0.42, 0.97, 0.12), apple, Vector3(1, 0.9, 0.5))
-	_box(isl, Vector3(0.08, 0.006, 0.08), Vector3(-0.42, 0.97, 0.1), apple_in)
-	for i in range(3):
-		_box(isl, Vector3(0.06, 0.014, 0.02), Vector3(-0.22 + i * 0.03, 0.955, 0.13 - i * 0.02), apple_in, Vector3(0, 30 + i * 10, 0))
-	_inspect(isl, Vector3(0.5, 0.15, 0.35), Vector3(-0.35, 0.96, 0.05), "Cutting Board",
+	var isl := KitchenMeals.model(self,"island",Vector3(-2.4,0,-25.85),180.)
+	Hearth.solid(isl,Vector3(0,.463,-.026),Vector3(2.061,.926,1.03))
+	Hearth.ground(isl,Vector3(0,.006,0),Vector2(2.76,1.64))
+	_inspect(isl, Vector3(0.5, 0.15, 0.35), Vector3(0, 1., 0.), "Cutting Board",
 		"I cut up an apple and then forgot I was hungry.")
-	# fruit basket
-	var basket_p := Vector3(0.45, 0.92, 0.1)
-	_cyl(isl, 0.19, 0.15, 0.1, basket_p + Vector3(0, 0.05, 0), _mat("wicker", Color(0.62, 0.44, 0.24), 0.95), Vector3.ZERO, 14)
-	var fruit := [
-		[Vector3(-0.08, 0.12, -0.05), 0.045, Color(0.80, 0.12, 0.14)],
-		[Vector3(0.07, 0.12, 0.04), 0.045, Color(0.85, 0.18, 0.12)],
-		[Vector3(0.02, 0.12, -0.08), 0.05, Color(0.98, 0.56, 0.12)],
-		[Vector3(-0.06, 0.13, 0.07), 0.05, Color(0.98, 0.6, 0.15)],
-		[Vector3(0.0, 0.17, 0.0), 0.042, Color(0.55, 0.75, 0.2)],
-	]
-	for f in fruit:
-		_sphere(isl, float(f[1]), basket_p + (f[0] as Vector3), _mat("fruit_%s" % (f[2] as Color).to_html(), f[2], 0.5))
-	for b in range(3):
-		var ripe := Color(0.98, 0.86, 0.26) if b < 2 else Color(0.42, 0.30, 0.12)
-		_box(isl, Vector3(0.2, 0.035, 0.04), basket_p + Vector3(0.02, 0.2 + b * 0.03, -0.02 + b * 0.03), _mat("banana_%d" % b, ripe, 0.6), Vector3(0, 20 + b * 8, 12 - b * 4))
+	var basket_p := Vector3(-.592,.952,.044)
+	KitchenMeals.model(isl,"fruit",basket_p)
 	_inspect(isl, Vector3(0.45, 0.3, 0.45), basket_p + Vector3(0, 0.1, 0), "Fruit Basket",
 		"Dad bought fruit before he left. The bananas have given up.")
-	# two stools on the overhang side (one pulled out)
-	for s in [[-0.5, 0.82, 0.0], [0.45, 0.62, 25.0]]:
-		var st := Node3D.new()
-		st.position = Vector3(float(s[0]), 0.0, float(s[1]))
-		st.rotation_degrees.y = float(s[2])
-		isl.add_child(st)
-		_cyl(st, 0.18, 0.18, 0.05, Vector3(0, 0.66, 0), _mat("stool_seat", Color(0.16, 0.14, 0.18), 0.6), Vector3.ZERO, 16)
-		for a in range(4):
-			var ang := a * PI * 0.5 + PI * 0.25
-			_box(st, Vector3(0.025, 0.66, 0.025), Vector3(cos(ang) * 0.12, 0.33, sin(ang) * 0.12), _mat("stool_leg", Color(0.10, 0.09, 0.10), 0.4, 0.6))
-		_cyl(st, 0.13, 0.13, 0.015, Vector3(0, 0.24, 0), _mat("stool_leg", Color(0.10, 0.09, 0.10), 0.4, 0.6), Vector3.ZERO, 16)
-
-	# ── Bigger dining table (seats four) ──
-	var tbl := Node3D.new()
-	tbl.position = Vector3(1.75, 0.0, -25.55)
-	add_child(tbl)
-	var table_wood := _tex_mat("table_wood", "res://assets/textures/props/dark_wood.png", Vector3(2.0, 1.0, 1.0), Color(0.95, 0.85, 0.82), 0.6)
-	_box(tbl, Vector3(1.7, 0.05, 1.05), Vector3(0, 0.75, 0), table_wood, Vector3.ZERO, true)
-	for lx in [-0.78, 0.78]:
-		for lz in [-0.45, 0.45]:
-			_box(tbl, Vector3(0.06, 0.73, 0.06), Vector3(lx, 0.365, lz), table_wood)
-	_box(tbl, Vector3(1.2, 0.004, 0.32), Vector3(0, 0.777, 0), _mat("table_runner", Color(0.55, 0.16, 0.24), 0.9))
-	# Dad's chair pushed in neatly; Alice's pulled out and turned
-	_build_chair(tbl, Vector3(-0.4, 0.0, -0.62), 0.0, table_wood)
-	_build_chair(tbl, Vector3(0.4, 0.0, -0.62), 0.0, table_wood)
-	_build_chair(tbl, Vector3(-0.3, 0.0, 0.92), 160.0, table_wood)
-	_build_chair(tbl, Vector3(0.4, 0.0, 0.62), 180.0, table_wood)
-	# cereal bowl & spoon at Alice's spot, money under the salt shaker, college brochures
-	_cyl(tbl, 0.08, 0.05, 0.06, Vector3(-0.3, 0.805, 0.3), bowl)
-	_cyl(tbl, 0.07, 0.07, 0.005, Vector3(-0.3, 0.825, 0.3), _mat("milk", Color(0.95, 0.93, 0.86), 0.3))
-	_box(tbl, Vector3(0.01, 0.01, 0.15), Vector3(-0.19, 0.83, 0.28), steel, Vector3(15, 30, 0))
-	var cash := _mat("cash", Color(0.56, 0.72, 0.52), 0.9)
-	for i in range(3):
-		_box(tbl, Vector3(0.15, 0.004, 0.07), Vector3(0.45 + i * 0.012, 0.777 + i * 0.004, -0.2 + i * 0.01), cash, Vector3(0, _rng.randf_range(-12, 12), 0))
-	_cyl(tbl, 0.022, 0.026, 0.08, Vector3(0.47, 0.815, -0.2), _mat("salt", Color(0.96, 0.96, 0.96), 0.3))
+	for x in [-.56,.56]:
+		var seat := KitchenMeals.model(isl,"stool",Vector3(x,0,-.822))
+		Hearth.solid(seat,Vector3(0,.352,0),Vector3(.355,.7,.355))
+		Hearth.ground(seat,Vector3(0,.004,0),Vector2(.618,.618))
+	var tbl := KitchenMeals.model(self,"table",Vector3(1.75,0,-25.55))
+	Hearth.solid(tbl, Vector3(0,.382,0),Vector3(1.71,.763,1.01))
+	Hearth.ground(tbl,Vector3(0,.004,0),Vector2(2.504,1.812))
+	for pos in [Vector3(-.4,0,-.62),Vector3(.4,0,-.62),Vector3(-.3,0,.92),Vector3(.4,0,.62)]:
+		var yaw := 0. if pos.z<0. else (160. if pos.x<0. else 180.)
+		var chair := KitchenMeals.model(tbl,"chair",pos,yaw)
+		Hearth.solid(chair,Vector3(0,.248,0),Vector3(.45,.495,.455))
+		Hearth.solid(chair,Vector3(0,.784,-.2),Vector3(.45,.57,.055))
 	_inspect(tbl, Vector3(0.3, 0.2, 0.2), Vector3(0.47, 0.8, -0.2), "Grocery Money",
 		"Sixty dollars. Dad left it Monday. It's still here.")
-	for i in range(3):
-		_box(tbl, Vector3(0.21, 0.006, 0.28), Vector3(0.2 + i * 0.05, 0.778 + i * 0.006, 0.25), _mat("brochure_%d" % i, [Color(0.2, 0.3, 0.6), Color(0.65, 0.15, 0.2), Color(0.95, 0.95, 0.95)][i], 0.6), Vector3(0, -15 + i * 12, 0))
 	_inspect(tbl, Vector3(0.35, 0.2, 0.35), Vector3(0.25, 0.8, 0.25), "College Brochures",
 		"Three schools. Dad circled the one that's closest to home. Twice.")
-	# pendant light over the table
-	_cyl(self, 0.006, 0.006, 0.9, Vector3(1.75, CEIL_Y - 0.45, -25.55), _mat("cord", Color(0.08, 0.08, 0.08), 0.5))
-	_cyl(self, 0.05, 0.2, 0.18, Vector3(1.75, CEIL_Y - 0.98, -25.55), _mat("pendant_shade", Color(0.12, 0.14, 0.16), 0.5, 0.4))
-	_sphere(self, 0.05, Vector3(1.75, CEIL_Y - 1.08, -25.55), _glow_mat("pendant_bulb", Color(1.0, 0.86, 0.6), 2.5))
-	_omni(Vector3(1.75, CEIL_Y - 1.2, -25.55), Color(1.0, 0.80, 0.56), 1.1, 4.0)
-
-	# ── Calendar & a little cross-stitch on the inside wall ──
+	Hearth.pendant(self,Vector3(1.75,3.6,-25.55))
+	KitchenMeals.model(self,"herbs",Vector3(K_EAST_X-.202,2.226,-25.35),-90.)
+	KitchenMeals.model(self,"pans",Vector3(-6.51,1.086,-24.047),90.)
+	KitchenMeals.model(self,"herbs",Vector3(-6.384,1.995,-24.083),90.)
+	Hearth.place(self,"prints",Vector3(-3.21,1.955,-23.161),180.)
+	Hearth.place(self,"moth",Vector3(-.963,1.983,-23.19),180.)
+	_box(self,Vector3(9.97,.117,.154),Vector3(-1.6,3.52,-28.725),_mats["dark_trim"])
+	for x in [-6.53,3.33]:
+		_box(self,Vector3(.135,.12,5.72),Vector3(x,3.52,-25.9),_mats["dark_trim"])
+		_box(self,Vector3(.082,.168,5.69),Vector3(x,.084,-25.9),_mats["dark_trim"])
 	var cal := Node3D.new()
 	cal.position = Vector3(K_EAST_X - 0.01, 1.6, -26.6)
 	cal.rotation_degrees.y = -90.0
@@ -804,7 +594,7 @@ func _build_kitchen() -> void:
 		"Mom made this the year we moved in. She didn't take it with her.")
 
 	# ── Big leafy plant in the corner by the doorway ──
-	_build_big_plant(Vector3(K_EAST_X - 0.38, 0.0, DIVIDER_Z - 0.42))
+	Hearth.place(self,"palm",Vector3(K_EAST_X-.445,0,DIVIDER_Z-.51),-125.)
 
 	# ── Trash can tucked in the far-left corner, Dad's bathroom scale beside it ──
 	var tc := Vector3(MIN_X + 0.3, 0.0, DIVIDER_Z - 0.36)
@@ -827,94 +617,9 @@ func _build_kitchen() -> void:
 	_box(self, Vector3(1.2, 0.03, 0.24), Vector3(-2.4, CEIL_Y - 0.19, -25.9), _kitchen_tube_mat)
 	_kitchen_light = _omni(Vector3(-2.4, CEIL_Y - 0.5, -25.9), Color(0.90, 0.96, 1.0), 1.4, 8.0)
 	_omni(Vector3(sink_x, 1.5, wall_z + 0.6), Color(1.0, 0.86, 0.66), 0.5, 2.8) # under-cabinet glow by the sink
-
-
-func _base_unit(unit: Node3D, w: float, kind: String, body: Material, front: Material, steel: Material) -> void:
-	"""One base cabinet in local space: width w along X, front face at +Z (COUNTER_D/2)."""
-	var fz := COUNTER_D * 0.5
-	var pull := _mat("cab_pull", Color(0.12, 0.11, 0.10), 0.3, 0.7)
-	var kick := _mat("toe_kick", Color(0.08, 0.06, 0.08), 0.9)
-	if kind == "sink":
-		# low body so the basins have room to dip down; doors still cover the front
-		_box(unit, Vector3(w, 0.62, COUNTER_D - 0.02), Vector3(0, 0.31, -0.01), body, Vector3.ZERO, true)
-		_box(unit, Vector3(0.02, 0.86, COUNTER_D), Vector3(-w * 0.5 + 0.01, 0.43, 0), body, Vector3.ZERO, true)
-		_box(unit, Vector3(0.02, 0.86, COUNTER_D), Vector3(w * 0.5 - 0.01, 0.43, 0), body, Vector3.ZERO, true)
-	else:
-		_box(unit, Vector3(w, 0.86, COUNTER_D - 0.02), Vector3(0, 0.43, -0.01), body, Vector3.ZERO, true)
-	_box(unit, Vector3(w, 0.09, 0.02), Vector3(0, 0.045, fz - 0.05), kick)
-	var fw := w - 0.03
-	match kind:
-		"drawers":
-			var hs := [0.17, 0.24, 0.32]
-			var y := 0.86 - 0.02
-			for h in hs:
-				_box(unit, Vector3(fw, h - 0.02, 0.02), Vector3(0, y - h * 0.5, fz), front)
-				_box(unit, Vector3(minf(0.16, fw * 0.4), 0.018, 0.025), Vector3(0, y - 0.06, fz + 0.02), pull)
-				y -= h
-		"door":
-			_box(unit, Vector3(fw, 0.12, 0.02), Vector3(0, 0.78, fz), front)
-			_box(unit, Vector3(fw, 0.6, 0.02), Vector3(0, 0.4, fz), front)
-			_box(unit, Vector3(0.018, 0.1, 0.025), Vector3(fw * 0.5 - 0.06, 0.6, fz + 0.02), pull)
-		"doors", "sink":
-			if kind == "doors":
-				_box(unit, Vector3(fw, 0.12, 0.02), Vector3(0, 0.78, fz), front)
-				_box(unit, Vector3(0.14, 0.018, 0.025), Vector3(0, 0.78, fz + 0.02), pull)
-			else:
-				_box(unit, Vector3(fw, 0.12, 0.02), Vector3(0, 0.78, fz), front) # false drawer front
-			var dw := fw * 0.5 - 0.01
-			for side in [-1.0, 1.0]:
-				_box(unit, Vector3(dw, 0.6, 0.02), Vector3(side * (dw * 0.5 + 0.005), 0.4, fz), front)
-				_box(unit, Vector3(0.018, 0.1, 0.025), Vector3(side * 0.05, 0.6, fz + 0.02), pull)
-		"dishwasher":
-			_box(unit, Vector3(fw, 0.74, 0.03), Vector3(0, 0.46, fz + 0.005), steel)
-			_box(unit, Vector3(fw, 0.08, 0.03), Vector3(0, 0.79, fz + 0.005), _mat("dw_panel", Color(0.16, 0.16, 0.18), 0.3, 0.4))
-			_box(unit, Vector3(fw - 0.1, 0.025, 0.04), Vector3(0, 0.71, fz + 0.035), steel)
-			_box(unit, Vector3(0.02, 0.012, 0.005), Vector3(fw * 0.5 - 0.06, 0.79, fz + 0.022), _glow_mat("dw_led", Color(0.3, 1.0, 0.45), 3.0))
-
-
-func _upper_run(parent: Node3D, a: float, b: float, wall: float, along_z: bool, body: Material, front: Material) -> void:
-	"""Wall cabinets between a and b. along_z=false: on the north wall (wall = its z). true: on the west wall (wall = its x)."""
-	var length := absf(b - a)
-	var mid := (a + b) * 0.5
-	var root := Node3D.new()
-	if along_z:
-		root.position = Vector3(wall + 0.18, 2.26, mid)
-		root.rotation_degrees.y = 90.0
-	else:
-		root.position = Vector3(mid, 2.26, wall + 0.18)
-	parent.add_child(root)
-	_box(root, Vector3(length, 0.78, 0.36), Vector3.ZERO, body)
-	var n := maxi(1, int(round(length / 0.5)))
-	var dw := length / float(n)
-	var pull := _mat("cab_pull", Color(0.12, 0.11, 0.10), 0.3, 0.7)
-	for i in range(n):
-		var cx := -length * 0.5 + dw * (i + 0.5)
-		_box(root, Vector3(dw - 0.03, 0.72, 0.02), Vector3(cx, 0, 0.19), front)
-		_box(root, Vector3(0.018, 0.1, 0.025), Vector3(cx + (dw * 0.5 - 0.06) * (1.0 if i % 2 == 0 else -1.0), -0.27, 0.21), pull)
-
-
-func _build_big_plant(p: Vector3) -> void:
-	_cyl(self, 0.3, 0.24, 0.5, p + Vector3(0, 0.25, 0), _mat("big_pot", Color(0.18, 0.20, 0.22), 0.5))
-	_cyl(self, 0.28, 0.28, 0.02, p + Vector3(0, 0.49, 0), _mat("soil", Color(0.18, 0.12, 0.08), 1.0))
-	var stem := _mat("plant_stem", Color(0.32, 0.24, 0.14), 0.8)
-	var leaf_a := _mat("big_leaf_a", Color(0.20, 0.46, 0.22), 0.6)
-	var leaf_b := _mat("big_leaf_b", Color(0.26, 0.56, 0.26), 0.6)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 42
-	for s in range(3):
-		var ang := s * TAU / 3.0 + 0.4
-		var lean := Vector3(cos(ang), 0, sin(ang)) * 0.12
-		var h := 1.15 + s * 0.22
-		var st := _cyl(self, 0.018, 0.024, h, p + Vector3(0, 0.5 + h * 0.5, 0) + lean * 0.5, stem)
-		st.rotation_degrees = Vector3(rad_to_deg(lean.z) * 0.6, 0, -rad_to_deg(lean.x) * 0.6)
-		for l in range(10):
-			var t := 0.25 + l * 0.075
-			var la := rng.randf() * TAU
-			var lp := p + Vector3(0, 0.5 + h * t, 0) + lean * t + Vector3(cos(la), 0, sin(la)) * 0.16
-			var lf := _sphere(self, 0.19, lp, leaf_a if (l + s) % 2 == 0 else leaf_b, Vector3(1.0, 0.18, 0.62))
-			lf.rotation_degrees = Vector3(rng.randf_range(-25, 25), rad_to_deg(-la), rng.randf_range(-30, 10))
-	_inspect(self, Vector3(0.8, 1.9, 0.8), p + Vector3(0, 0.95, 0), "Fiddle-Leaf Fig",
-		"The only plant in this house that's thriving. It's plastic.")
+	for x in [-5.005,.604]:
+		_omni(Vector3(x,1.61,-28.226),Color("ffd78e"),.75,2.564)
+	_omni(Vector3(-5.57,2.29,-24.483),Color("ffbc85"),.84,3.631)
 
 
 func _child_drawing_image() -> Image:
@@ -1063,22 +768,6 @@ func _build_christmas_tree(p: Vector3) -> void:
 	_inspect(self, Vector3(0.4, 0.3, 0.35), gift + Vector3(0, 0.12, 0), "Present",
 		"From Dad. Mailed early. 'DON'T OPEN TILL CHRISTMAS' — he underlined it twice.")
 
-
-func _build_chair(parent: Node3D, pos: Vector3, rot_y: float, mat: Material) -> void:
-	var ch := Node3D.new()
-	ch.position = pos
-	ch.rotation_degrees.y = rot_y
-	parent.add_child(ch)
-	_box(ch, Vector3(0.44, 0.04, 0.42), Vector3(0, 0.46, 0), mat, Vector3.ZERO, true)
-	for lx in [-0.19, 0.19]:
-		for lz in [-0.18, 0.18]:
-			_box(ch, Vector3(0.035, 0.46, 0.035), Vector3(lx, 0.23, lz), mat)
-	_box(ch, Vector3(0.44, 0.5, 0.04), Vector3(0, 0.72, 0.2), mat)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Ambient life: TV flicker, fluorescent flicker, slow fan
-# ─────────────────────────────────────────────────────────────────────────────
 
 func _process(delta: float) -> void:
 	if _tv_light:

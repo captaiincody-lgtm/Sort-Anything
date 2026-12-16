@@ -115,6 +115,7 @@ func is_music_playing() -> bool:
 func _load_streams() -> void:
 	var names := [
 		"candy_pickup",
+		"supper_ready", "supper_turntable", "supper_latch",
 		"candy_stack",
 		"candy_drop",
 		"hand_scoop",
