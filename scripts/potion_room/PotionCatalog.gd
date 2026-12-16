@@ -1,3 +1,4 @@
+@static_unload
 class_name PotionCatalog
 extends RefCounted
 
@@ -10,6 +11,7 @@ const POTIONS: Array[Dictionary] = [
 		"name": "Crimson Dragonblood",
 		"color": Color(0.95, 0.14, 0.28),
 		"vial_glb": "res://assets/models/potions/giant_vial_heart.glb",
+		"liquid_glb": "res://assets/models/potions/liquid_heart.glb",
 		"shape_label": "Crystal Heart Flask",
 	},
 	{
@@ -17,6 +19,7 @@ const POTIONS: Array[Dictionary] = [
 		"name": "Emerald Venombrew",
 		"color": Color(0.14, 0.88, 0.42),
 		"vial_glb": "res://assets/models/potions/giant_vial_serpent.glb",
+		"liquid_glb": "res://assets/models/potions/liquid_serpent.glb",
 		"shape_label": "Serpent Helix Amphora",
 	},
 	{
@@ -24,6 +27,7 @@ const POTIONS: Array[Dictionary] = [
 		"name": "Sapphire Starlight",
 		"color": Color(0.18, 0.54, 1.0),
 		"vial_glb": "res://assets/models/potions/giant_vial_crescent.glb",
+		"liquid_glb": "res://assets/models/potions/liquid_crescent.glb",
 		"shape_label": "Crescent Moon Bottle",
 	},
 	{
@@ -31,6 +35,7 @@ const POTIONS: Array[Dictionary] = [
 		"name": "Amethyst Nightshade",
 		"color": Color(0.68, 0.24, 0.98),
 		"vial_glb": "res://assets/models/potions/giant_vial_spire.glb",
+		"liquid_glb": "res://assets/models/potions/liquid_spire.glb",
 		"shape_label": "Cathedral Spire Decanter",
 	},
 	{
@@ -38,6 +43,7 @@ const POTIONS: Array[Dictionary] = [
 		"name": "Solar Honeyglow",
 		"color": Color(1.0, 0.74, 0.14),
 		"vial_glb": "res://assets/models/potions/giant_vial_sunburst.glb",
+		"liquid_glb": "res://assets/models/potions/liquid_sunburst.glb",
 		"shape_label": "Sunburst Lantern Bulb",
 	},
 	{
@@ -45,6 +51,7 @@ const POTIONS: Array[Dictionary] = [
 		"name": "Rose Love-Elixir",
 		"color": Color(1.0, 0.22, 0.68),
 		"vial_glb": "res://assets/models/potions/giant_vial_chalice.glb",
+		"liquid_glb": "res://assets/models/potions/liquid_chalice.glb",
 		"shape_label": "Winged Ribbon Chalice",
 	},
 	{
@@ -52,6 +59,7 @@ const POTIONS: Array[Dictionary] = [
 		"name": "Frostbite Mist",
 		"color": Color(0.20, 0.94, 0.96),
 		"vial_glb": "res://assets/models/potions/giant_vial_prism.glb",
+		"liquid_glb": "res://assets/models/potions/liquid_prism.glb",
 		"shape_label": "Hexagonal Ice-Prism Flask",
 	},
 	{
@@ -59,6 +67,7 @@ const POTIONS: Array[Dictionary] = [
 		"name": "Obsidian Shadow-Ink",
 		"color": Color(0.32, 0.22, 0.78),
 		"vial_glb": "res://assets/models/potions/giant_vial_skull.glb",
+		"liquid_glb": "res://assets/models/potions/liquid_skull.glb",
 		"shape_label": "Gothic Crystal Skull Vessel",
 	},
 ]
@@ -167,3 +176,61 @@ static func get_shape_def(shape_idx: int) -> Dictionary:
 	if shape_idx < 0 or shape_idx >= VIAL_SHAPES.size():
 		return VIAL_SHAPES[2]
 	return VIAL_SHAPES[shape_idx]
+
+# The same watertight profile drives the glass shell and the liquid inside.
+# The room can contain over a thousand bottles, so all instances share the meshes.
+static var _profiles := {}
+static var _glass: ShaderMaterial
+
+
+static func profile(info: Dictionary) -> Mesh:
+	var path: String = info["liquid_glb"]
+	if not _profiles.has(path):
+		_profiles[path] = AssetHelper.extract_first_mesh(path)
+	return _profiles[path]
+
+
+static func bottle(info: Dictionary, factor: float = 1.0) -> Node3D:
+	if not _glass:
+		_glass = ShaderMaterial.new()
+		_glass.render_priority = 1
+		_glass.shader = preload("res://assets/shaders/apothecary_glass.gdshader")
+	var giant := info.has("vial_glb")
+	var body := AssetHelper.instantiate_glb(info["vial_glb"] if giant else info["glb"], Vector3.ONE*factor)
+	var shell := MeshInstance3D.new()
+	shell.name = "BlownGlass"
+	shell.mesh = profile(info)
+	shell.scale = Vector3(1.048,1.0,1.048)
+	shell.material_override = _glass
+	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(shell)
+	return body
+
+
+# Sample the mesh once per shape. The inner radius follows the shoulder, waist
+# and foot, including the narrow waist of the double-bulb carafe.
+static var _bubble_widths := {}
+
+
+static func configure_liquid(material: ShaderMaterial, info: Dictionary, bottom: float, top: float) -> void:
+	material.set_shader_parameter("y_min", bottom)
+	material.set_shader_parameter("y_max", top)
+	var path: String = info["liquid_glb"]
+	if not _bubble_widths.has(path):
+		var rings := {}
+		var verts: PackedVector3Array = profile(info).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for v in verts:
+			var radius := Vector2(v.x,v.z).length()
+			rings[v.y] = minf(rings.get(v.y,radius),radius)
+		var levels := rings.keys()
+		levels.sort()
+		var widths := PackedFloat32Array()
+		for i in 17:
+			var y := lerpf(bottom,top,i/16.0)
+			var hi := clampi(levels.bsearch(y),1,levels.size()-1)
+			var a: float = levels[hi-1]
+			var b: float = levels[hi]
+			var r := lerpf(rings[a],rings[b],clampf(inverse_lerp(a,b,y),0,1))
+			widths.append(r/(top-bottom))
+		_bubble_widths[path] = widths
+	material.set_shader_parameter("inner_radius",_bubble_widths[path])

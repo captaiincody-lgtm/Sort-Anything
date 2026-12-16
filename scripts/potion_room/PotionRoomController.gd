@@ -65,8 +65,8 @@ var _vm_right_root: Node3D
 var _vm_left_root: Node3D
 var _vm_right_shapes: Array[Node3D] = []
 var _vm_left_shapes: Array[Node3D] = []
-var _vm_right_mats: Array[ShaderMaterial] = []
-var _vm_left_mats: Array[ShaderMaterial] = []
+var _vm_right_liquids: Array[PotionLiquid] = []
+var _vm_left_liquids: Array[PotionLiquid] = []
 var _place_ring: MeshInstance3D = null
 var _pour_anim_t: float = 0.0
 var _swap_anim_t: float = 0.0
@@ -122,7 +122,7 @@ func _setup_environment() -> void:
 	e.background_color = Color(0.11, 0.07, 0.06)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(1.0, 0.86, 0.68)
-	e.ambient_light_energy = 0.72
+	e.ambient_light_energy = 0.48
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.environment = e
 	add_child(env)
@@ -203,7 +203,7 @@ func _build_cozy_library_architecture() -> void:
 			var ol := OmniLight3D.new()
 			ol.position = Vector3(lx, 3.72, lz)
 			ol.light_color = Color(1.0, 0.80, 0.50) if (int(absf(lx + lz)) % 2 == 0) else Color(1.0, 0.74, 0.42)
-			ol.light_energy = 1.95
+			ol.light_energy = 1.08
 			ol.omni_range = 11.2
 			add_child(ol)
 			_candle_lights.append(ol)
@@ -350,7 +350,7 @@ func _place_alchemist_worktable(pos: Vector3, rot_y_deg: float, reserve_cat_spot
 	var tl := OmniLight3D.new()
 	tl.position = pos + Basis(Vector3.UP, deg_to_rad(rot_y_deg)) * Vector3(0.86, 1.18, -0.28)
 	tl.light_color = Color(1.0, 0.72, 0.34)
-	tl.light_energy = 1.15
+	tl.light_energy = 0.74
 	tl.omni_range = 4.6
 	add_child(tl)
 	_candle_lights.append(tl)
@@ -618,7 +618,7 @@ func _spawn_scattered_floor_vials() -> void:
 		var sp: Vector3 = spots[idx]
 		_floor_vial_spots.append(sp)
 		var sdef := PotionCatalog.get_shape_def(idx % PotionCatalog.VIAL_SHAPES.size())
-		var vm := AssetHelper.instantiate_glb(str(sdef["glb"]), Vector3(0.86, 0.86, 0.86))
+		var vm := PotionCatalog.bottle(sdef,0.86)
 		vm.position = sp + Vector3(0.0, 0.055, 0.0)
 		vm.rotation_degrees = Vector3(88.0, rng.randf_range(0.0, 360.0), 0.0)
 		add_child(vm)
@@ -649,40 +649,22 @@ func _setup_player() -> void:
 	_prev_cam_yaw = _player.rotation.y
 
 
-func _build_hand_vm_rig(parent: Node3D, out_shapes: Array[Node3D], out_mats: Array[ShaderMaterial]) -> void:
+func _build_hand_vm_rig(parent: Node3D, out_shapes: Array[Node3D], out_liquids: Array[PotionLiquid]) -> void:
 	out_shapes.clear()
-	out_mats.clear()
-	var sh: Shader = load(PotionVial.LIQUID_SHADER_PATH) if ResourceLoader.exists(PotionVial.LIQUID_SHADER_PATH) else null
+	out_liquids.clear()
 	for s_idx in range(PotionCatalog.VIAL_SHAPES.size()):
 		var sdef := PotionCatalog.get_shape_def(s_idx)
 		var sn := Node3D.new()
 		sn.name = "VM_%s" % str(sdef["id"])
 		sn.visible = false
 		parent.add_child(sn)
-		sn.add_child(AssetHelper.instantiate_glb(str(sdef["glb"]), Vector3(0.88, 0.88, 0.88)))
+		sn.add_child(PotionCatalog.bottle(sdef,0.88))
 
-		var lmat := ShaderMaterial.new()
-		if sh:
-			lmat.shader = sh
-		lmat.set_shader_parameter("max_layers", int(sdef["capacity"]))
-		lmat.set_shader_parameter("y_min", float(sdef.get("liq_y_min", 0.015)))
-		lmat.set_shader_parameter("y_max", float(sdef.get("liq_y_max", 0.24)))
-		var lpath := str(sdef.get("liquid_glb", ""))
-		if lpath != "" and ResourceLoader.exists(lpath):
-			var lnode := AssetHelper.instantiate_glb(lpath, Vector3(0.88, 0.88, 0.88))
-			_apply_shader_rec(lnode, lmat)
-			sn.add_child(lnode)
-
+		var liquid := PotionLiquid.new(sdef, int(sdef["capacity"]), 0.)
+		liquid.scale = Vector3.ONE * .88
+		sn.add_child(liquid)
 		out_shapes.append(sn)
-		out_mats.append(lmat)
-
-
-func _apply_shader_rec(node: Node, smat: ShaderMaterial) -> void:
-	if node is MeshInstance3D:
-		(node as MeshInstance3D).material_override = smat
-		(node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for c in node.get_children():
-		_apply_shader_rec(c, smat)
+		out_liquids.append(liquid)
 
 
 func _setup_held_vial_viewmodels() -> void:
@@ -693,7 +675,7 @@ func _setup_held_vial_viewmodels() -> void:
 	_vm_right_root.rotation_degrees = Vector3(10.0, -14.0, 6.0)
 	_vm_right_root.visible = false
 	_player.camera.add_child(_vm_right_root)
-	_build_hand_vm_rig(_vm_right_root, _vm_right_shapes, _vm_right_mats)
+	_build_hand_vm_rig(_vm_right_root, _vm_right_shapes, _vm_right_liquids)
 
 	_vm_left_root = Node3D.new()
 	_vm_left_root.name = "LeftHandVialVM"
@@ -701,7 +683,7 @@ func _setup_held_vial_viewmodels() -> void:
 	_vm_left_root.rotation_degrees = Vector3(8.0, 14.0, -6.0)
 	_vm_left_root.visible = false
 	_player.camera.add_child(_vm_left_root)
-	_build_hand_vm_rig(_vm_left_root, _vm_left_shapes, _vm_left_mats)
+	_build_hand_vm_rig(_vm_left_root, _vm_left_shapes, _vm_left_liquids)
 
 	_place_ring = MeshInstance3D.new()
 	var tm := TorusMesh.new()
@@ -736,7 +718,7 @@ func _setup_evil_wizard() -> void:
 	)
 
 
-func _sync_hand_vm(vial: PotionVial, root_node: Node3D, shapes: Array[Node3D], mats: Array[ShaderMaterial]) -> void:
+func _sync_hand_vm(vial: PotionVial, root_node: Node3D, shapes: Array[Node3D], liquids: Array[PotionLiquid]) -> void:
 	if vial == null:
 		root_node.visible = false
 		return
@@ -744,10 +726,12 @@ func _sync_hand_vm(vial: PotionVial, root_node: Node3D, shapes: Array[Node3D], m
 	for s_idx in range(shapes.size()):
 		var active := (s_idx == vial.shape_idx)
 		shapes[s_idx].visible = active
-		if active and s_idx < mats.size():
-			var lmat := mats[s_idx]
+		if active:
+			var liquid := liquids[s_idx]
+			liquid.set_phase(vial._liquid_mat.get_shader_parameter("phase"))
+			var lmat := liquid.surface
 			var fill := float(vial.layers.size()) / float(maxi(1, vial.max_layers))
-			lmat.set_shader_parameter("fill_fraction", fill)
+			liquid.set_fill(fill)
 			lmat.set_shader_parameter("layer_count", vial.layers.size())
 			lmat.set_shader_parameter("glow_strength", 1.25 if vial.is_purified() else 0.78)
 			for i in range(6):
@@ -756,8 +740,8 @@ func _sync_hand_vm(vial: PotionVial, root_node: Node3D, shapes: Array[Node3D], m
 
 
 func _refresh_held_viewmodels() -> void:
-	_sync_hand_vm(_right_vial, _vm_right_root, _vm_right_shapes, _vm_right_mats)
-	_sync_hand_vm(_left_vial, _vm_left_root, _vm_left_shapes, _vm_left_mats)
+	_sync_hand_vm(_right_vial, _vm_right_root, _vm_right_shapes, _vm_right_liquids)
+	_sync_hand_vm(_left_vial, _vm_left_root, _vm_left_shapes, _vm_left_liquids)
 
 	# Highlight every vessel either hand's purified potion can go into (its claimed vessel,
 	# or any empty vessel if that color hasn't claimed one yet).
@@ -1365,7 +1349,7 @@ func _process(delta: float) -> void:
 	for i in range(_candle_lights.size()):
 		var cl := _candle_lights[i]
 		if cl:
-			cl.light_energy = (1.15 if i >= 9 else 1.92) + sin(t * 1.4 + float(i) * 1.7) * 0.10
+			cl.light_energy = (0.74 if i >= 9 else 1.08) + sin(t * 1.4 + float(i) * 1.7) * 0.10
 
 	# Update Mochi & Evil Wizard timer
 	if not _is_paused:
@@ -1388,12 +1372,12 @@ func _process(delta: float) -> void:
 		var accel := (target_slosh - _slosh_tilt) * 48.0 - _slosh_vel * 7.2
 		_slosh_vel += accel * delta
 		_slosh_tilt += _slosh_vel * delta
-		for m in _vm_right_mats:
-			m.set_shader_parameter("slosh_tilt", _slosh_tilt)
-			m.set_shader_parameter("wave_time", _wave_t)
-		for m in _vm_left_mats:
-			m.set_shader_parameter("slosh_tilt", _slosh_tilt * 0.9)
-			m.set_shader_parameter("wave_time", _wave_t + 1.3)
+		for liquid in _vm_right_liquids:
+			liquid.set_tilt(_slosh_tilt)
+			liquid.surface.set_shader_parameter("wave_time", _wave_t)
+		for liquid in _vm_left_liquids:
+			liquid.set_tilt(_slosh_tilt * 0.9)
+			liquid.surface.set_shader_parameter("wave_time", _wave_t + 1.3)
 
 	# Smooth pour & swap animations on both hands
 	var pour_spd := 3.4 * GameState.get_potion_pour_speed_mult()

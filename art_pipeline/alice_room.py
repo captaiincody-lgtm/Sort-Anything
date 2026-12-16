@@ -11,8 +11,6 @@ from mathutils import Vector
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'assets/models/alice_room'
 OUT.mkdir(exist_ok=True)
-runpy.run_path(str(Path(__file__).with_name('alice_fabrics.py')))
-bpy.ops.wm.read_factory_settings(use_empty=True)
 rng=Random(532)
 INK='180f22'
 BLACK='100e19'
@@ -338,13 +336,7 @@ def desk(a):
         a.box(1.43,.831+i*.058,.46,.31,.051,.216,c)
 
 
-def bats(a,x,y,z,k,c):
-    a.poly([(x+u*k,y+v*k) for u,v in [(-1,.34),(-.48,.28),(-.14,.09),(-.11,.24),(0,.15),(.11,.24),(.14,.09),(.48,.28),(1,.34),(.78,.08),(.72,-.14),(.49,-.06),(.33,-.24),(.2,-.16),(0,-.41),(-.2,-.16),(-.33,-.24),(-.49,-.06),(-.72,-.14),(-.78,.08)]],z,c,.014)
-
-
 def display_case(a,x,z,w,h):
-    for i in range(3):
-        drawer(a,x,(i+.53)*h/3,z,w-.019,h/3-.014)
     a.box(x,h-.023,z+.021,w+.02,.043,.064,INK)
     a.box(x,h-.018,z+.057,w,.011,.015,BRASS)
 
@@ -391,8 +383,6 @@ def west(a):
     for j in range(5):
         photo(a,.52,1.58+j*.304,.07,.109,.12*cos(j*2),SPINES[j])
     a.strand([(.52,1.32,.056),(.52,3.05,.056)],.008,BLACK)
-    for x,y,s in [(-.41,3.2,.20),(.07,3.35,.17),(.59,3.45,.25),(1.07,3.29,.19),(1.53,3.5,.15)]:
-        bats(a,x,y,.069,s,INK)
     ivy(a,2.55,4.04,.122,18)
     ivy(a,2.74,4.01,.098,11)
     # A spare ticket and illustrated show flyers on the console side.
@@ -413,9 +403,6 @@ def east(a):
     for s in [-1,1]:
         a.star(.72+s*.224,2.199,.173,.047,PINK)
         a.box(.72+s*.526,1.13,.104,.039,2.06,.082,BRASS)
-    for j in range(6):
-        x=-1.75+j*.564
-        bats(a,x,3.245+.15*cos(j),.082,.15+.035*(j%2),INK)
     # Fixed cornice above the double doors, keeps the arc of both doors free.
     for y,w,d,c in [(2.455,1.41,.88,INK),(2.514,1.48,.923,OAK),(2.558,1.504,.96,BRASS)]:
         a.box(2.08,y,d/2,w,.052,d,c)
@@ -452,8 +439,6 @@ def south(a):
     a.box(-1.66,.692,.307,.524,.211,.067,WINE)
     a.box(-1.66,.592,.357,.104,.101,.039,GOLD)
     a.box(-1.66,.592,.385,.06,.053,.024,INK)
-    for j in range(3):
-        bats(a,1.41+j*.479,3.012+.12*sin(j*3),.081,.17,INK)
 
 
 def leaf(a,s):
@@ -470,30 +455,31 @@ def leaf(a,s):
     a.tube((.48,.932,.135*s),(.48,1.064,.135*s),.021,GOLD)
 
 
-north=Model()
-panel(north,7,[(-3.48,1.16),(3.14,3.48)])
-# Faded backing boards under the desk and bed, behind the existing clue decals.
-north.box(2.15,.42,.004,1.98,.82,.007,'815664')
-for y in [.124,.532,.786]:
-    north.box(2.15,y,.009,1.98,.013,.003,OAK)
-window(north)
-vitrine(north)
-desk(north)
-drawer(north,-1.12,.405,.719,.525,.237)
-drawer(north,-1.12,.153,.719,.525,.237)
-north.publish('window_wall').location=(0,3.3,0)
-for name,draw,loc,ang in [('music_wall',west,(-3.5,0,0),pi/2),('mirror_wall',east,(3.5,0,0),-pi/2),
-                           ('door_wall',south,(0,-3.3,0),pi)]:
-    model=Model()
-    draw(model)
-    obj=model.publish(name)
-    obj.location=loc
-    obj.rotation_euler.z=ang
-for s in [-1,1]:
-    model=Model()
-    leaf(model,s)
-    obj=model.publish('hinge_south' if s<0 else 'hinge_north')
-    obj.location=(2.76,-2.66 if s<0 else -1.5,0)
-    obj.rotation_euler.z=pi/2 if s<0 else -pi/2
-bpy.ops.object.select_all(action='DESELECT')
-bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'blender_src/alice_room.blend'),compress=True)
+if __name__=='__main__':
+    runpy.run_path(str(Path(__file__).with_name('alice_fabrics.py')))
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    north=Model()
+    panel(north,7,[(-3.48,1.16),(3.14,3.48)])
+    # Faded backing boards under the desk and bed, behind the existing clue decals.
+    north.box(2.15,.42,.004,1.98,.82,.007,'815664')
+    for y in [.124,.532,.786]:
+        north.box(2.15,y,.009,1.98,.013,.003,OAK)
+    window(north)
+    vitrine(north)
+    desk(north)
+    north.publish('window_wall').location=(0,3.3,0)
+    for name,draw,loc,ang in [('music_wall',west,(-3.5,0,0),pi/2),('mirror_wall',east,(3.5,0,0),-pi/2),
+                               ('door_wall',south,(0,-3.3,0),pi)]:
+        model=Model()
+        draw(model)
+        obj=model.publish(name)
+        obj.location=loc
+        obj.rotation_euler.z=ang
+    for s in [-1,1]:
+        model=Model()
+        leaf(model,s)
+        obj=model.publish('hinge_south' if s<0 else 'hinge_north')
+        obj.location=(2.76,-2.66 if s<0 else -1.5,0)
+        obj.rotation_euler.z=pi/2 if s<0 else -pi/2
+    bpy.ops.object.select_all(action='DESELECT')
+    bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'blender_src/alice_room.blend'),compress=True)

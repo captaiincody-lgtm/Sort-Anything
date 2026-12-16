@@ -33,6 +33,8 @@ func _window() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = SKY
 	mat.set_shader_parameter("skyline", load(TEX_ROOT + "midnight.png"))
+	mat.set_shader_parameter("village", load(TEX_ROOT + "roofs.png"))
+	mat.set_shader_parameter("trees", load(TEX_ROOT + "pines.png"))
 	var pane := MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = Vector2(1.76, 2.25)

@@ -477,70 +477,34 @@ def books(a):
     a.box(0,28,99,1.8,GOLD,z=13.1)
 
 
+def timber(a,wood):
+    # Square, unpainted jamb, two recessed panels and straight-grained stiles.
+    rng=Random(19)
+    a.box(0,129,158,258,'43271e',0,5,11)
+    a.box(0,128,152,252,shade(wood,.82),0,8,3.5)
+    a.box(0,122,130,244,'28191a',0,8.2)
+    a.box(0,120,124,238,wood,0,9,1)
+    for x in [-68,68]:
+        a.box(x,122,5,244,shade(wood,1.15),0,9.6,2)
+    for y,h in [(53,78),(170,120)]:
+        for i,(w,k) in enumerate([(98,.62),(95,1.12),(91,.71),(85,.94)]):
+            a.box(0,y,w,h-(98-w),shade(wood,k),0,9.1+i*.1)
+        for _ in range(45):
+            u=rng.randrange(-40,41)
+            a.box(u,y+rng.uniform(-.27,.27)*h,rng.uniform(.28,.96),rng.uniform(4,.23*h),
+                  shade(wood,rng.choice([.87,1.02,.91])),0,9.45+rng.random()*.05)
+    for y in [26,111,201]:
+        a.box(-61,y,3,14,'604230',0,10,2)
+    for r,z,k in [(6,11,.6),(5,12,1),(2.5,16,.65),(4.8,19,.93),(3.6,19.3,1.13)]:
+        a.oval(55,102,r,shade('b48b55',k),n=16,z=z,d=3 if z<19.2 else .4)
+
+
 def alice(a):
-    shell(a,'2a192d','67183c','eb4b94','feadca',49)
-    for s in [-1,1]:
-        for y in range(39,187,29):
-            a.shape([(s*70,y-10),(s*75,y),(s*70,y+10),(s*65,y)],ROSE)
-            a.star(s*70,y,4,'ffbfda')
-    a.oval(0,216,13,'ffe4ef')
-    a.oval(5,220,12,'67183c')
-    for s in [-1,1]:
-        a.star(s*21,208,5,PINK)
-        a.star(s*35,201,3,WHITE)
-    bezel(a,150,50,'381636','cb508a')
-    for t in angles(18):
-        a.oval(cos(t)*45,150+sin(t)*45,2.1,PINK,n=8)
-    for s in [-1,1]:
-        for k,c in [(1,'ff92c5'),(.80,DARK)]:
-            a.shape([(s*x*k,150+y*k) for x,y in [(9,4),(21,16),(42,19),(36,8),
-                     (38,-2),(30,0),(25,-10),(20,-7),(17,-15),(10,-6)]],c)
-    heart(a,0,151,22,DARK)
-    heart(a,0,152,18,ROSE)
-    heart(a,0,154,14,'aa1249')
-    a.star(-8,161,5,WHITE)
-    a.oval(0,155,4,PINK)
-    a.shape([(-1,154),(-4,144),(4,144),(1,154)],PINK)
-    for x,y in [(0,117),(0,180),(-24,128),(24,128)]:
-        a.star(x,y,5,'ec78c4')
-    a.z=11.3
-    for x in range(-39,45,18):
-        a.box(x,48,9,50,INK)
-        a.box(x+6,48,2,50,PINK)
-    for y in range(30,70,18):
-        a.box(0,y,90,9,INK)
-        a.box(0,y+6,90,1.7,PINK)
-    # Choker buckle.
-    a.box(0,48,108,14,DARK)
-    a.oval(0,48,16,INK)
-    a.oval(0,48,12,'eee0ff')
-    a.oval(0,48,9,INK)
-    heart(a,0,48,6,ROSE)
+    timber(a,'ab704a')
 
 
 def home(a):
-    shell(a,'40222a','743929','bb753f','eaa252',19)
-    a.shape(arch(46,126,222,42),INK)
-    a.shape(arch(43,129,219,39),BRASS)
-    a.shape(arch(40,132,216,36),'485592')
-    a.oval(0,179,30,'f58e58')
-    a.oval(0,176,22,'ffd675')
-    a.shape([(-40,164),(-28,178),(-12,167),(10,152),(31,181),(40,173),(40,132),(-40,132)],'39707a')
-    a.shape([(-40,166),(-17,155),(0,149),(13,153),(40,169),(40,132),(-40,132)],'1b3b4a')
-    for x,h in [(-31,32),(-17,19),(17,23),(31,38)]:
-        for i in range(3):
-            y=136+h*.27*i
-            w=(10-i*2)
-            a.shape([(x-w,y),(x,y+h*.53),(x+w,y)],'1a2336')
-    for x in [-24,0,24]:
-        a.box(x,170,2.4,78 if x else 93,INK)
-    for y in [141,184]:
-        a.box(0,y,82,2.7,INK)
-    a.z=11.4
-    a.box(0,96,54,18,INK,3,12,3)
-    a.box(0,96,50,14,BRASS,2,12.3)
-    a.box(0,96,40,6,INK,1,12.45)
-    a.box(0,99,45,3,GOLD,0,13,1)
+    timber(a,'875035')
     # Deadbolt and draped chain anchored to the jamb.
     a.box(50,149,10,19,INK,2,13,5)
     a.box(50,149,7,16,BRASS,1,13.4)
@@ -553,11 +517,6 @@ def home(a):
         y=150-4*sin(pi*i/7)
         a.oval(x,y,2.2,INK,1.9,8)
         a.oval(x,y,1.65,PALE,1.3,8)
-    a.z=11.4
-    for x in [-30,0,30]:
-        a.box(x,48,26,48,'482326',2,11.5)
-        a.box(x,48,21,42,'9e5537',2,12,1)
-        a.box(x,48,17,38,'75372b',2,12.1)
 
 
 def build():
@@ -574,7 +533,7 @@ def build():
     for i,(name,draw,c,theme) in enumerate(doors):
         art=Relief()
         draw(art)
-        knob(art,c,theme)
+        if draw not in (home,alice):knob(art,c,theme)
         obj=art.save(name)
         obj.location=((i%4-1.5)*2.15,3.6*(i//4),0)
     bpy.ops.object.select_all(action='DESELECT')

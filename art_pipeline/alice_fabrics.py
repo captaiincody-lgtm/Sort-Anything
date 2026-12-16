@@ -69,6 +69,8 @@ def night():
             a.oval(u+rng.randrange(52),v+rng.randrange(-4,5),rng.randrange(12,41),rng.randrange(1,4),'9ab3df' if v<110 else 'b28cd0')
     for k,c in enumerate(['544e93','423774','292a59']):
         a.mask(y>155+k*18+np.sin(x/21+k*5)*8+np.cos(x/8)*3,c)
+    write('midnight',a.im)
+    a.im[:]=0
     for k in range(2):
         for u in range(-8,216,13+4*k):
             h=rng.randrange(13,58)
@@ -86,14 +88,14 @@ def night():
         a.poly([(u-r-2,v),(u,v-r*4),(u+r+2,v)],'211943')
         a.box(u-1,v-r*4-8,2,18,'211943')
         for i in [-1,1]:a.box(u+4*i-1,v+6,3,10,'ffac69')
+    write('roofs',a.im)
+    a.im[:]=0
     for u,v in [(25,107),(194,124),(184,155),(40,171),(134,196),(73,210)]:
         a.box(u-2,v+22,4,157,'10112a')
         for i in range(9):
             w=int(5+i*2.7)
             a.poly([(u,v+i*11),(u-w,v+i*11+34),(u,v+i*11+29),(u+w,v+i*11+34)],'10112a')
-    for u,v,k in [(126,110,1),(104,127,.62),(86,114,.43)]:
-        a.poly([(u+x*k,v+y*k) for x,y in [(-15,-6),(-6,-5),(0,0),(7,-5),(15,-6),(10,-1),(8,4),(4,2),(0,6),(-4,2),(-9,3)]],'30214a')
-    write('midnight',a.im)
+    write('pines',a.im)
 
 
 def carpet():
@@ -163,6 +165,76 @@ def surfaces():
     write('damask',a.im*(1+noise.normal(0,.027,a.x.shape)[:,:,None]))
 
 
+def records():
+    for i,(title,c,ink) in enumerate([('punk_sk8r','ff3581','290f2f'),('metal_crypt','f82747','210e22'),
+                                     ('emo_anthem','b77bff','150d25'),('kawaii_pop','ff96ab','922242'),
+                                     ('dreamy_girl','8dcff4','362650'),('puzzle','ea5887','2b183c')]):
+        a=Canvas(192,192,ink)
+        x,y=a.x,a.y
+        a.mask((x<7)|(x>185)|(y<7)|(y>185),c)
+        a.mask((x<4)|(x>188)|(y<4)|(y>188),ink)
+        pale='fff0ce'
+        if i==0:
+            a.mask(((x+y)//19%4==1)|((x-y)//19%4==1),c)
+            a.mask(((x+y)%76<3)|((x-y)%76<3),pale)
+            a.oval(96,95,72,72,ink)
+            for k,h in [(1,c),(.72,pale)]:
+                a.poly([(96+k*u,95+k*v) for u,v in [(-27,14),(8,-72),(46,-72),(13,-15),(41,-15),(-25,70),(-1,14)]],h)
+        elif i==1:
+            a.oval(96,88,66,66,c)
+            a.oval(103,84,60,62,ink)
+            for u,h in [(42,91),(96,51),(150,91)]:
+                a.box(u-14,h,28,179-h,c)
+                a.poly([(u-21,h),(u,h-44),(u+21,h)],c)
+                a.box(u-5,h+7,10,24,pale)
+            a.oval(96,160,19,30,ink)
+            a.box(71,162,50,20,ink)
+            a.star(94,107,17,pale)
+        elif i==2:
+            for n in range(24):
+                t=n*tau/24
+                a.poly([(96+61*cos(t),85+42*sin(t)),(96+85*cos(t+.124),85+66*sin(t+.124)),(96+61*cos(t+.24),85+42*sin(t+.24))],c)
+            a.mask(((x-96)/63)**2+abs((y-85)/34)<1,pale)
+            for r,v in [(29,c),(17,ink),(9,c)]:a.oval(96,85,r,r,v)
+            a.star(108,73,9,pale)
+            a.poly([(96,121),(85,149),(96,161),(107,149)],c)
+        elif i==3:
+            a.mask(((x//16+y//16)%2==1),'c94c74')
+            a.oval(96,96,75,75,pale)
+            for s in [-1,1]:
+                a.oval(96+s*18,93,30,28,c)
+                a.poly([(96+s*46,97),(96,154),(96-s*16,103)],c)
+                a.oval(96+s*23,66,26,15,ink)
+            a.oval(96,65,10,10,c)
+            for j in range(3):
+                for h in range(3-j):a.oval(74+22*h+j*11,90+18*j,3,5,pale)
+        else:
+            a.mask((y<180)&(x>10)&(x<182)&(y>10), '573578' if i==4 else '8d2757')
+            a.oval(99,89,77,77,'ffd69b')
+            a.oval(117,76,69,71,c)
+            for u,v in [(27,34),(35,136),(96,41),(163,42),(158,142),(132,26)]:a.star(u,v,12,pale)
+            for s in [-1,1]:
+                a.poly([(96+s*57,111),(96+s*52,44),(96+s*3,83)],ink)
+                a.poly([(96+s*48,87),(96+s*46,59),(96+s*21,81)],c)
+            a.oval(96,108,61,48,ink)
+            for s in [-1,1]:
+                a.oval(96+s*26,107,10,13,pale)
+                a.oval(96+s*26,109,6,10,ink)
+                a.oval(93+s*26,104,3,4,pale)
+                a.oval(96+s*39,123,9,4,c)
+                a.oval(96+s*17,155,17,11,'f23d6d')
+                for j in range(3):a.box(96+s*58-12,115+j*6,24,2,pale)
+            a.star(96,86,11,c)
+            a.oval(96,120,5,3,c)
+            a.oval(96,155,8,8,pale)
+        if i<5:
+            for u in range(16,53,4):a.box(u,167,rng.randrange(1,4),9,pale)
+            a.box(138,167,38,3,pale)
+            a.box(154,173,22,3,c)
+        write('../props/puzzle_goth_kitty' if i==5 else '../vinyls/vinyl_'+title,a.im*(1+noise.normal(0,.039,a.x.shape)[:,:,None]))
+
+
 night()
 carpet()
 surfaces()
+records()

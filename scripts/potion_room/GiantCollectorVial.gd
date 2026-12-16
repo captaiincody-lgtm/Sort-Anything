@@ -13,11 +13,11 @@ var shape_idx: int = 0 # which ornate vessel model this pedestal uses (cosmetic 
 var filled_count: int = 0
 var target_count: int = 4
 
-var _fill_mesh: MeshInstance3D
+var _fill_mesh: PotionLiquid
 var _glow_ring: MeshInstance3D
 var _sparkle_particles: CPUParticles3D
 var _label_3d: Label3D
-var _fill_mat: StandardMaterial3D
+var _fill_mat: ShaderMaterial
 var _ring_mat: StandardMaterial3D
 var _sparkle_mat: StandardMaterial3D
 var _highlight_active: bool = false
@@ -44,25 +44,13 @@ func setup(p_shape_idx: int, world_pos: Vector3, rot_y_deg: float = 0.0, target:
 	add_child(col)
 
 	# Ornate uniquely shaped Giant Stylized Glass Vessel!
-	var vessel := AssetHelper.instantiate_glb(str(info["vial_glb"]), Vector3(1.18, 1.18, 1.18))
+	var vessel := PotionCatalog.bottle(info)
 	add_child(vessel)
 
 	# Glowing interior rising liquid core
-	_fill_mesh = MeshInstance3D.new()
-	var fcyl := CylinderMesh.new()
-	fcyl.top_radius = 0.165
-	fcyl.bottom_radius = 0.145
-	fcyl.height = 0.56
-	_fill_mat = StandardMaterial3D.new()
-	_fill_mat.albedo_color = pcol
-	_fill_mat.emission_enabled = true
-	_fill_mat.emission = pcol
-	_fill_mat.emission_energy_multiplier = 1.35
-	_fill_mat.roughness = 0.12
-	fcyl.material = _fill_mat
-	_fill_mesh.mesh = fcyl
-	_fill_mesh.position = Vector3(0.0, 0.14, 0.0)
-	_fill_mesh.visible = false
+	_fill_mesh = PotionLiquid.new(info, 1, float(shape_idx))
+	_fill_mat = _fill_mesh.surface
+	_fill_mat.set_shader_parameter("layer_count",1)
 	add_child(_fill_mesh)
 
 	# Color-coded glowing highlight ring at pedestal base (pulses when holding a matching purified vial!)
@@ -132,8 +120,7 @@ func assign_type(p_type: int) -> void:
 		return
 	potion_type = p_type
 	var pcol := PotionCatalog.get_color(p_type) if p_type >= 0 else UNASSIGNED_COLOR
-	_fill_mat.albedo_color = pcol
-	_fill_mat.emission = pcol
+	_fill_mat.set_shader_parameter("col0",pcol)
 	_ring_mat.albedo_color = pcol.lerp(Color.WHITE, 0.25)
 	_sparkle_mat.albedo_color = pcol.lerp(Color.WHITE, 0.30)
 	_label_3d.modulate = pcol.lerp(Color.WHITE, 0.45)
@@ -167,7 +154,7 @@ func _process(delta: float) -> void:
 func _refresh_visuals() -> void:
 	if potion_type < 0:
 		_label_3d.text = "Empty Vessel\nPour any purified potion!"
-		_fill_mesh.visible = false
+		_fill_mesh.set_fill(0.)
 		if _sparkle_particles:
 			_sparkle_particles.emitting = _highlight_active
 		return
@@ -178,11 +165,10 @@ func _refresh_visuals() -> void:
 		_label_3d.text = "%s\n%d / %d doses" % [info["name"], filled_count, target_count]
 
 	if filled_count > 0:
-		var frac := clampf(float(filled_count) / float(target_count), 0.12, 1.0)
-		_fill_mesh.visible = true
-		_fill_mesh.scale = Vector3(1.0, frac, 1.0)
-		_fill_mesh.position.y = 0.12 + 0.28 * frac
+		var frac := clampf(float(filled_count) / float(target_count), 0.0, 1.0)
+		_fill_mesh.set_fill(frac)
+		_fill_mat.set_shader_parameter("glow_strength",1.12 if is_complete() else .84)
 	else:
-		_fill_mesh.visible = false
+		_fill_mesh.set_fill(0.)
 	if _sparkle_particles:
 		_sparkle_particles.emitting = _highlight_active or is_complete()

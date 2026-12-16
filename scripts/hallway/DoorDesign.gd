@@ -17,6 +17,8 @@ static func mount(parent: Node3D, id: String, title: String, detail: String, acc
 	var model := AssetHelper.instantiate_glb("res://assets/models/props/%s.glb" % MODELS[id])
 	model.name = "DoorArtwork"
 	parent.add_child(model)
+	if id == "player_bedroom":
+		return
 	var sign_root := Node3D.new()
 	sign_root.name = "EnamelSign"
 	sign_root.position = Vector3(0.0, 2.85, 0.09)

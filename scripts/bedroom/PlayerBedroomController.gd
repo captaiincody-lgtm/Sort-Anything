@@ -95,6 +95,7 @@ var _ceiling_switch_lever: Node3D
 var _fairy_switch_lever: Node3D
 var _lamp_light: OmniLight3D
 var _lamp_on: bool = true
+var _shade: StandardMaterial3D
 var _lamp_bulb_mat: StandardMaterial3D
 var _bedroom_env: Environment
 var _pillow_fluff_nodes: Array[Dictionary] = []
@@ -472,6 +473,7 @@ func _build_personal_bedroom_furniture() -> void:
 	var ns_box := _make_static_box(Vector3(0.54, 0.56, 0.50), Vector3(-1.12, 0.28, -2.85), dark_wood)
 	ns_box.collision_layer = 1 | 4
 	ns_box.set_meta("nightstand", true)
+	BedroomDetails.drawers(self,true)
 
 	var lamp_body := StaticBody3D.new()
 	lamp_body.name = "BedsideSkullLamp"
@@ -487,10 +489,17 @@ func _build_personal_bedroom_furniture() -> void:
 	lamp_body.add_child(lamp_col)
 	var ns_lamp := AssetHelper.instantiate_glb("res://assets/models/props/nightstand_lamp.glb", Vector3(1.05, 1.05, 1.05))
 	lamp_body.add_child(ns_lamp)
+	for part in ns_lamp.find_children("*","MeshInstance3D",true,false):
+		_shade = part.get_active_material(0) as StandardMaterial3D
+		if _shade:
+			_shade.emission_texture = _shade.albedo_texture
+			_shade.emission = Color("ff6288")
+			_shade.emission_energy_multiplier = 0.26
 	# Warm glowing inner bulb inside the skull lamp shade so ON/OFF state is immediately visible!
 	var lbulb := MeshInstance3D.new()
 	var lbs := SphereMesh.new()
-	lbs.radius = 0.068
+	lbs.radius = 0.107
+	lbs.height = 0.21
 	_lamp_bulb_mat = StandardMaterial3D.new()
 	_lamp_bulb_mat.albedo_color = Color(1.0, 0.48, 0.78)
 	_lamp_bulb_mat.emission_enabled = true
@@ -498,7 +507,7 @@ func _build_personal_bedroom_furniture() -> void:
 	_lamp_bulb_mat.emission_energy_multiplier = 2.8
 	lbs.material = _lamp_bulb_mat
 	lbulb.mesh = lbs
-	lbulb.position = Vector3(0.0, 0.28, 0.0)
+	lbulb.position = Vector3(0.0, 0.31, 0.0)
 	lamp_body.add_child(lbulb)
 	add_child(lamp_body)
 
@@ -574,7 +583,7 @@ func _build_personal_bedroom_furniture() -> void:
 	pc_body.name = "RetroCRTPC"
 	pc_body.collision_layer = 4
 	pc_body.position = Vector3(2.02, 0.80, -2.58)
-	pc_body.rotation_degrees.y = 180.0
+	pc_body.rotation_degrees.y = 0.0
 	pc_body.set_meta("crt_pc", true)
 	var pccol := CollisionShape3D.new()
 	var pcbox := BoxShape3D.new()
@@ -652,6 +661,7 @@ func _build_personal_bedroom_furniture() -> void:
 	var dresser_box := _make_static_box(Vector3(0.68, 0.88, 1.26), Vector3(3.15, 0.44, -0.60), dark_wood)
 	dresser_box.collision_layer = 1 | 4
 	dresser_box.set_meta("dresser", true)
+	BedroomDetails.drawers(self,false)
 
 	# 4. RAZOR-SHARP SPIKY GOTHIC ELECTRIC GUITAR ([E] strum distorted power chord!)
 	var guitar_body := StaticBody3D.new()
@@ -965,7 +975,7 @@ func _build_floor_and_wall_puzzle() -> void:
 	_floor_puzzle_node.set_meta("floor_puzzle", true)
 	var fcol := CollisionShape3D.new()
 	var fbox := BoxShape3D.new()
-	fbox.size = Vector3(0.68, 0.14, 0.68)
+	fbox.size = Vector3(1.04, 0.086, 0.68)
 	fcol.shape = fbox
 	fcol.position = Vector3(0.0, 0.05, 0.0)
 	_floor_puzzle_node.add_child(fcol)
@@ -979,20 +989,7 @@ func _build_floor_and_wall_puzzle() -> void:
 	board.mesh = bm
 	_floor_puzzle_node.add_child(board)
 
-	# Scattered little preview puzzle tiles resting on the mat
-	var tile_cols := [HOT_PINK, Color(0.95, 0.92, 0.98), Color(0.16, 0.12, 0.22), Color(1.0, 0.56, 0.80)]
-	for ti in range(6):
-		var tmi := MeshInstance3D.new()
-		var tbm := BoxMesh.new()
-		tbm.size = Vector3(0.11, 0.008, 0.11)
-		var tm := StandardMaterial3D.new()
-		tm.albedo_color = tile_cols[ti % tile_cols.size()]
-		tbm.material = tm
-		tmi.mesh = tbm
-		var ang := float(ti) * 1.1
-		tmi.position = Vector3(cos(ang) * 0.16, 0.012, sin(ang) * 0.16)
-		tmi.rotation_degrees.y = float(ti) * 24.0
-		_floor_puzzle_node.add_child(tmi)
+	BedroomDetails.puzzle(_floor_puzzle_node,puz_mat)
 	add_child(_floor_puzzle_node)
 
 	# Finished Framed Goth Hello Kitty Puzzle hanging proudly on the South-West wall!
@@ -1076,12 +1073,12 @@ func _build_vinyl_shelf_and_record_player() -> void:
 	# Vinyl Console Table along West-South wall (x = -3.05, z = 1.75)
 	_make_static_box(Vector3(0.74, 0.78, 1.65), Vector3(-3.08, 0.39, 1.75), dark_wood)
 
-	# Retro-Goth Hot-Pink & Black Record Player rotated -90 deg so front knobs face +X into the room and hinged lid sits against the West wall!
+	# Retro-Goth Hot-Pink & Black Record Player rotated 90 deg so front knobs face +X into the room and hinged lid sits against the West wall!
 	var rp_body := StaticBody3D.new()
 	rp_body.name = "RecordPlayer"
 	rp_body.collision_layer = 4
 	rp_body.position = Vector3(-3.04, 0.78, 1.48)
-	rp_body.rotation_degrees.y = -90.0
+	rp_body.rotation_degrees.y = 90.0
 	rp_body.set_meta("record_player", true)
 	var rpcol := CollisionShape3D.new()
 	var rpbox := BoxShape3D.new()
@@ -1093,7 +1090,7 @@ func _build_vinyl_shelf_and_record_player() -> void:
 
 	# Spinning vinyl disc on the turntable platter (visible when playing a record!)
 	_turntable_disc = Node3D.new()
-	_turntable_disc.position = Vector3(-0.038, 0.175, -0.015)
+	_turntable_disc.position = Vector3(-0.038, 0.196, -0.015)
 	_turntable_disc.visible = false
 	var d_mi := MeshInstance3D.new()
 	var dcyl := CylinderMesh.new()
@@ -1106,6 +1103,7 @@ func _build_vinyl_shelf_and_record_player() -> void:
 	dcyl.material = dmat
 	d_mi.mesh = dcyl
 	_turntable_disc.add_child(d_mi)
+	BedroomDetails.grooves(d_mi)
 
 	var lbl_mi := MeshInstance3D.new()
 	var lcyl := CylinderMesh.new()
@@ -1142,7 +1140,7 @@ func _build_vinyl_shelf_and_record_player() -> void:
 		var vbody := StaticBody3D.new()
 		vbody.name = "Vinyl_%s" % vinfo["id"]
 		vbody.collision_layer = 4
-		vbody.position = Vector3(-3.36, 1.70, vz)
+		vbody.position = Vector3(-3.33, 1.67, vz)
 		vbody.rotation_degrees = Vector3(0.0, 90.0, 0.0)
 		vbody.set_meta("vinyl_record", i)
 
@@ -1157,7 +1155,16 @@ func _build_vinyl_shelf_and_record_player() -> void:
 		var sbm := BoxMesh.new()
 		sbm.size = Vector3(0.32, 0.32, 0.018)
 		var smat := AssetHelper.make_pixel_material(str(vinfo["cover"]), 0.65)
-		sbm.material = smat
+		var jacket := StandardMaterial3D.new()
+		jacket.albedo_color = vinfo["color"]
+		sbm.material = jacket
+		var cover := MeshInstance3D.new()
+		var front := QuadMesh.new()
+		front.size = Vector2(.318,.318)
+		front.material = smat
+		cover.mesh = front
+		cover.position.z = .010
+		sleeve.add_child(cover)
 		sleeve.mesh = sbm
 		vbody.add_child(sleeve)
 
@@ -1172,7 +1179,7 @@ func _build_vinyl_shelf_and_record_player() -> void:
 		pmat.roughness = 0.20
 		pcyl.material = pmat
 		peek.mesh = pcyl
-		peek.position = Vector3(0.065, 0.0, -0.002)
+		peek.position = Vector3(0.065, 0.0, -0.016)
 		peek.rotation_degrees.x = 90.0
 		vbody.add_child(peek)
 
@@ -1271,6 +1278,7 @@ func _setup_player_hand_props() -> void:
 	disc.mesh = dcyl
 	disc.rotation_degrees.x = 90.0
 	_held_vinyl_viewmodel.add_child(disc)
+	BedroomDetails.grooves(disc)
 
 	var lbl := MeshInstance3D.new()
 	lbl.name = "HeldVinylLabel"
@@ -1853,6 +1861,8 @@ func _update_bedroom_ambient_lighting() -> void:
 	if _lamp_light:
 		_lamp_light.visible = _lamp_on
 		_lamp_light.light_energy = 1.15 if _lamp_on else 0.0
+	if _shade:
+		_shade.emission_enabled = _lamp_on
 	if _lamp_bulb_mat:
 		_lamp_bulb_mat.emission_enabled = _lamp_on
 		_lamp_bulb_mat.emission_energy_multiplier = 2.8 if _lamp_on else 0.0
@@ -2285,20 +2295,13 @@ func _process(delta: float) -> void:
 			if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
 				_pillow_fluff_nodes[pidx]["t"] = 1.0
 				SoundManager.play_sfx("plush_scrunch_%d" % randi_range(0, 2), randf_range(0.86, 1.02), -4.5)
-	elif col.has_meta("nightstand"):
+	elif col.has_meta("drawer"):
 		_prompt_panel.visible = true
-		_hud_prompt.text = "Bedside Nightstand"
-		_hud_sub.text = "[E] Check Drawer"
+		_hud_prompt.text = "Bedside drawer" if col.name.begins_with("bedside") else "Dresser drawer"
+		_hud_sub.text = "[E] Close drawer" if col.get_meta("open") else "[E] Open drawer"
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
-			SoundManager.play_sfx("closet_creak", 1.25, -6.0)
-			_show_toast("Spare black eyeliner, guitar picks, and an old concert ticket stub.", 2.8)
-	elif col.has_meta("dresser"):
-		_prompt_panel.visible = true
-		_hud_prompt.text = "Gothic Dresser"
-		_hud_sub.text = "[E] Peek Inside"
-		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
-			SoundManager.play_sfx("closet_creak", 0.94, -5.0)
-			_show_toast("Stacks of band tees, striped tights, and hot-pink hair ribbons!", 2.8)
+			SoundManager.play_sfx("closet_creak", 1.12, -6.0)
+			BedroomDetails.slide(col)
 	elif col.has_meta("floor_laundry"):
 		var lname: String = str(col.get_meta("floor_laundry"))
 		_prompt_panel.visible = true

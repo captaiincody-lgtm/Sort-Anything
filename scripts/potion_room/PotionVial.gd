@@ -9,7 +9,6 @@ extends RigidBody3D
 ##    or launched by the Evil Wizard's tornado!
 
 const MAX_LAYERS := 6
-const LIQUID_SHADER_PATH := "res://assets/shaders/potion_liquid.gdshader"
 
 var shape_idx: int = 2
 var shape_id: String = "cylinder"
@@ -21,7 +20,7 @@ var is_held: bool = false
 var is_table_vial: bool = false
 
 var _liquid_mat: ShaderMaterial = null
-var _liquid_node: Node3D = null
+var _liquid_node: PotionLiquid = null
 var _purified_particles: CPUParticles3D = null
 var _hover_ring: MeshInstance3D = null
 var _hint_ring: MeshInstance3D = null
@@ -70,24 +69,13 @@ func setup(initial_layers: Array[int], world_pos: Vector3, p_shape_idx: int = 2,
 	add_child(_visual_root)
 
 	# Clear glass bottle with permanent cork lid
-	var glb_path: String = str(sdef["glb"])
-	if not ResourceLoader.exists(glb_path):
-		glb_path = "res://assets/models/potions/potion_vial.glb"
-	var glass := AssetHelper.instantiate_glb(glb_path, Vector3.ONE)
-	_visual_root.add_child(glass)
+	_visual_root.add_child(PotionCatalog.bottle(sdef))
 
 	# Single continuous interior liquid volume driven by seamless sloshing shader!
-	var liq_path: String = str(sdef.get("liquid_glb", ""))
-	if liq_path != "" and ResourceLoader.exists(liq_path):
-		_liquid_node = AssetHelper.instantiate_glb(liq_path, Vector3.ONE)
-		_liquid_mat = ShaderMaterial.new()
-		if ResourceLoader.exists(LIQUID_SHADER_PATH):
-			_liquid_mat.shader = load(LIQUID_SHADER_PATH)
-		_liquid_mat.set_shader_parameter("max_layers", max_layers)
-		_liquid_mat.set_shader_parameter("y_min", float(sdef.get("liq_y_min", 0.015)))
-		_liquid_mat.set_shader_parameter("y_max", float(sdef.get("liq_y_max", 0.24)))
-		_apply_shader_recursive(_liquid_node, _liquid_mat)
-		_visual_root.add_child(_liquid_node)
+	var phase := fposmod(world_pos.dot(Vector3(5.7,9.2,3.2)),TAU)
+	_liquid_node = PotionLiquid.new(sdef, max_layers, phase)
+	_liquid_mat = _liquid_node.surface
+	_visual_root.add_child(_liquid_node)
 
 	# Crisp Aim Hover Ring at base
 	_hover_ring = MeshInstance3D.new()
@@ -138,14 +126,6 @@ func setup(initial_layers: Array[int], world_pos: Vector3, p_shape_idx: int = 2,
 	refresh_visuals()
 
 
-func _apply_shader_recursive(node: Node, smat: ShaderMaterial) -> void:
-	if node is MeshInstance3D:
-		(node as MeshInstance3D).material_override = smat
-		(node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for c in node.get_children():
-		_apply_shader_recursive(c, smat)
-
-
 func knock_over(impulse: Vector3, spin: Vector3 = Vector3.ZERO) -> void:
 	"""Wakes gravity & rigid-body physics so the vial tips, tumbles & sloshes realistically!"""
 	if is_held:
@@ -185,7 +165,7 @@ func _physics_process(delta: float) -> void:
 		var accel := (target_slosh - _slosh_tilt) * 42.0 - _slosh_vel * 6.5
 		_slosh_vel += accel * delta
 		_slosh_tilt += _slosh_vel * delta
-		_liquid_mat.set_shader_parameter("slosh_tilt", _slosh_tilt)
+		_liquid_node.set_tilt(_slosh_tilt)
 		_liquid_mat.set_shader_parameter("wave_time", _wave_t)
 
 	_settle_timer -= delta
@@ -204,7 +184,7 @@ func stand_upright_at(pos: Vector3) -> void:
 	if _liquid_mat:
 		_slosh_tilt = Vector2.ZERO
 		_slosh_vel = Vector2.ZERO
-		_liquid_mat.set_shader_parameter("slosh_tilt", Vector2.ZERO)
+		_liquid_node.set_tilt(Vector2.ZERO)
 
 
 func is_empty() -> bool:
@@ -346,9 +326,8 @@ func _ensure_purified_particles() -> void:
 func refresh_visuals() -> void:
 	var pure := is_purified()
 	if _liquid_node and _liquid_mat:
-		_liquid_node.visible = not layers.is_empty()
 		var fill := float(layers.size()) / float(maxi(1, max_layers))
-		_liquid_mat.set_shader_parameter("fill_fraction", fill)
+		_liquid_node.set_fill(fill)
 		_liquid_mat.set_shader_parameter("layer_count", layers.size())
 		_liquid_mat.set_shader_parameter("glow_strength", 1.15 if pure else 0.70)
 		for i in range(6):

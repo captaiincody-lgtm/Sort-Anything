@@ -23,6 +23,19 @@ func _ready() -> void:
 	for clue in ["UnderbedHelpScrawl", "UnderdeskTally"]:
 		var mark := room.get_node_or_null(clue) as MeshInstance3D
 		check(mark != null and mark.is_visible_in_tree(), "Missing " + clue)
+	for bank in [room.get_node("DresserDrawers"),room.get_node("BedsideDrawers")]:
+		for tray in bank.get_children():
+			var target: Vector3 = tray.global_position
+			var forward: Vector3 = tray.global_basis.z
+			var query := PhysicsRayQueryParameters3D.create(target+forward*.85,target-forward*.04)
+			var hit := get_world_3d().direct_space_state.intersect_ray(query)
+			check(hit.get("collider") == tray, "Blocked drawer front " + tray.name)
+			BedroomDetails.slide(tray)
+			await get_tree().create_timer(.43).timeout
+			check(tray.position.z > .30, "Drawer did not extend")
+			BedroomDetails.slide(tray)
+			await get_tree().create_timer(.43).timeout
+			check(is_zero_approx(tray.position.z), "Drawer did not shut")
 	# The new trim must move with the old hinges.
 	room._closet_open = true
 	await get_tree().create_timer(0.6).timeout
