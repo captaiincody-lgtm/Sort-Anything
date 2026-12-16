@@ -97,8 +97,11 @@ func _setup_environment() -> void:
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color(0.16, 0.11, 0.22)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.95, 0.86, 0.78)
-	e.ambient_light_energy = 0.62
+	e.ambient_light_color = Color("e3dbff")
+	e.ambient_light_energy = 0.44
+	e.ssao_enabled = true
+	e.ssao_radius = .44
+	e.ssao_intensity = 2.1
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.environment = e
 	add_child(env)
@@ -123,89 +126,32 @@ func _make_static_box(size: Vector3, pos: Vector3, mat: Material) -> StaticBody3
 	return sb
 
 
-func _make_3d_plaque(parent: Node3D, pos: Vector3, plaque_size: Vector2, text: String, text_col: Color, font_px: int = 24) -> void:
-	"""Physical 3D framed wooden sign mounted in world space (naturally readable up close, never a floating popup!)."""
-	var sign_root := Node3D.new()
-	sign_root.position = pos
-	parent.add_child(sign_root)
-
-	var board := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(plaque_size.x, plaque_size.y, 0.06)
-	bm.material = AssetHelper.make_pixel_material("res://assets/textures/props/wood_sign.png", 0.65)
-	board.mesh = bm
-	sign_root.add_child(board)
-
-	var lbl := Label3D.new()
-	lbl.text = text
-	lbl.position = Vector3(0.0, 0.0, 0.036)
-	lbl.font_size = font_px
-	lbl.pixel_size = 0.0042
-	lbl.modulate = text_col
-	lbl.outline_modulate = Color(0.08, 0.04, 0.12)
-	lbl.outline_size = 6
-	lbl.billboard = BaseMaterial3D.BILLBOARD_DISABLED
-	lbl.no_depth_test = false
-	lbl.shaded = false
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	sign_root.add_child(lbl)
-
-
 func _build_hallway_architecture() -> void:
-	var wood_mat := AssetHelper.make_pixel_material("res://assets/textures/props/wood_warm.png", 0.72, Vector3(4.0, 12.0, 1.0))
-	var wall_mat := AssetHelper.make_pixel_material("res://assets/textures/props/hallway_wallpaper.png", 0.85, Vector3(8.0, 1.0, 1.0))
-	var end_wall_mat := AssetHelper.make_pixel_material("res://assets/textures/props/hallway_wallpaper.png", 0.85, Vector3(3.0, 1.0, 1.0))
-	var runner_mat := AssetHelper.make_pixel_material("res://assets/textures/props/hallway_runner.png", 0.9, Vector3(1.0, 8.0, 1.0))
-	var ceil_mat := StandardMaterial3D.new()
-	ceil_mat.albedo_color = Color(0.24, 0.17, 0.30)
-	ceil_mat.roughness = 0.9
-
-	_make_static_box(Vector3(5.8, 0.2, 18.6), Vector3(0.0, -0.1, -5.5), wood_mat)
-	_make_static_box(Vector3(5.8, 0.2, 18.6), Vector3(0.0, 3.7, -5.5), ceil_mat)
-	_make_static_box(Vector3(0.2, 3.8, 18.6), Vector3(-2.8, 1.8, -5.5), wall_mat)
-	_make_static_box(Vector3(0.2, 3.8, 18.6), Vector3(2.8, 1.8, -5.5), wall_mat)
-	_make_static_box(Vector3(5.8, 3.8, 0.2), Vector3(0.0, 1.8, 3.7), end_wall_mat)
+	var wood_mat := Hearth.finish(Hearth.FLOOR)
+	var wall_mat := Hearth.finish(Hearth.GALLERY)
+	var ceil_mat := Hearth.finish(Hearth.CEILING)
+	_make_static_box(Vector3(5.8, 0.2, 18.5), Vector3(0.0, -0.1, -5.45), wood_mat)
+	_make_static_box(Vector3(5.8, 0.2, 18.5), Vector3(0.0, 3.7, -5.45), ceil_mat)
+	_make_static_box(Vector3(0.2, 3.8, 18.4), Vector3(-2.8, 1.8, -5.4), wall_mat)
+	_make_static_box(Vector3(0.2, 3.8, 18.4), Vector3(2.8, 1.8, -5.4), wall_mat)
+	_make_static_box(Vector3(5.8, 3.8, 0.2), Vector3(0.0, 1.8, 3.7), wall_mat)
 	# (North end wall is now the archway into the living room — built by HouseInterior.)
 
-	var runner := MeshInstance3D.new()
-	var rm := PlaneMesh.new()
-	rm.size = Vector2(2.3, 16.8)
-	rm.material = runner_mat
-	runner.mesh = rm
-	runner.position = Vector3(0.0, 0.012, -5.5)
-	add_child(runner)
+	Hearth.hall(self)
+	_make_title()
 
-	for lz in [1.2, -2.5, -6.5, -10.5]:
-		var light := OmniLight3D.new()
-		light.position = Vector3(0.0, 3.1, lz)
-		light.light_color = Color(1.0, 0.88, 0.68)
-		light.light_energy = 1.65
-		light.omni_range = 7.5
-		add_child(light)
 
-		var fixture := MeshInstance3D.new()
-		var fm := BoxMesh.new()
-		fm.size = Vector3(0.32, 0.22, 0.32)
-		var fmat := StandardMaterial3D.new()
-		fmat.albedo_color = Color(1.0, 0.90, 0.55)
-		fmat.emission_enabled = true
-		fmat.emission = Color(1.0, 0.82, 0.42)
-		fmat.emission_energy_multiplier = 2.2
-		fm.material = fmat
-		fixture.mesh = fm
-		fixture.position = Vector3(0.0, 3.45, lz)
-		add_child(fixture)
-
-	# Physical 3D wooden welcome plaque mounted above the archway at the far end of the hallway!
-	_make_3d_plaque(
-		self,
-		Vector3(0.0, 3.2, -14.58),
-		Vector2(2.2, 0.48),
-		"SORT ANYTHING!  ✦  PICK A DOOR",
-		Color(1.0, 0.92, 0.52),
-		22
-	)
+func _make_title() -> void:
+	var title := Label3D.new()
+	title.text = "SORT ANYTHING!"
+	title.font_size = 64
+	title.pixel_size = .00323
+	title.modulate = Color("ffe9ad")
+	title.outline_modulate = Color("241027")
+	title.outline_size = 9
+	title.position = Vector3(0,3.154,-14.452)
+	title.shaded = false
+	add_child(title)
 
 
 func _build_doors() -> void:
@@ -270,17 +216,7 @@ func _build_player_bedroom_door() -> void:
 
 
 func _decorate_halloween_candy_door(door_root: Node3D) -> void:
-	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.72)
-
-	# Decorative dark-wood pedestal + clear Glass Candy Jar filled with colorful candies on the RIGHT side!
-	var ped := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(0.42, 0.62, 0.42)
-	pm.material = dark_wood
-	ped.mesh = pm
-	ped.position = Vector3(0.98, 0.31, 0.30)
-	door_root.add_child(ped)
-
+	Hearth.place(door_root, "jar_stand", Vector3(.98,0,.30))
 	var disp_jar := AssetHelper.instantiate_glb("res://assets/models/props/candy_jar.glb", Vector3(0.75, 0.75, 0.75))
 	disp_jar.position = Vector3(0.98, 0.62, 0.30)
 	var gmat := StandardMaterial3D.new()

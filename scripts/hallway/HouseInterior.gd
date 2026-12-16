@@ -36,9 +36,9 @@ const ARCH_TOP := 2.75
 
 var _mats: Dictionary = {}
 var _tv_light: OmniLight3D
-var _tv_screen_mat: StandardMaterial3D
 var _kitchen_light: OmniLight3D
 var _kitchen_tube_mat: StandardMaterial3D
+var _chair: Node3D
 var _fan_blades: Node3D
 var _flicker_cd: float = 4.0
 var _flicker_t: float = 0.0
@@ -60,6 +60,10 @@ func get_floor_surface(pos: Vector3) -> String:
 		return "stone" # kitchen tile
 	if pos.x > -5.1 and pos.x < -1.5 and pos.z < -18.2 and pos.z > -21.0:
 		return "rug"
+	if _chair:
+		var local := _chair.to_local(pos)
+		if absf(local.x) < .91 and absf(local.z - .192) < .994:
+			return "rug"
 	return "wood"
 
 
@@ -256,10 +260,10 @@ func _omni(pos: Vector3, col: Color, energy: float, rng_m: float) -> OmniLight3D
 # ─────────────────────────────────────────────────────────────────────────────
 
 func _build_architecture() -> void:
-	var wood_floor := _tex_mat("floor_wood", "res://assets/textures/props/wood_warm.png", Vector3(6.0, 10.0, 1.0), Color(0.78, 0.66, 0.62), 0.75)
+	var wood_floor := Hearth.finish(Hearth.FLOOR)
 	var tile_floor := _pattern_mat("floor_tile", _checker_image(Color(0.86, 0.84, 0.80), Color(0.18, 0.15, 0.20)), Vector3(132.0, 38.0, 1.0), 0.45)
-	var lr_wall := _tex_mat("lr_wall", "res://assets/textures/props/hallway_wallpaper.png", Vector3(6.0, 1.0, 1.0), Color(0.60, 0.50, 0.66), 0.85)
-	var hall_face := _tex_mat("hall_face", "res://assets/textures/props/hallway_wallpaper.png", Vector3(3.0, 1.0, 1.0), Color.WHITE, 0.85)
+	var lr_wall := Hearth.finish(Hearth.PARLOR)
+	var hall_face := Hearth.finish(Hearth.GALLERY)
 	var kit_wall := _mat("kit_wall", Color(0.50, 0.58, 0.54), 0.9)
 	var ceil := _mat("house_ceil", Color(0.22, 0.17, 0.27), 0.9)
 	var trim := _tex_mat("dark_trim", "res://assets/textures/props/dark_wood.png", Vector3(1.0, 1.0, 1.0), Color(0.80, 0.74, 0.76), 0.7)
@@ -271,7 +275,8 @@ func _build_architecture() -> void:
 	# Floors & ceiling
 	_box(self, Vector3(width, 0.2, lr_len), Vector3(0.0, -0.1, (HALL_END_Z + DIVIDER_Z) * 0.5), wood_floor, Vector3.ZERO, true)
 	_box(self, Vector3(width, 0.2, k_len), Vector3(0.0, -0.1, (DIVIDER_Z + NORTH_Z) * 0.5), tile_floor, Vector3.ZERO, true)
-	_box(self, Vector3(width + 0.4, 0.2, lr_len + k_len + 0.2), Vector3(0.0, CEIL_Y, (HALL_END_Z + NORTH_Z) * 0.5), ceil, Vector3.ZERO, true)
+	_box(self, Vector3(width + 0.4, 0.2, lr_len), Vector3(0.0, CEIL_Y, (HALL_END_Z + DIVIDER_Z) * 0.5), Hearth.finish(Hearth.CEILING), Vector3.ZERO, true)
+	_box(self, Vector3(width + 0.4, 0.2, k_len), Vector3(0.0, CEIL_Y, (DIVIDER_Z + NORTH_Z) * 0.5), ceil, Vector3.ZERO, true)
 
 	# Outer walls (west / east / north). West & east are split so each room gets its own wall color.
 	_box(self, Vector3(0.2, WALL_H, lr_len), Vector3(MIN_X - 0.1, 1.8, (HALL_END_Z + DIVIDER_Z) * 0.5), lr_wall, Vector3.ZERO, true)
@@ -289,11 +294,6 @@ func _build_architecture() -> void:
 	var lintel_h := CEIL_Y - ARCH_TOP
 	_box(self, Vector3(ARCH_HALF_W * 2.0, lintel_h, 0.1), Vector3(0.0, ARCH_TOP + lintel_h * 0.5, HALL_END_Z + 0.05), hall_face, Vector3.ZERO, true)
 	_box(self, Vector3(ARCH_HALF_W * 2.0, lintel_h, 0.1), Vector3(0.0, ARCH_TOP + lintel_h * 0.5, HALL_END_Z - 0.05), lr_wall)
-	# Arch trim (posts + header)
-	for side in [-1.0, 1.0]:
-		_box(self, Vector3(0.14, ARCH_TOP, 0.34), Vector3(side * (ARCH_HALF_W + 0.02), ARCH_TOP * 0.5, HALL_END_Z), trim)
-	_box(self, Vector3(ARCH_HALF_W * 2.0 + 0.32, 0.16, 0.34), Vector3(0.0, ARCH_TOP + 0.06, HALL_END_Z), trim)
-
 	# The half divider wall between living room & kitchen (west half only)
 	var div_w := DIVIDER_END_X - MIN_X
 	var div_cx := (MIN_X + DIVIDER_END_X) * 0.5
@@ -356,242 +356,92 @@ func _night_window(parent: Node3D, center: Vector3, size: Vector2, rot_y: float,
 # ─────────────────────────────────────────────────────────────────────────────
 
 func _build_living_room() -> void:
-	var dark_wood := _tex_mat("dark_wood", "res://assets/textures/props/dark_wood.png", Vector3.ONE, Color(0.85, 0.80, 0.82), 0.65)
-	var couch := _mat("couch", Color(0.20, 0.18, 0.24), 0.95)
-	var couch_cush := _mat("couch_cush", Color(0.25, 0.22, 0.30), 0.95)
-	var leather := _mat("leather", Color(0.36, 0.20, 0.12), 0.55)
-	var plaid := _tex_mat("plaid_blanket", "res://assets/textures/props/red_black_plaid.png", Vector3(2.0, 2.0, 1.0), Color.WHITE, 0.95)
-
-	# ── Rug ──
-	var rug := _mat("lr_rug", Color(0.34, 0.16, 0.30), 1.0)
-	_box(self, Vector3(3.6, 0.02, 2.8), Vector3(-3.3, 0.01, -19.6), rug)
-	_box(self, Vector3(3.3, 0.021, 2.5), Vector3(-3.3, 0.011, -19.6), _mat("lr_rug_inner", Color(0.44, 0.22, 0.38), 1.0))
-
-	# ── TV stand + CRT TV against the divider wall (left on, nobody watching) ──
-	_box(self, Vector3(1.9, 0.55, 0.5), Vector3(-3.3, 0.275, -22.65), dark_wood, Vector3.ZERO, true)
-	_box(self, Vector3(1.8, 0.02, 0.44), Vector3(-3.3, 0.24, -22.62), _mat("stand_shelf_shadow", Color(0.08, 0.05, 0.07), 1.0))
-	var tv := _glb(self, "crt_tv", Vector3(-3.3, 0.55, -22.55), 0.0, 1.0)
-	tv.name = "LivingRoomTV"
-	_tv_screen_mat = _glow_mat("tv_screen", Color(0.42, 0.62, 0.95), 1.4)
-	_box(self, Vector3(0.52, 0.40, 0.01), Vector3(-3.3, 1.12, -22.25), _tv_screen_mat)
-	_tv_light = _omni(Vector3(-3.3, 1.1, -21.7), Color(0.55, 0.70, 1.0), 0.9, 4.5)
-	# console + cables + a little stack of DVDs on the lower shelf
-	_box(self, Vector3(0.36, 0.08, 0.26), Vector3(-3.75, 0.08, -22.6), _mat("console", Color(0.10, 0.10, 0.12), 0.4))
-	for i in range(4):
-		_box(self, Vector3(0.14, 0.02, 0.19), Vector3(-2.75, 0.06 + i * 0.022, -22.6), _mat("dvd_%d" % i, [Color(0.6, 0.1, 0.2), Color(0.1, 0.1, 0.1), Color(0.3, 0.2, 0.5), Color(0.8, 0.8, 0.8)][i], 0.5), Vector3(0, _rng.randf_range(-12, 12), 0))
-	_inspect(self, Vector3(1.0, 0.8, 0.8), Vector3(-3.3, 0.95, -22.3), "The TV",
+	Hearth.parlor(self)
+	Hearth.tv(self)
+	var radio := Hearth.place(self, "wireless", Vector3(-6.161,0,-16.366),90.)
+	_box(radio,Vector3(.012,.051,.008),Vector3(-.165,1.11,.244),_mat("nail_polish",Color("ff348a")))
+	Hearth.solid(radio,Vector3(0,.498,0),Vector3(1.48,.984,.536))
+	Hearth.ground(radio,Vector3(0,.006,0),Vector2(2.06,1.076))
+	_inspect(radio,Vector3(1.,.619,.521),Vector3(0,1.278,.049),"Old Radio",
+		"Dad marked his station with nail polish. I used the same bottle to mark mine.")
+	Hearth.place(self,"flourish",Vector3(-6.546,2.115,-16.37),90.)
+	_omni(Vector3(5.19,1.94,-16.42), Color("ffb067"), .83, 3.67)
+	_tv_light = _omni(Vector3(-3.3, 1.1, -21.7), Color(.52,.73,1.), .9, 4.5)
+	_inspect(self, Vector3(1.42, 1.1, .8), Vector3(-3.3, 1.1, -22.3), "The TV",
 		"Left on again. Some late-night infomercial about knives. The noise helps.")
 
-	# ── Sofa facing the TV ──
-	var sofa := Node3D.new()
-	sofa.position = Vector3(-3.3, 0.0, -17.6)
-	add_child(sofa)
-	_box(sofa, Vector3(2.4, 0.42, 0.95), Vector3(0, 0.21, 0), couch, Vector3.ZERO, true)
-	_box(sofa, Vector3(2.4, 0.62, 0.24), Vector3(0, 0.73, 0.36), couch, Vector3(-6, 0, 0), true)
-	for side in [-1.0, 1.0]:
-		_box(sofa, Vector3(0.2, 0.64, 0.95), Vector3(side * 1.1, 0.32, 0), couch, Vector3.ZERO, true)
-		_box(sofa, Vector3(1.0, 0.14, 0.74), Vector3(side * 0.5, 0.49, -0.07), couch_cush, Vector3(0, 0, side * 1.5))
-		_box(sofa, Vector3(1.0, 0.46, 0.14), Vector3(side * 0.5, 0.80, 0.24), couch_cush, Vector3(-10, 0, 0))
-	# head pillow on the left armrest end + rumpled plaid blanket: she sleeps out here sometimes
-	var pil := _glb(sofa, "pillow_backrest", Vector3(-0.78, 0.66, -0.05), 0.0, 1.0)
-	pil.rotation_degrees = Vector3(0, 90, 0)
-	_box(sofa, Vector3(1.5, 0.05, 0.9), Vector3(0.15, 0.6, -0.06), plaid, Vector3(0, 8, -3))
-	_box(sofa, Vector3(0.7, 0.04, 0.45), Vector3(0.62, 0.28, -0.52), plaid, Vector3(72, 8, 0))   # spilling off the front
-	_box(sofa, Vector3(0.55, 0.06, 0.4), Vector3(0.95, 0.03, -0.78), plaid, Vector3(0, 20, 0))    # pooled on the floor
-	_glb(sofa, "pillow_hotpink", Vector3(0.78, 0.72, 0.12), -20.0, 0.75).rotation_degrees.x = -55.0
-	_glb(sofa, "edgy_plush_bunny", Vector3(0.88, 0.56, -0.02), 160.0, 0.8)
-	# phone charger cable trailing to the wall
-	var cable := _mat("cable", Color(0.95, 0.95, 0.95), 0.5)
-	_box(sofa, Vector3(0.012, 0.012, 1.1), Vector3(-1.32, 0.01, 0.42), cable, Vector3(0, 70, 0))
-	_inspect(sofa, Vector3(2.4, 0.9, 1.0), Vector3(0, 0.55, 0), "The Couch",
+	var sofa := Hearth.place(self,"sofa", Vector3(-3.3,0,-17.6),180.)
+	Hearth.solid(sofa,Vector3(0,.326,0),Vector3(2.43,.652,.988))
+	Hearth.solid(sofa,Vector3(0,.828,-.355),Vector3(2.35,.51,.286))
+	Hearth.ground(sofa,Vector3(0,.007,0),Vector2(3.25,1.68))
+	_inspect(sofa, Vector3(2.51, 1.14, 1.15), Vector3(0, .57, 0), "The Couch",
 		"My pillow and blanket are still out here. My room's too quiet some nights. This one's quiet too, but the TV talks.")
 
-	# ── Coffee table ──
-	var ct := Node3D.new()
-	ct.position = Vector3(-3.3, 0.0, -19.55)
-	add_child(ct)
-	_box(ct, Vector3(1.3, 0.06, 0.66), Vector3(0, 0.42, 0), dark_wood, Vector3.ZERO, true)
-	for lx in [-0.58, 0.58]:
-		for lz in [-0.27, 0.27]:
-			_box(ct, Vector3(0.06, 0.4, 0.06), Vector3(lx, 0.2, lz), dark_wood)
-	var cup := _mat("noodle_cup", Color(0.96, 0.94, 0.90), 0.6)
-	var cup_band := _mat("noodle_band", Color(0.85, 0.16, 0.18), 0.6)
-	for p in [Vector3(-0.4, 0.51, 0.1), Vector3(-0.22, 0.51, -0.14)]:
-		_cyl(ct, 0.065, 0.05, 0.13, p, cup)
-		_cyl(ct, 0.0665, 0.062, 0.04, p + Vector3(0, 0.02, 0), cup_band)
-	var chopsticks := _mat("chopsticks", Color(0.84, 0.72, 0.52), 0.7)
-	_box(ct, Vector3(0.008, 0.008, 0.22), Vector3(-0.4, 0.59, 0.12), chopsticks, Vector3(30, 20, 0))
-	_glb(ct, "desk_mug", Vector3(0.18, 0.45, 0.12), 40.0, 1.0)
-	_box(ct, Vector3(0.05, 0.02, 0.17), Vector3(0.45, 0.46, -0.1), _mat("remote", Color(0.08, 0.08, 0.08), 0.4), Vector3(0, -25, 0))
-	# sketchbook with a pencil
-	_box(ct, Vector3(0.3, 0.025, 0.22), Vector3(0.2, 0.465, -0.15), _mat("sketchbook", Color(0.06, 0.05, 0.07), 0.8), Vector3(0, 12, 0))
-	_box(ct, Vector3(0.006, 0.006, 0.17), Vector3(0.26, 0.485, -0.12), _mat("pencil", Color(0.95, 0.78, 0.18), 0.6), Vector3(0, -50, 0))
-	# crumpled tissues & candy wrappers
-	var tissue := _mat("tissue", Color(0.97, 0.97, 0.98), 1.0)
-	for p in [Vector3(0.5, 0.48, 0.18), Vector3(0.56, 0.47, 0.06), Vector3(0.42, 0.03, 0.42)]:
-		_sphere(ct, 0.04, p, tissue, Vector3(1.0, 0.7, 0.9))
-	for i in range(4):
-		var wc: Color = [Color(1.0, 0.5, 0.1), Color(0.6, 0.2, 0.8), Color(0.95, 0.85, 0.2), Color(0.2, 0.7, 0.4)][i]
-		_box(ct, Vector3(0.07, 0.006, 0.04), Vector3(-0.05 + i * 0.07, 0.453, 0.2 - (i % 2) * 0.05), _mat("wrapper_%d" % i, wc, 0.3), Vector3(0, _rng.randf_range(0, 180), 0))
-	_inspect(ct, Vector3(1.3, 0.5, 0.7), Vector3(0, 0.42, 0), "Coffee Table",
+	var ct := Hearth.place(self,"coffee", Vector3(-3.3,0,-19.55))
+	Hearth.solid(ct,Vector3(0,.245,0), Vector3(1.368,.446,.72))
+	Hearth.ground(ct,Vector3(0,.024,0),Vector2(1.97,1.19))
+	_inspect(ct, Vector3(1.41, .66, .78), Vector3(0, 0.42, 0), "Coffee Table",
 		"Two noodle cups, one mug, zero plates. Tissues I keep meaning to throw away. My sketchbook's open to the same unfinished page.")
 
-	# ── Floor lamp by the couch ──
-	var lamp_x := -5.3
-	var lamp_z := -17.2
-	_cyl(self, 0.16, 0.18, 0.04, Vector3(lamp_x, 0.02, lamp_z), _mat("lamp_iron", Color(0.10, 0.09, 0.10), 0.5, 0.5))
-	_cyl(self, 0.018, 0.018, 1.5, Vector3(lamp_x, 0.77, lamp_z), _mat("lamp_iron", Color(0.10, 0.09, 0.10), 0.5, 0.5))
-	_cyl(self, 0.14, 0.24, 0.3, Vector3(lamp_x, 1.6, lamp_z), _glow_mat("lamp_shade", Color(0.98, 0.70, 0.52), 0.9))
-	_omni(Vector3(lamp_x, 1.5, lamp_z + 0.2), Color(1.0, 0.72, 0.48), 1.4, 6.0)
-	# side table with a lamp-lit framed photo of Alice & Maya
-	_box(self, Vector3(0.45, 0.55, 0.45), Vector3(-5.25, 0.275, -18.2), dark_wood, Vector3.ZERO, true)
-	_box(self, Vector3(0.18, 0.22, 0.02), Vector3(-5.25, 0.66, -18.25), _mat("photo_frame_black", Color(0.05, 0.04, 0.05), 0.6), Vector3(-10, 60, 0))
-	_box(self, Vector3(0.14, 0.18, 0.005), Vector3(-5.242, 0.66, -18.24), _mat("photo_print", Color(0.80, 0.62, 0.78), 0.4), Vector3(-10, 60, 0))
+	var lamp := Hearth.place(self,"lamp", Vector3(-5.3,0,-17.2))
+	Hearth.ground(lamp, Vector3(0,.005,0),Vector2(.83,.83))
+	Hearth.solid(lamp,Vector3(0,.72,0), Vector3(.32,1.44,.32))
+	_omni(Vector3(-5.18,1.392,-17.47), Color("ffb264"), 1.97, 4.95)
+	var photo := Hearth.place(self,"photo",Vector3(-5.25,0,-18.2),119.)
+	Hearth.solid(photo,Vector3(0,.281,0),Vector3(.49,.56,.49))
+	Hearth.ground(photo, Vector3(0,.005,0),Vector2(.862,.862))
 	_inspect(self, Vector3(0.4, 0.4, 0.4), Vector3(-5.25, 0.7, -18.2), "Photo Booth Strip",
 		"Me and Maya at the mall, sticking our tongues out. I should text her back.")
 
-	# ── Christmas tree in the TV corner ──
-	_build_christmas_tree(Vector3(-5.85, 0.0, -22.3))
-
-	# ── Mom's fern, dying under the window ──
-	_cyl(self, 0.2, 0.15, 0.34, Vector3(-6.15, 0.17, -21.0), _mat("terracotta", Color(0.62, 0.32, 0.22), 0.85))
-	_cyl(self, 0.19, 0.19, 0.02, Vector3(-6.15, 0.33, -21.0), _mat("soil", Color(0.18, 0.12, 0.08), 1.0))
-	var leaf_dead := _mat("leaf_dead", Color(0.52, 0.40, 0.20), 0.9)
-	var leaf_green := _mat("leaf_green", Color(0.30, 0.42, 0.20), 0.9)
-	for i in range(9):
-		var ang := float(i) / 9.0 * 360.0
-		var droop := _rng.randf_range(35.0, 80.0)
-		var leaf := Node3D.new()
-		leaf.position = Vector3(-6.15, 0.36, -21.0)
-		leaf.rotation_degrees = Vector3(0, ang, 0)
-		add_child(leaf)
-		_box(leaf, Vector3(0.05, 0.01, 0.42), Vector3(0, 0.1, 0.2), leaf_green if i == 4 else leaf_dead, Vector3(-droop + 50.0, 0, 0))
-	for p in [Vector3(-5.9, 0.005, -20.75), Vector3(-6.35, 0.005, -20.7), Vector3(-6.0, 0.005, -20.55)]:
-		_box(self, Vector3(0.06, 0.004, 0.1), p, leaf_dead, Vector3(0, _rng.randf_range(0, 180), 0))
+	_build_christmas_tree(Vector3(-5.77,0,-22.09))
+	var fern := Hearth.place(self,"fern",Vector3(-6.15,0,-21.0),75.)
+	Hearth.solid(fern,Vector3(0,.186,0),Vector3(.311,.372,.311))
+	Hearth.ground(self,Vector3(-6.15,.005,-21),Vector2(.73,.731))
 	_inspect(self, Vector3(0.6, 0.9, 0.6), Vector3(-6.15, 0.45, -21.0), "Mom's Fern",
 		"It was green when she left. One leaf's still hanging on. I should water it. I keep saying that.")
+	_omni(Vector3(-5.9,1.89,-19.6), Color("829fff"), .96,4.46)
 
-	# ── Dad's recliner, angled toward the TV ──
-	var rc := Node3D.new()
-	rc.position = Vector3(1.7, 0.0, -20.3)
-	rc.rotation_degrees.y = -50.0
-	add_child(rc)
-	_box(rc, Vector3(0.95, 0.45, 0.95), Vector3(0, 0.225, 0), leather, Vector3.ZERO, true)
-	_box(rc, Vector3(0.95, 0.85, 0.26), Vector3(0, 0.82, 0.38), leather, Vector3(-8, 0, 0), true)
-	for side in [-1.0, 1.0]:
-		_box(rc, Vector3(0.2, 0.32, 0.92), Vector3(side * 0.52, 0.56, 0.0), leather)
-	_box(rc, Vector3(0.62, 0.12, 0.72), Vector3(0, 0.51, -0.06), _mat("leather_cush", Color(0.42, 0.25, 0.15), 0.55))
-	# folded newspaper on the armrest, reading glasses
-	_box(rc, Vector3(0.22, 0.03, 0.32), Vector3(0.52, 0.74, 0.0), _mat("newspaper", Color(0.86, 0.84, 0.78), 0.9), Vector3(0, 8, 0))
-	_box(rc, Vector3(0.14, 0.004, 0.04), Vector3(0.52, 0.76, -0.08), _mat("glasses", Color(0.1, 0.08, 0.06), 0.3, 0.4), Vector3(0, 35, 0))
-	_inspect(rc, Vector3(1.1, 1.2, 1.1), Vector3(0, 0.6, 0), "Dad's Recliner",
+	# +Z is the front of the new chair. Face it towards the television.
+	var rc := Hearth.place(self,"recliner",Vector3(1.7,0,-20.3), -114.)
+	_chair = rc
+	Hearth.solid(rc, Vector3(0,.337,0), Vector3(1.21,.672,.99))
+	_chair = rc
+	Hearth.solid(rc, Vector3(0,.96,-.34),Vector3(1.14,.695,.308))
+	Hearth.ground(rc,Vector3(0,.011,.192),Vector2(1.821,1.988), Hearth.RUG)
+	Hearth.ground(rc,Vector3(0,.017,0),Vector2(1.848,1.606))
+	_inspect(rc, Vector3(1.29, 1.4, 1.15), Vector3(0, 0.7, 0), "Dad's Recliner",
 		"Nobody's sat here since his last trip. The newspaper on the arm is from October. Still smells a little like his coffee.")
 
-	# ── Bookshelf on the east wall, with a photo turned face-down ──
-	var bs := Node3D.new()
-	bs.position = Vector3(6.32, 0.0, -21.6)
-	bs.rotation_degrees.y = -90.0
-	add_child(bs)
-	_box(bs, Vector3(1.4, 2.0, 0.04), Vector3(0, 1.0, -0.16), dark_wood, Vector3.ZERO, true)
-	for side in [-1.0, 1.0]:
-		_box(bs, Vector3(0.05, 2.0, 0.36), Vector3(side * 0.68, 1.0, 0), dark_wood, Vector3.ZERO, true)
-	var book_cols := [Color(0.55, 0.10, 0.14), Color(0.12, 0.12, 0.16), Color(0.30, 0.22, 0.46), Color(0.82, 0.78, 0.66), Color(0.20, 0.34, 0.30), Color(0.64, 0.46, 0.22), Color(0.10, 0.20, 0.40)]
-	for shelf in range(5):
-		var sy := 0.05 + shelf * 0.46
-		_box(bs, Vector3(1.32, 0.04, 0.34), Vector3(0, sy, 0), dark_wood)
-		if shelf == 4:
-			continue
-		var x := -0.6
-		var fill := 1.1 if shelf != 2 else 0.6 # one half-empty shelf (Mom took her books)
-		while x < -0.6 + fill:
-			var bw := _rng.randf_range(0.035, 0.07)
-			var bh := _rng.randf_range(0.26, 0.38)
-			var lean := 0.0
-			if x + bw > -0.6 + fill - 0.07 and shelf == 2:
-				lean = 18.0
-			var bci := _rng.randi() % book_cols.size()
-			_box(bs, Vector3(bw, bh, _rng.randf_range(0.2, 0.26)), Vector3(x + bw * 0.5, sy + 0.02 + bh * 0.5, 0.0),
-				_mat("book_%d" % bci, book_cols[bci], 0.8), Vector3(0, 0, lean))
-			x += bw + 0.004
-	# face-down frame on top
-	_box(bs, Vector3(0.3, 0.02, 0.24), Vector3(0.1, 1.9, 0.0), _mat("frame_back", Color(0.30, 0.22, 0.16), 0.7), Vector3(0, 8, 0))
-	_glb(bs, "desk_mug", Vector3(-0.35, 1.36, 0.02), 0.0, 1.0)
-	_inspect(bs, Vector3(1.4, 2.1, 0.5), Vector3(0, 1.0, 0), "Bookshelf",
-		"Half a shelf is empty where Mom's books used to be. The family photo on top is face-down. I'm not turning it back over.")
+	var bs := Hearth.place(self,"library", Vector3(6.245,0,-21.6),-90.)
+	Hearth.solid(bs,Vector3(0,1.19,-.044),Vector3(1.54,2.38,.352))
+	Hearth.ground(bs,Vector3(0,.006,.11),Vector2(2.31,.845))
+	_inspect(bs, Vector3(1.63, 2.42, 0.56), Vector3(0, 1.21, 0), "Bookshelf",
+		"Half a shelf is empty where Mom's books used to be. The family photo is face-down. I'm not turning it back over.")
 
-	# ── Front door on the east wall: locked tight, unopened mail on the mat ──
-	var fd := Node3D.new()
-	fd.position = Vector3(6.54, 0.0, -17.3)
-	fd.rotation_degrees.y = -90.0
-	add_child(fd)
-	var door := _glb(fd, "hallway_door", Vector3(0, 0, 0), 0.0, 1.0)
-	door.name = "FrontDoor"
-	# The chain and deadbolt are part of the front door mesh.
-	_box(fd, Vector3(1.1, 0.02, 0.6), Vector3(0, 0.01, 0.42), _mat("doormat", Color(0.18, 0.14, 0.12), 1.0))
-	var env_col := [Color(0.95, 0.95, 0.92), Color(0.86, 0.84, 0.70), Color(0.92, 0.80, 0.84), Color(0.95, 0.95, 0.92), Color(0.90, 0.60, 0.55)]
-	for i in range(5):
-		_box(fd, Vector3(0.22, 0.008, 0.11), Vector3(_rng.randf_range(-0.25, 0.15), 0.025 + i * 0.008, _rng.randf_range(0.3, 0.5)),
-			_mat("envelope_%d" % i, env_col[i], 0.9), Vector3(0, _rng.randf_range(-40, 40), 0))
+	var fd := Hearth.place(self,"arrival",Vector3(6.54,0,-17.3),-90.)
+	_glb(fd,"hallway_door",Vector3.ZERO).name = "FrontDoor"
 	_inspect(fd, Vector3(0.6, 0.2, 0.6), Vector3(-0.05, 0.05, 0.4), "Mail Pile",
 		"Bills for Dad. A coupon book. A birthday card from Mom, two weeks late. Didn't open it. Not going to.")
 	_inspect(fd, Vector3(1.3, 2.4, 0.3), Vector3(0, 1.2, 0.12), "Front Door",
 		"Deadbolt's on. Chain's on. I checked twice. I always check twice.")
-	# Alice's platform boots & a coat hook with her hoodie (Dad's hook is empty)
-	var boot := _mat("boot", Color(0.06, 0.05, 0.07), 0.5)
-	for b in range(2):
-		var bx := -0.55 + b * 0.16
-		_box(fd, Vector3(0.12, 0.1, 0.3), Vector3(bx, 0.05, 0.4), boot, Vector3(0, 8.0 - b * 30.0, 0))
-		_box(fd, Vector3(0.11, 0.26, 0.12), Vector3(bx, 0.22, 0.32), boot, Vector3(0, 8.0 - b * 30.0, b * 14.0))
-	var hook_bar := Vector3(-1.2, 1.7, 0.05)
-	_box(fd, Vector3(0.7, 0.08, 0.03), hook_bar, dark_wood)
-	for h in range(3):
-		_cyl(fd, 0.012, 0.012, 0.1, hook_bar + Vector3(-0.24 + h * 0.24, 0, 0.06), _mat("brass", Color(0.78, 0.62, 0.30), 0.3, 0.8), Vector3(90, 0, 0))
-	var hoodie := _mat("hoodie", Color(0.09, 0.08, 0.11), 0.95)
-	_box(fd, Vector3(0.36, 0.62, 0.1), hook_bar + Vector3(-0.24, -0.36, 0.1), hoodie, Vector3(0, 0, 4))
-	_box(fd, Vector3(0.2, 0.14, 0.12), hook_bar + Vector3(-0.24, -0.02, 0.1), hoodie)
-	_box(fd, Vector3(0.12, 0.12, 0.01), hook_bar + Vector3(-0.24, -0.3, 0.156), _mat("hoodie_print", Color(0.95, 0.35, 0.62), 0.9), Vector3(0, 0, 4))
+	var hook_bar := Vector3(-1.32,1.91,.108)
 	_inspect(fd, Vector3(0.8, 0.9, 0.3), hook_bar + Vector3(0, -0.3, 0.1), "Coat Hooks",
 		"My hoodie. Dad's spare keys. His hook's been empty for a while.")
-	_box(fd, Vector3(0.03, 0.08, 0.01), hook_bar + Vector3(0.24, -0.08, 0.1), _mat("brass", Color(0.78, 0.62, 0.30), 0.3, 0.8))
 
-	# ── West window (curtains mostly drawn) ──
-	_night_window(self, Vector3(MIN_X + 0.02, 1.7, -19.6), Vector2(1.5, 1.2), 90.0, Color(0.26, 0.12, 0.30), 0.25)
-	_omni(Vector3(MIN_X + 0.6, 1.7, -19.6), Color(0.48, 0.58, 0.95), 0.35, 3.0)
-
-	# ── Wall clock (stopped), a band poster, and the ceiling fan ──
-	var clock_root := Node3D.new()
-	clock_root.position = Vector3(3.0, 2.35, HALL_END_Z - 0.11)
-	clock_root.rotation_degrees.y = 180.0
-	add_child(clock_root)
-	_cyl(clock_root, 0.22, 0.22, 0.05, Vector3.ZERO, _mat("clock_rim", Color(0.12, 0.10, 0.12), 0.5), Vector3(90, 0, 0), 20)
-	_cyl(clock_root, 0.19, 0.19, 0.052, Vector3.ZERO, _mat("clock_face", Color(0.94, 0.92, 0.86), 0.7), Vector3(90, 0, 0), 20)
-	var hand := _mat("clock_hand", Color(0.05, 0.05, 0.05), 0.5)
-	_box(clock_root, Vector3(0.012, 0.11, 0.004), Vector3(0.03, -0.05, 0.03), hand, Vector3(0, 0, 150)) # hour ~3
-	_box(clock_root, Vector3(0.008, 0.16, 0.004), Vector3(0.07, -0.02, 0.032), hand, Vector3(0, 0, 102)) # minute ~17
-	_inspect(self, Vector3(0.5, 0.5, 0.2), clock_root.position, "Wall Clock",
+	var clock_root := Hearth.place(self,"hall_table",Vector3(3.15,0,-15.152),180.)
+	Hearth.solid(clock_root,Vector3(0,.452,0),Vector3(1.818,.904,.521))
+	Hearth.ground(clock_root, Vector3(0,.005,0),Vector2(2.43,1.053))
+	_inspect(self, Vector3(.82, .82, .2), clock_root.position + Vector3(0,2.2,.13), "Wall Clock",
 		"Stopped at 3:17. It's been 3:17 for a month. I keep meaning to change the battery.")
 
-	var poster := Node3D.new()
-	poster.position = Vector3(-4.2, 1.8, HALL_END_Z - 0.11)
-	poster.rotation_degrees.y = 180.0
-	add_child(poster)
-	_box(poster, Vector3(0.7, 0.95, 0.01), Vector3.ZERO, _mat("poster_bg", Color(0.08, 0.06, 0.10), 0.8))
-	_text(poster, "VELVET\nCRYPT", Vector3(0, 0.18, 0.008), Vector3.ZERO, 0.004, Color(0.95, 0.25, 0.45), 48)
-	_text(poster, "live • one night only", Vector3(0, -0.28, 0.008), Vector3.ZERO, 0.0025, Color(0.80, 0.76, 0.86), 32)
-	_box(poster, Vector3(0.05, 0.05, 0.012), Vector3(-0.33, 0.45, 0.004), _mat("tape", Color(0.88, 0.86, 0.70), 0.9), Vector3(0, 0, 30))
-	_box(poster, Vector3(0.05, 0.05, 0.012), Vector3(0.33, 0.45, 0.004), _mat("tape", Color(0.88, 0.86, 0.70), 0.9), Vector3(0, 0, -30))
+	# An old Velvet Crypt gig print hangs over the sofa.
+	_text(self, "VELVET CRYPT", Vector3(-3.67,1.806,-14.971), Vector3(0,180,0), .00222, Color("ffc69b"), 44,6)
+	_fan_blades = _glb(self,"ceiling_fan_blades",Vector3(-1.8,3.182,-19.0),0.,.9)
+	_glb(self,"ceiling_fan_mount",Vector3(-1.8,3.6,-19.0))
+	_omni(Vector3(-1.8,2.918,-19.0),Color("ffce93"),1.35,5.74)
+	_glb(self,"laundry_socks",Vector3(-1.85,.021,-18.36),35.,.8)
+	_glb(self,"laundry_shirt",Vector3(.5,0,-21.6),-70.,.85)
 
-	_fan_blades = _glb(self, "ceiling_fan_blades", Vector3(-1.8, CEIL_Y - 0.62, -19.0), 0.0, 0.9)
-	_glb(self, "ceiling_fan_mount", Vector3(-1.8, CEIL_Y - 0.1, -19.0), 0.0, 1.0)
-
-	# a sock & shirt that never made it to the laundry
-	_glb(self, "laundry_socks", Vector3(-1.85, 0.0, -18.3), 35.0, 0.8)
-	_glb(self, "laundry_shirt", Vector3(0.5, 0.0, -21.6), -70.0, 0.85)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Kitchen
-# ─────────────────────────────────────────────────────────────────────────────
 
 func _build_kitchen() -> void:
 	var wood_body := _tex_mat("cab_wood", "res://assets/textures/props/wood_warm.png", Vector3(1.0, 1.0, 1.0), Color(0.82, 0.62, 0.44), 0.7)
@@ -1193,51 +1043,20 @@ func _crayon_text(img: Image, txt: String, origin: Vector2, col: Color, rng: Ran
 
 
 func _build_christmas_tree(p: Vector3) -> void:
-	"""Alice put it up alone. Twinkling lights, a few ornaments, no star (it's still in the box)."""
-	var needles := _mat("tree_needles", Color(0.10, 0.34, 0.18), 0.85)
-	var needles_dk := _mat("tree_needles_dk", Color(0.07, 0.26, 0.14), 0.85)
-	_cyl(self, 0.55, 0.55, 0.02, p + Vector3(0, 0.01, 0), _mat("tree_skirt", Color(0.62, 0.08, 0.14), 0.95), Vector3.ZERO, 20)
-	_cyl(self, 0.17, 0.15, 0.22, p + Vector3(0, 0.11, 0), _mat("tree_stand", Color(0.45, 0.12, 0.12), 0.5, 0.3), Vector3.ZERO, 12)
-	_cyl(self, 0.05, 0.06, 0.4, p + Vector3(0, 0.3, 0), _mat("tree_trunk", Color(0.30, 0.20, 0.12), 0.9))
-	var tiers := [[0.38, 0.66, 0.62], [0.78, 0.54, 0.56], [1.14, 0.42, 0.5], [1.46, 0.3, 0.44], [1.74, 0.18, 0.36]]
-	var t_i := 0
-	for t in tiers:
-		var cone := _cyl(self, 0.0, float(t[1]), float(t[2]), p + Vector3(0, float(t[0]) + float(t[2]) * 0.5, 0), needles if t_i % 2 == 0 else needles_dk, Vector3(0, t_i * 17.0, 0), 10)
-		cone.name = "TreeTier%d" % t_i
-		t_i += 1
-	# string lights spiralling up (one strand on the back side is dead)
-	var bulb_cols := [Color(1.0, 0.25, 0.25), Color(1.0, 0.82, 0.25), Color(0.3, 0.6, 1.0), Color(0.35, 1.0, 0.45), Color(1.0, 0.45, 0.85)]
-	for c in bulb_cols:
-		_tree_bulbs.append(_glow_mat("tree_bulb_%s" % c.to_html(), c, 2.6))
-	var dead := _mat("tree_bulb_dead", Color(0.35, 0.33, 0.30), 0.4)
-	var n := 46
-	for i in range(n):
-		var t := float(i) / float(n)
-		var y := 0.42 + t * 1.5
-		var r := lerpf(0.64, 0.1, t) * 0.92
-		var a := t * TAU * 5.5
-		var bp := p + Vector3(cos(a) * r, y, sin(a) * r)
-		var is_dead := i > 18 and i < 26
-		_sphere(self, 0.022, bp, dead if is_dead else _tree_bulbs[i % _tree_bulbs.size()])
-	# a few glass ball ornaments + a homemade one
-	var orn_cols := [Color(0.75, 0.1, 0.2), Color(0.85, 0.7, 0.2), Color(0.25, 0.2, 0.55), Color(0.8, 0.8, 0.85)]
-	for i in range(9):
-		var t := _rng.randf_range(0.05, 0.8)
-		var a := _rng.randf() * TAU
-		var r := lerpf(0.62, 0.12, t) * 0.88
-		_sphere(self, 0.04, p + Vector3(cos(a) * r, 0.42 + t * 1.5 - 0.06, sin(a) * r), _mat("ornament_%d" % (i % 4), orn_cols[i % 4], 0.15, 0.6))
-	_box(self, Vector3(0.07, 0.09, 0.01), p + Vector3(0.36, 0.95, 0.12), _mat("paper_ornament", Color(0.96, 0.92, 0.80), 0.9), Vector3(0, 70, 8))
-	# bare treetop, the star still in its box on the floor
-	_cyl(self, 0.008, 0.012, 0.14, p + Vector3(0, 2.15, 0), needles)
-	var star_box := p + Vector3(0.4, 0.0, 0.35)
-	_box(self, Vector3(0.22, 0.08, 0.22), star_box + Vector3(0, 0.04, 0), _mat("star_box", Color(0.80, 0.70, 0.52), 0.9), Vector3(0, 25, 0))
-	_text(self, "STAR", star_box + Vector3(0, 0.082, 0), Vector3(-90, 25, 0), 0.0016, Color(0.6, 0.15, 0.15), 32)
-	# one present from Dad
-	var gift := p + Vector3(-0.15, 0.0, 0.5)
-	_box(self, Vector3(0.32, 0.2, 0.26), gift + Vector3(0, 0.1, 0), _mat("gift_wrap", Color(0.15, 0.42, 0.75), 0.6), Vector3(0, -12, 0))
-	_box(self, Vector3(0.33, 0.205, 0.04), gift + Vector3(0, 0.1, 0), _mat("ribbon", Color(0.95, 0.85, 0.3), 0.4), Vector3(0, -12, 0))
-	_box(self, Vector3(0.04, 0.205, 0.27), gift + Vector3(0, 0.1, 0), _mat("ribbon", Color(0.95, 0.85, 0.3), 0.4), Vector3(0, -12, 0))
-	_sphere(self, 0.04, gift + Vector3(0, 0.21, 0), _mat("ribbon", Color(0.95, 0.85, 0.3), 0.4), Vector3(1.4, 0.6, 1.0))
+	var tree := Hearth.place(self,"fir",p)
+	Hearth.solid(tree,Vector3(0,.855,0),Vector3(.885,1.71,.885))
+	Hearth.ground(tree,Vector3(0,.003,0),Vector2(1.82,1.82))
+	# Bulbs follow the garland in hearth.py. One short section has burnt out.
+	for hue in ["ff624c","ffe486","6dcaff","c7ff8f","ff7293"]:
+		_tree_bulbs.append(_glow_mat("bulb_"+hue, Color(hue),2.4))
+	var dead := _mat("tree_bulb_dead",Color("473d46"))
+	for i in range(1,141,2):
+		var t := i/140.0
+		var angle := t*TAU*7.
+		var r := .718-.64*t
+		var loc := Vector3(r*cos(angle),.464+2.005*t,r*sin(angle))
+		_sphere(tree,.023,loc,dead if i>52 and i<66 else _tree_bulbs[i%5])
+	var gift := p + Vector3(-.125,0,.649)
 	_tree_light = _omni(p + Vector3(0.3, 1.1, 0.4), Color(1.0, 0.7, 0.5), 0.8, 3.2)
 	_inspect(self, Vector3(1.0, 1.7, 1.0), p + Vector3(0, 1.25, 0), "Christmas Tree",
 		"I put it up by myself this year. Dad said he'd be home to put the star on. The star's still in the box.")
@@ -1266,8 +1085,6 @@ func _process(delta: float) -> void:
 		var t := Time.get_ticks_msec() * 0.001
 		var f := 0.75 + 0.15 * sin(t * 7.3) + 0.1 * sin(t * 17.1 + 1.3)
 		_tv_light.light_energy = 0.9 * f
-		if _tv_screen_mat:
-			_tv_screen_mat.emission_energy_multiplier = 1.4 * f
 	if _fan_blades:
 		_fan_blades.rotation.y += delta * 1.1
 	if not _tree_bulbs.is_empty():
