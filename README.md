@@ -63,10 +63,16 @@ Alice is animated by a small procedural stack in `scripts/player/alice/` (driven
 | `AliceRig.gd` | Skeleton toolkit: anatomical rotations, two-bone IK for legs & arms, clip sampling. Axes: Alice faces +Z, her left is +X. |
 | `AliceLocomotion.gd` | 8-way walk / jog / run with planted feet, backpedal, strafe (lower body twists toward travel), crouch-walk, turn-in-place steps, jump tuck & reach, landing knee-bend, idle weight shifts & breathing. |
 | `AliceFace.gd` + `AliceHeadMesh.gd` | Wink L/R, smirk L/R, frown, pout, pucker, mouth open, toothy grin, tongue out, eye gaze & blush — plus mouth interior, teeth and tongue meshes. Natural blinks (double blinks, blinks on fast turns) and micro-saccades. |
-| `AliceHair.gd` | Re-skins her long hair onto 7 spring chains (roots keep their style, lengths hang under gravity, collide with head/neck/shoulders/back) and swings the skirt. |
+| `AliceHair.gd` | Re-skins her long hair onto 7 spring chains (roots keep their style, lengths hang under gravity, collide with head/neck/shoulders/back) and swings the skirt. Underwater the hair turns buoyant and drifts. |
 | `AliceBehavior.gd` | Mannerisms as small keyframed actions: mirror faces & eye contact, nail checks, crossed arms, hand on hip, hair tuck, stretch & yawn, arm rubs, sighs, knee-hugging & phone scrolling on the bed, and a rare sneeze into her elbow. Player input interrupts idle actions instantly. |
 
 Tuning tips: gait cadence/stride live in `AliceLocomotion._cadence()` and the `max_range` line; hair stiffness/hang in `AliceHair.update()`; how often she fidgets in the `_idle_cd` / `_mirror_cd` / `_sit_cd` / `_sneeze_cd` timers of `AliceBehavior.gd`. To try a specific action, call e.g. `behavior._start(behavior._mirror_action_named("wink"))`.
+
+Swimming (aquarium) is hands-free: `AliceAvatar._apply_swim_kick()` keeps her arms along her sides (hidden from the first-person camera, so only the net is in view) and drives a flutter kick from the hips with pointed toes; it speeds up as she cruises and slows to a lazy tread when she hovers.
+
+## The big aquarium
+
+The main tank holds 500 fish (50 per species). They're drawn with one `MultiMesh` per species (`assets/shaders/fish_swim_multi.gdshader` reads each fish's tail phase from the instance custom data), swim in schools of ~10 (shared goal + cohesion/alignment per school, grid-based separation) and ease away from Alice when she swims close. Tunables are the `FISH_*` / `SEP_*` constants at the top of `AquariumRoomController.gd`; wall exhibits count to 50 but draw at most `EXHIBIT_VISIBLE_MAX` fish.
 
 Her new voice sounds (sneezes, sigh, yawn, giggle) are synthesized by `python3 art_pipeline/generate_alice_voice.py`.
 

@@ -1071,7 +1071,7 @@ func _physics_process(delta: float) -> void:
 			var prone_target := Vector3(bob_x, clampf(live_eye.y, 0.22, 0.36) + bob_y, live_eye.z + 0.04)
 			head.position = head.position.lerp(prone_target, clampf(delta * 12.0, 0.0, 1.0))
 		elif is_underwater:
-			# Frame Alice's eyes slightly back above her shoulders while swimming so her paddling arms/hands are visible in water!
+			# Frame Alice's eyes slightly back above her shoulders while swimming (hands-free glide, net stays in view).
 			var swim_target := Vector3(0.0, clampf(live_eye.y + 0.08, 0.85, standing_eye_y), live_eye.z + 0.08)
 			head.position = head.position.lerp(swim_target, clampf(delta * 10.0, 0.0, 1.0))
 		else:

@@ -26,6 +26,13 @@ const TANK_WALL_TOP_Y := 8.16
 const WATER_SHADER_PATH := "res://assets/shaders/aquarium_water.gdshader"
 const CAUSTICS_SHADER_PATH := "res://assets/shaders/aquarium_caustics.gdshader"
 const FISH_SHADER_PATH := "res://assets/shaders/fish_swim.gdshader"
+const FISH_MULTI_SHADER_PATH := "res://assets/shaders/fish_swim_multi.gdshader"
+const FISH_SCALE := 1.08          # schooling fish size (each fish varies ±16%)
+const FISH_PER_SCHOOL := 10       # each species swims as a few small schools
+const SEP_CELL := 0.8             # spatial-grid cell for separation lookups
+const SEP_RADIUS := 0.72          # personal space between fish
+const FISH_SHY_RADIUS := 1.15     # fish ease away from Alice's head when she swims close
+const EXHIBIT_VISIBLE_MAX := 12   # fish actually drawn per wall exhibit (the count still goes to 50)
 
 var _player: FirstPersonController
 var _pause_ui: PauseSettingsUI
@@ -61,7 +68,18 @@ var _ladder_zones: Array[Dictionary] = []
 var _pearl_nodes: Array[Node3D] = []
 
 var _fish_shader: Shader = null
+var _fish_multi_shader: Shader = null
 var _fish_list: Array[Dictionary] = []
+# Hot per-fish state for the big tank lives in packed arrays (indexed like _fish_list).
+var _f_pos := PackedVector3Array()
+var _f_vel := PackedVector3Array()
+var _f_rot := PackedVector3Array()
+var _f_sep := PackedVector3Array()
+var _fish_schools: Array[Dictionary] = []
+var _species_mm: Array[Dictionary] = []
+var _grid_head := PackedInt32Array()
+var _grid_next := PackedInt32Array()
+var _fish_frame := 0
 var _exhibit_tanks: Array[Dictionary] = []
 var _active_pellets: Array[Dictionary] = []
 var _caught_fish: Array[int] = []
@@ -77,13 +95,15 @@ func _ready() -> void:
 	_rng.seed = 20260704
 	if ResourceLoader.exists(FISH_SHADER_PATH):
 		_fish_shader = load(FISH_SHADER_PATH)
+	if ResourceLoader.exists(FISH_MULTI_SHADER_PATH):
+		_fish_multi_shader = load(FISH_MULTI_SHADER_PATH)
 	SoundManager.play_music("hallway")
 	_setup_environment()
 	_build_grand_mermaid_gallery_hall()
 	_build_giant_back_wall_aquarium_and_ladders()
 	_build_ten_crystal_exhibit_aquariums()
 	_restore_saved_state()
-	_spawn_fifty_schooling_fish()
+	_spawn_schooling_fish()
 	_setup_player()
 	_setup_net_splash_and_drip_fx()
 	_setup_ui()
@@ -856,6 +876,8 @@ func _save_room_state(write_to_disk: bool = true) -> void:
 
 
 func _spawn_exhibit_swimmer(et: Dictionary) -> void:
+	if (et["swimmers"] as Array).size() >= EXHIBIT_VISIBLE_MAX:
+		return # the little wall tank already looks full; the label tracks the real count
 	var s_idx: int = int(et["species_idx"])
 	var inst := _instantiate_animated_fish(s_idx, Vector3(0.76, 0.76, 0.76))
 	var fn: Node3D = inst["node"]
@@ -904,46 +926,158 @@ func _apply_fish_body_shader_only(node: Node, smat: ShaderMaterial) -> void:
 		_apply_fish_body_shader_only(c, smat)
 
 
-func _spawn_fifty_schooling_fish() -> void:
+func _spawn_schooling_fish() -> void:
+	"""500 fish (50 per species) drawn as one MultiMesh per species, swimming in small schools."""
 	_fish_list.clear()
+	_fish_schools.clear()
+	for sp_mm in _species_mm:
+		for k in ["body", "eyes"]:
+			if is_instance_valid(sp_mm[k]):
+				(sp_mm[k] as Node).queue_free()
+	_species_mm.clear()
+	_f_pos = PackedVector3Array()
+	_f_vel = PackedVector3Array()
+	_f_rot = PackedVector3Array()
+	_f_sep = PackedVector3Array()
+	var lo := Vector3(TANK_MIN_X + 0.8, TANK_FLOOR_Y + 0.65, TANK_MIN_Z + 0.8)
+	var hi := Vector3(TANK_MAX_X - 0.8, TANK_WATER_Y - 0.55, TANK_MAX_Z - 0.8)
+	var tank_aabb := AABB(Vector3(TANK_MIN_X, TANK_FLOOR_Y, TANK_MIN_Z) - Vector3.ONE, Vector3(TANK_MAX_X - TANK_MIN_X, TANK_WATER_Y - TANK_FLOOR_Y, TANK_MAX_Z - TANK_MIN_Z) + Vector3.ONE * 2.0)
 	for s_idx in range(AquariumCatalog.FISH_SPECIES.size()):
 		var sp := AquariumCatalog.get_species(s_idx)
-		# Give each species a preferred depth band across the 2.5-story water column so the whole 7.8m wall is alive!
+		var n_loose := _fish_remaining_for(s_idx)
+		# Each species keeps a preferred depth band so the whole 7.8m water column is alive.
 		var pref_y := lerpf(TANK_FLOOR_Y + 1.1, TANK_WATER_Y - 1.0, float(s_idx) / 9.0)
-		var school_anchor := Vector3(
-			_rng.randf_range(TANK_MIN_X + 1.5, TANK_MAX_X - 1.5),
-			pref_y,
-			_rng.randf_range(TANK_MIN_Z + 1.2, TANK_MAX_Z - 1.2)
-		)
-		for _k in range(_fish_remaining_for(s_idx)):
-			var inst := _instantiate_animated_fish(s_idx, Vector3(1.32, 1.32, 1.32))
-			var fn: Node3D = inst["node"]
-			var pos := (school_anchor + Vector3(
-				_rng.randf_range(-1.2, 1.2),
-				_rng.randf_range(-0.85, 0.85),
-				_rng.randf_range(-0.9, 0.9)
-			)).clamp(
-				Vector3(TANK_MIN_X + 0.8, TANK_FLOOR_Y + 0.65, TANK_MIN_Z + 0.8),
-				Vector3(TANK_MAX_X - 0.8, TANK_WATER_Y - 0.55, TANK_MAX_Z - 0.8)
+		var members := PackedInt32Array()
+		var mm_entry := _build_species_multimesh(s_idx, n_loose, tank_aabb)
+		var n_schools := maxi(1, int(ceil(float(n_loose) / float(FISH_PER_SCHOOL))))
+		var first_school := _fish_schools.size()
+		for _sc in range(n_schools):
+			var anchor := Vector3(
+				_rng.randf_range(lo.x + 0.8, hi.x - 0.8),
+				clampf(pref_y + _rng.randf_range(-1.2, 1.2), lo.y, hi.y),
+				_rng.randf_range(lo.z + 0.5, hi.z - 0.5)
 			)
-			fn.position = pos
+			_fish_schools.append({
+				"species_idx": s_idx, "pref_y": pref_y, "goal": anchor,
+				"goal_t": _rng.randf_range(0.5, 4.0), "center": anchor, "avg_vel": Vector3.ZERO, "n": 0,
+			})
+		for k in range(n_loose):
+			var school := first_school + (k % n_schools)
+			var anchor: Vector3 = _fish_schools[school]["goal"]
+			var pos := (anchor + Vector3(_rng.randf_range(-1.1, 1.1), _rng.randf_range(-0.6, 0.6), _rng.randf_range(-0.8, 0.8))).clamp(lo, hi)
 			var init_vel := Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-0.2, 0.2), _rng.randf_range(-1.0, 1.0)).normalized() * float(sp["speed"])
-			add_child(fn)
+			var fi := _fish_list.size()
+			_f_pos.append(pos)
+			_f_vel.append(init_vel)
+			_f_rot.append(Vector3(0.0, atan2(-init_vel.x, -init_vel.z), 0.0))
+			_f_sep.append(Vector3.ZERO)
+			members.append(fi)
 			_fish_list.append({
 				"species_idx": s_idx,
-				"node": fn,
-				"mat": inst["mat"],
+				"slot": k,
+				"school": school,
 				"caught": false,
+				"scale": FISH_SCALE * _rng.randf_range(0.84, 1.16),
 				"base_speed": float(sp["speed"]) * _rng.randf_range(0.90, 1.14),
-				"vel": init_vel,
-				"pref_y": pref_y,
-				"wander_goal": pos,
-				"wander_t": _rng.randf_range(0.4, 2.8),
+				"offset": Vector3(_rng.randf_range(-0.9, 0.9), _rng.randf_range(-0.45, 0.45), _rng.randf_range(-0.7, 0.7)),
 				"burst_t": _rng.randf_range(1.5, 5.0),
 				"burst_mult": 1.0,
-				"phase": _rng.randf() * TAU,
+				"phase": _rng.randf() * 4.0 * PI,
 				"turn_bend": 0.0,
+				"amp": 0.03,
 			})
+		mm_entry["members"] = members
+		_species_mm.append(mm_entry)
+	_write_fish_buffers()
+
+
+func _build_species_multimesh(s_idx: int, count: int, aabb: AABB) -> Dictionary:
+	var sp := AquariumCatalog.get_species(s_idx)
+	var sid := str(sp["id"])
+	var src := AssetHelper.instantiate_glb(str(sp["glb"]))
+	var body_mesh: Mesh = null
+	var eyes_mesh: Mesh = null
+	for mi_node in src.find_children("*", "MeshInstance3D", true, false):
+		var mi := mi_node as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		if "Eyes" in String(mi.name):
+			# Bake the (nearest-filtered) surface materials into a copy, since a MultiMesh has no per-surface overrides.
+			var em := mi.mesh.duplicate() as Mesh
+			if em is ArrayMesh:
+				for si in range(em.get_surface_count()):
+					var m := mi.get_active_material(si)
+					if m != null:
+						(em as ArrayMesh).surface_set_material(si, m)
+			eyes_mesh = em
+		else:
+			body_mesh = mi.mesh
+	src.free()
+	var entry := {"species_idx": s_idx, "body": null, "eyes": null, "buf": PackedFloat32Array()}
+	if count <= 0:
+		return entry
+	var mat: ShaderMaterial = null
+	if _fish_multi_shader != null:
+		mat = ShaderMaterial.new()
+		mat.shader = _fish_multi_shader
+		var tex_path := "res://assets/textures/aquarium/fish_%s.png" % sid
+		if ResourceLoader.exists(tex_path):
+			mat.set_shader_parameter("albedo_tex", load(tex_path))
+		if sid == "neon_tetra":
+			mat.set_shader_parameter("glow_boost", 0.55)
+			mat.set_shader_parameter("glow_tint", Color(0.12, 0.96, 1.0))
+		elif sid == "phantom_koi":
+			mat.set_shader_parameter("glow_boost", 0.48)
+			mat.set_shader_parameter("glow_tint", Color(0.76, 0.36, 1.0))
+	for part in ["body", "eyes"]:
+		var mesh: Mesh = body_mesh if part == "body" else eyes_mesh
+		if mesh == null:
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true # same buffer layout for body & eyes, so one buffer feeds both
+		mm.mesh = mesh
+		mm.instance_count = count
+		mm.custom_aabb = aabb
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "School_%s_%s" % [sid, part]
+		mmi.multimesh = mm
+		if part == "body" and mat != null:
+			mmi.material_override = mat
+		add_child(mmi)
+		entry[part] = mmi
+	var buf := PackedFloat32Array()
+	buf.resize(count * 16)
+	entry["buf"] = buf
+	return entry
+
+
+func _write_fish_buffers() -> void:
+	"""Pack every loose fish's transform + swim state into its species MultiMesh buffer."""
+	for entry in _species_mm:
+		if entry["body"] == null:
+			continue
+		var buf: PackedFloat32Array = entry["buf"]
+		var members: PackedInt32Array = entry["members"]
+		for k in range(members.size()):
+			var fi := members[k]
+			var f: Dictionary = _fish_list[fi]
+			var o := k * 16
+			if bool(f["caught"]):
+				for z in range(16):
+					buf[o + z] = 0.0
+				continue
+			var b := Basis.from_euler(_f_rot[fi]).scaled(Vector3.ONE * float(f["scale"]))
+			var p := _f_pos[fi]
+			buf[o] = b.x.x; buf[o + 1] = b.y.x; buf[o + 2] = b.z.x; buf[o + 3] = p.x
+			buf[o + 4] = b.x.y; buf[o + 5] = b.y.y; buf[o + 6] = b.z.y; buf[o + 7] = p.y
+			buf[o + 8] = b.x.z; buf[o + 9] = b.y.z; buf[o + 10] = b.z.z; buf[o + 11] = p.z
+			buf[o + 12] = float(f["phase"]); buf[o + 13] = float(f["amp"]); buf[o + 14] = float(f["turn_bend"]); buf[o + 15] = 0.0
+		entry["buf"] = buf
+		for part in ["body", "eyes"]:
+			var mmi: MultiMeshInstance3D = entry[part]
+			if mmi != null:
+				RenderingServer.multimesh_set_buffer(mmi.multimesh.get_rid(), buf)
 
 
 func _setup_player() -> void:
@@ -1448,17 +1582,17 @@ func _swing_net() -> void:
 	var rad := GameState.get_aquarium_net_radius() + 0.22
 	var best_f: Dictionary = {}
 	var best_d := rad
-	for f in _fish_list:
+	var reach_local := global_transform.affine_inverse() * reach_center
+	for fi in range(_fish_list.size()):
+		var f: Dictionary = _fish_list[fi]
 		if bool(f["caught"]):
 			continue
-		var fn: Node3D = f["node"]
-		var d := fn.global_position.distance_to(reach_center)
+		var d := _f_pos[fi].distance_to(reach_local)
 		if d < best_d:
 			best_d = d
 			best_f = f
 	if not best_f.is_empty():
-		best_f["caught"] = true
-		(best_f["node"] as Node3D).visible = false
+		best_f["caught"] = true # its MultiMesh slot is zeroed on the next buffer write
 		var s_idx: int = int(best_f["species_idx"])
 		_caught_fish.append(s_idx)
 		SoundManager.play_sfx("fish_catch", randf_range(0.96, 1.14), -2.5)
@@ -1631,85 +1765,155 @@ func _update_ladders_water_and_drip(delta: float) -> void:
 
 
 func _update_boids_fish_ai(delta: float) -> void:
-	"""3D Boids Schooling AI across the 2.5-story Main Aquarium + smooth S-wave tail undulation & banking!"""
+	"""Schooling for ~500 fish: per-school cohesion/alignment (O(n)) + spatial-grid separation,
+	then one MultiMesh buffer upload per species."""
 	var n_fish := _fish_list.size()
+	if n_fish == 0:
+		return
+	_fish_frame += 1
+
+	# 1. School centroids, headings & shared wander goals
+	for sc in _fish_schools:
+		sc["center"] = Vector3.ZERO
+		sc["avg_vel"] = Vector3.ZERO
+		sc["n"] = 0
 	for i in range(n_fish):
 		var f: Dictionary = _fish_list[i]
 		if bool(f["caught"]):
 			continue
-		var fn: Node3D = f["node"]
-		var pos := fn.position
-		var vel: Vector3 = f["vel"]
+		var sc: Dictionary = _fish_schools[int(f["school"])]
+		sc["center"] = (sc["center"] as Vector3) + _f_pos[i]
+		sc["avg_vel"] = (sc["avg_vel"] as Vector3) + _f_vel[i]
+		sc["n"] = int(sc["n"]) + 1
+	for sc in _fish_schools:
+		var n := int(sc["n"])
+		if n == 0:
+			continue
+		sc["center"] = (sc["center"] as Vector3) / float(n)
+		sc["avg_vel"] = (sc["avg_vel"] as Vector3) / float(n)
+		sc["goal_t"] = float(sc["goal_t"]) - delta
+		if float(sc["goal_t"]) <= 0.0 or (sc["center"] as Vector3).distance_to(sc["goal"]) < 1.2:
+			sc["goal_t"] = _rng.randf_range(4.0, 9.0)
+			sc["goal"] = Vector3(
+				_rng.randf_range(TANK_MIN_X + 1.4, TANK_MAX_X - 1.4),
+				clampf(float(sc["pref_y"]) + _rng.randf_range(-1.9, 1.9), TANK_FLOOR_Y + 0.9, TANK_WATER_Y - 0.8),
+				_rng.randf_range(TANK_MIN_Z + 1.2, TANK_MAX_Z - 1.2)
+			)
+
+	# 2. Separation via a uniform grid (linked lists in packed arrays). Half the fish refresh per frame.
+	var cs := SEP_CELL
+	var gx := int(ceil((TANK_MAX_X - TANK_MIN_X) / cs)) + 1
+	var gy := int(ceil((TANK_WATER_Y - TANK_FLOOR_Y) / cs)) + 1
+	var gz := int(ceil((TANK_MAX_Z - TANK_MIN_Z) / cs)) + 1
+	if _grid_head.size() != gx * gy * gz:
+		_grid_head.resize(gx * gy * gz)
+	_grid_head.fill(-1)
+	if _grid_next.size() != n_fish:
+		_grid_next.resize(n_fish)
+	var origin := Vector3(TANK_MIN_X, TANK_FLOOR_Y, TANK_MIN_Z)
+	var cell_of := PackedInt32Array()
+	cell_of.resize(n_fish)
+	for i in range(n_fish):
+		if bool(_fish_list[i]["caught"]):
+			cell_of[i] = -1
+			continue
+		var c := (_f_pos[i] - origin) / cs
+		var cx := clampi(int(c.x), 0, gx - 1)
+		var cy := clampi(int(c.y), 0, gy - 1)
+		var cz := clampi(int(c.z), 0, gz - 1)
+		var cell := (cz * gy + cy) * gx + cx
+		cell_of[i] = cell
+		_grid_next[i] = _grid_head[cell]
+		_grid_head[cell] = i
+	var r2 := SEP_RADIUS * SEP_RADIUS
+	var parity := _fish_frame & 1
+	for i in range(n_fish):
+		if (i & 1) != parity or cell_of[i] < 0:
+			continue
+		var pos := _f_pos[i]
+		var c := (pos - origin) / cs
+		var cx := clampi(int(c.x), 0, gx - 1)
+		var cy := clampi(int(c.y), 0, gy - 1)
+		var cz := clampi(int(c.z), 0, gz - 1)
+		var sep := Vector3.ZERO
+		for zz in range(maxi(0, cz - 1), mini(gz, cz + 2)):
+			for yy in range(maxi(0, cy - 1), mini(gy, cy + 2)):
+				var row := (zz * gy + yy) * gx
+				for xx in range(maxi(0, cx - 1), mini(gx, cx + 2)):
+					var j := _grid_head[row + xx]
+					while j >= 0:
+						if j != i:
+							var diff := pos - _f_pos[j]
+							var d2 := diff.length_squared()
+							if d2 < r2 and d2 > 0.0004:
+								var d := sqrt(d2)
+								sep += diff / d * ((SEP_RADIUS - d) * 2.4)
+						j = _grid_next[j]
+		_f_sep[i] = sep
+
+	# 3. Active pellet lures (one per species at most)
+	var lure := PackedVector3Array()
+	lure.resize(AquariumCatalog.FISH_SPECIES.size())
+	lure.fill(Vector3.INF)
+	for pel in _active_pellets:
+		var ps := int(pel["species_idx"])
+		if ps >= 0 and ps < lure.size() and lure[ps] == Vector3.INF:
+			lure[ps] = (pel["node"] as Node3D).position
+
+	# 4. Steer, move & orient every fish
+	var margin := 0.9
+	var k_turn := clampf(delta * 4.8, 0.0, 1.0)
+	var k_pitch := clampf(delta * 5.0, 0.0, 1.0)
+	var k_bank := clampf(delta * 6.0, 0.0, 1.0)
+	var k_bend := clampf(delta * 7.0, 0.0, 1.0)
+	var lo := Vector3(TANK_MIN_X + 0.42, TANK_FLOOR_Y + 0.35, TANK_MIN_Z + 0.42)
+	var hi := Vector3(TANK_MAX_X - 0.42, TANK_WATER_Y - 0.32, TANK_MAX_Z - 0.42)
+	# Fish give Alice a little personal space (and don't swim through the camera).
+	var alice_local := Vector3(1e6, 1e6, 1e6)
+	if _player != null and _player.is_underwater:
+		alice_local = global_transform.affine_inverse() * _player.camera.global_position
+	var shy2 := FISH_SHY_RADIUS * FISH_SHY_RADIUS
+	for i in range(n_fish):
+		var f: Dictionary = _fish_list[i]
+		if bool(f["caught"]):
+			continue
+		var pos := _f_pos[i]
+		var vel := _f_vel[i]
 		var s_idx: int = int(f["species_idx"])
+		var sc: Dictionary = _fish_schools[int(f["school"])]
 
 		# Occasional playful speed burst / hover cadence
-		f["burst_t"] = float(f["burst_t"]) - delta
-		if float(f["burst_t"]) <= 0.0:
-			f["burst_t"] = _rng.randf_range(1.8, 4.8)
+		var bt := float(f["burst_t"]) - delta
+		if bt <= 0.0:
+			bt = _rng.randf_range(1.8, 4.8)
 			f["burst_mult"] = _rng.randf_range(0.76, 1.38)
+		f["burst_t"] = bt
 		var cur_mult := lerpf(1.0, float(f["burst_mult"]), 0.65)
 
-		# Check active species Fish Pellet lure!
-		var lured_pos := Vector3.INF
-		for pel in _active_pellets:
-			if int(pel["species_idx"]) == s_idx:
-				lured_pos = (pel["node"] as Node3D).position
-				break
-
-		# Boids neighborhood: separation (all nearby fish) + cohesion & alignment (same species schoolmates!)
-		var sep_force := Vector3.ZERO
-		var coh_sum := Vector3.ZERO
-		var ali_sum := Vector3.ZERO
-		var school_cnt := 0
-
-		for j in range(n_fish):
-			if i == j:
-				continue
-			var fj: Dictionary = _fish_list[j]
-			if bool(fj["caught"]):
-				continue
-			var pj := (fj["node"] as Node3D).position
-			var diff := pos - pj
-			var d2 := diff.length_squared()
-			if d2 < 0.0004:
-				continue
-			if d2 < 0.85:
-				sep_force += diff.normalized() * ((0.92 - sqrt(d2)) * 2.2)
-			if int(fj["species_idx"]) == s_idx and d2 < 16.0:
-				coh_sum += pj
-				ali_sum += fj["vel"] as Vector3
-				school_cnt += 1
-
-		var steer := sep_force * 1.45
+		var steer := _f_sep[i] * 1.45
+		var lured_pos := lure[s_idx]
+		var phase := float(f["phase"])
 		if lured_pos != Vector3.INF:
 			# Excited circling feeding swarm around the tossed pellet!
-			var orbit := Vector3(cos(float(f["phase"]) * 0.35 + float(i)) * 0.38, sin(float(f["phase"]) * 0.45) * 0.16, sin(float(f["phase"]) * 0.35 + float(i)) * 0.38)
-			var to_pel := (lured_pos + orbit) - pos
-			steer += to_pel.normalized() * 3.8
+			var orbit := Vector3(cos(phase * 0.35 + float(i)) * 0.38, sin(phase * 0.45) * 0.16, sin(phase * 0.35 + float(i)) * 0.38)
+			steer += ((lured_pos + orbit) - pos).normalized() * 3.8
 			cur_mult = 1.55
 		else:
-			if school_cnt > 0:
-				var center := coh_sum / float(school_cnt)
-				var avg_vel := ali_sum / float(school_cnt)
-				steer += (center - pos).limit_length(1.0) * 0.85
-				steer += avg_vel.normalized() * 0.75
+			var center: Vector3 = sc["center"]
+			var avg_vel: Vector3 = sc["avg_vel"]
+			steer += (center - pos).limit_length(1.0) * 0.75
+			if avg_vel.length_squared() > 0.0001:
+				steer += avg_vel.normalized() * 0.8
+			steer += (((sc["goal"] as Vector3) + (f["offset"] as Vector3)) - pos).limit_length(1.0) * 1.1
 
-			# Gentle 3D wander goal biased toward species' preferred depth stratum
-			f["wander_t"] = float(f["wander_t"]) - delta
-			var wgoal: Vector3 = f["wander_goal"]
-			if float(f["wander_t"]) <= 0.0 or pos.distance_to(wgoal) < 0.75:
-				f["wander_t"] = _rng.randf_range(2.6, 5.8)
-				var py := clampf(float(f["pref_y"]) + _rng.randf_range(-1.85, 1.85), TANK_FLOOR_Y + 0.65, TANK_WATER_Y - 0.60)
-				wgoal = Vector3(
-					_rng.randf_range(TANK_MIN_X + 0.95, TANK_MAX_X - 0.95),
-					py,
-					_rng.randf_range(TANK_MIN_Z + 0.95, TANK_MAX_Z - 0.95)
-				)
-				f["wander_goal"] = wgoal
-			steer += (wgoal - pos).normalized() * 1.15
+		var away := pos - alice_local
+		var ad2 := away.length_squared()
+		if ad2 < shy2 and ad2 > 0.0001:
+			var ad := sqrt(ad2)
+			steer += away / ad * ((FISH_SHY_RADIUS - ad) * 6.0)
+			cur_mult = maxf(cur_mult, 1.35)
 
-		# Smooth soft tank-wall & surface/floor boundary avoidance
-		var margin := 0.95
+		# Soft tank-wall & surface/floor avoidance
 		if pos.x < TANK_MIN_X + margin:
 			steer.x += (TANK_MIN_X + margin - pos.x) * 4.2
 		elif pos.x > TANK_MAX_X - margin:
@@ -1723,42 +1927,38 @@ func _update_boids_fish_ai(delta: float) -> void:
 		elif pos.y > TANK_WATER_Y - 0.65:
 			steer.y -= (pos.y - (TANK_WATER_Y - 0.65)) * 4.5
 
-		# Dampen excessive vertical dive angles so fish cruise gracefully horizontally
+		# Dampen steep dives so fish cruise mostly horizontally
 		steer.y *= 0.68
 		var target_spd := float(f["base_speed"]) * cur_mult
 		vel = (vel + steer * delta * 2.6).limit_length(target_spd * 1.25)
-		if vel.length() < target_spd * 0.55:
-			vel = vel.normalized() * (target_spd * 0.55) if vel.length_squared() > 0.001 else Vector3(0, 0, -target_spd)
+		var spd := vel.length()
+		if spd < target_spd * 0.55:
+			vel = vel / spd * (target_spd * 0.55) if spd > 0.03 else Vector3(0, 0, -target_spd)
+		pos = (pos + vel * delta).clamp(lo, hi)
+		_f_pos[i] = pos
+		_f_vel[i] = vel
 
-		pos = (pos + vel * delta).clamp(
-			Vector3(TANK_MIN_X + 0.42, TANK_FLOOR_Y + 0.35, TANK_MIN_Z + 0.42),
-			Vector3(TANK_MAX_X - 0.42, TANK_WATER_Y - 0.32, TANK_MAX_Z - 0.42)
-		)
-		fn.position = pos
-		f["vel"] = vel
-
-		# Smooth 3D Yaw, Pitch & Turn-Banking + live S-wave tail undulation shader!
+		# Yaw, pitch & turn-banking + S-wave tail undulation (fed to the shader via custom data)
 		var spd_now := vel.length()
-		f["phase"] = float(f["phase"]) + delta * (4.6 + spd_now * 4.2)
+		phase = fposmod(phase + delta * (4.6 + spd_now * 4.2), 4.0 * PI)
+		f["phase"] = phase
 		var dir := vel / maxf(0.01, spd_now)
+		var rot := _f_rot[i]
 		var tyaw := atan2(-dir.x, -dir.z)
-		var yaw_err := angle_difference(fn.rotation.y, tyaw)
-		fn.rotation.y = lerp_angle(fn.rotation.y, tyaw, clampf(delta * 4.8, 0.0, 1.0))
-
+		var yaw_err := angle_difference(rot.y, tyaw)
+		rot.y = lerp_angle(rot.y, tyaw, k_turn)
 		var horiz_l := maxf(0.05, Vector2(dir.x, dir.z).length())
-		var tpitch := clampf(atan2(dir.y, horiz_l), -0.46, 0.46)
-		fn.rotation.x = lerpf(fn.rotation.x, tpitch, clampf(delta * 5.0, 0.0, 1.0))
+		rot.x = lerpf(rot.x, clampf(atan2(dir.y, horiz_l), -0.46, 0.46), k_pitch)
+		rot.z = lerpf(rot.z, clampf(-yaw_err * 0.52, -0.38, 0.38), k_bank)
+		_f_rot[i] = rot
+		f["turn_bend"] = lerpf(float(f["turn_bend"]), clampf(yaw_err * 0.9, -1.0, 1.0), k_bend)
+		f["amp"] = 0.028 + clampf(spd_now * 0.012, 0.0, 0.032)
 
-		var target_bank := clampf(-yaw_err * 0.52, -0.38, 0.38)
-		fn.rotation.z = lerpf(fn.rotation.z, target_bank, clampf(delta * 6.0, 0.0, 1.0))
-		var tbend := lerpf(float(f["turn_bend"]), clampf(yaw_err * 0.9, -1.0, 1.0), clampf(delta * 7.0, 0.0, 1.0))
-		f["turn_bend"] = tbend
+	_write_fish_buffers()
 
-		var smat: ShaderMaterial = f["mat"]
-		if smat != null:
-			smat.set_shader_parameter("swim_phase", float(f["phase"]))
-			smat.set_shader_parameter("swim_amp", 0.028 + clampf(spd_now * 0.012, 0.0, 0.032))
-			smat.set_shader_parameter("turn_bend", tbend)
+
+func fish_world_position(i: int) -> Vector3:
+	return global_transform * _f_pos[i]
 
 
 func _process(delta: float) -> void:

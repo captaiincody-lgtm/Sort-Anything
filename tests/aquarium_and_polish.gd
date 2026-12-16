@@ -102,9 +102,16 @@ func _process(_delta: float) -> void:
 		if _aquarium.TANK_WATER_Y < 7.5:
 			_fail("Main aquarium should be ~2.5 stories tall")
 			return
-		if _aquarium._fish_list.size() != 50 or _aquarium._exhibit_tanks.size() != 10:
-			_fail("Expected 50 schooling fish and 10 exhibit aquariums")
+		if _aquarium._fish_list.size() != 500 or _aquarium._exhibit_tanks.size() != 10:
+			_fail("Expected 500 schooling fish and 10 exhibit aquariums")
 			return
+		if _aquarium._species_mm.size() != 10 or _aquarium.get_children().filter(func(c): return c is MultiMeshInstance3D).size() != 20:
+			_fail("Expected one body + one eyes MultiMesh per species")
+			return
+		var bt0 := Time.get_ticks_usec()
+		for _k in 10:
+			_aquarium._update_boids_fish_ai(0.016)
+		print("  500-fish schooling update: %.2f ms/frame" % ((Time.get_ticks_usec() - bt0) / 10000.0))
 
 		var p: FirstPersonController = _aquarium._player
 		# Exterior ladder check
@@ -121,6 +128,44 @@ func _process(_delta: float) -> void:
 		if not p.is_underwater or p._alice_avatar._swim_blend <= 0.2:
 			_fail("Underwater swimming posture or swim animation blend did not activate")
 			return
+		if p._alice_avatar._arms.layers != 2:
+			_fail("Swimming should be hands-free (arms hidden from the first-person camera)")
+			return
+
+		# Net catch: put a fish right in front of the net and scoop it, then deposit it in an exhibit.
+		var cam := p.camera
+		var reach := _aquarium.global_transform.affine_inverse() * (cam.global_position - cam.global_basis.z * 1.65)
+		_aquarium._f_pos[0] = reach
+		var s0 := int(_aquarium._fish_list[0]["species_idx"])
+		_aquarium._swing_net()
+		if _aquarium._caught_fish.size() != 1 or not bool(_aquarium._fish_list[0]["caught"]):
+			_fail("Net swing did not catch the fish in front of Alice")
+			return
+		var d0 := GameState.aquarium_doubloons
+		# Depositing saves the game, so keep the player's real save file untouched.
+		var had_save := FileAccess.file_exists(GameState.SAVE_PATH)
+		var save_bytes := FileAccess.get_file_as_bytes(GameState.SAVE_PATH) if had_save else PackedByteArray()
+		var room_state_before: Dictionary = GameState.aquarium_room_state.duplicate(true)
+		_aquarium._deposit_into_exhibit(0)
+		if had_save:
+			var wf := FileAccess.open(GameState.SAVE_PATH, FileAccess.WRITE)
+			wf.store_buffer(save_bytes)
+			wf.close()
+		else:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.SAVE_PATH))
+		GameState.aquarium_room_state = room_state_before
+		var paid := GameState.aquarium_doubloons - d0
+		GameState.aquarium_doubloons = d0
+		var et0: Dictionary = _aquarium._exhibit_tanks[0]
+		if int(et0["species_idx"]) != s0 or int(et0["count"]) != 1 or paid <= 0:
+			_fail("Depositing the caught fish did not claim the exhibit / pay out")
+			return
+		et0["count"] = AquariumCatalog.FISH_PER_SPECIES - 1
+		for _k in 30:
+			_aquarium._spawn_exhibit_swimmer(et0)
+		if (et0["swimmers"] as Array).size() > _aquarium.EXHIBIT_VISIBLE_MAX:
+			_fail("Wall exhibits should cap how many fish they draw")
+			return
 
 		# Interior exit ladder inside tank!
 		p.global_position = Vector3(5.40, 5.0, _aquarium.TANK_MAX_Z - 0.55)
@@ -136,7 +181,7 @@ func _process(_delta: float) -> void:
 			_fail("5-second post-swim water drip did not trigger when climbing out")
 			return
 
-		print("PASS 6: 2.5-Story Mermaid Aquarium, Exterior & Interior Ladders, Swimming Animation, Splash, 5s Water Drip & 50 Boid Fish verified!")
+		print("PASS 6: 2.5-Story Mermaid Aquarium, Exterior & Interior Ladders, Swimming Animation, Splash, 5s Water Drip, hands-free swim, net catch & 500 Boid Fish verified!")
 		_aquarium.queue_free()
 		print("=== ALL REGRESSION TESTS PASSED (0 ERRORS)! ===")
 		get_tree().quit(0)

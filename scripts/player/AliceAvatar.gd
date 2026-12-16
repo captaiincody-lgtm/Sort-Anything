@@ -5,7 +5,7 @@ extends Node3D
 ##   1. Base layer   – procedural standing body (AliceLocomotion: 8-way walk/jog/run, crouch-walk,
 ##                     jumps & landings, idle stance) or an authored clip (BedSit, BedLay, Chair,
 ##                     Puzzle, Kneel), cross-faded by weight.
-##   2. Overrides    – prone forearm-crawl & breaststroke swimming.
+##   2. Overrides    – prone forearm-crawl & hands-free flutter-kick swimming.
 ##   3. Mannerisms   – AliceBehavior: mirror faces, nail checks, crossed arms, stretches, sneezes,
 ##                     bed-sit fidgets… (arm IK, spine & head offsets, facial expression).
 ##   4. Look         – head/eyes follow the camera, or hold eye contact with her reflection.
@@ -29,11 +29,11 @@ const ORIGINAL_BONE_COUNT := 23
 const MIRROR_HEAD_YAW_LIMIT := 1.30   # chest + neck + head together (rad)
 const MIRROR_EYE_YAW_LIMIT := 0.32
 
-# Exact FK-verified anatomical prone forearm-crawl & breaststroke swimming poses (rest-relative quaternions).
+# Exact FK-verified anatomical prone forearm-crawl poses + the swimming glide torso (rest-relative quaternions).
 # - Prone: pelvis, thighs, shins & plantarflexed feet rest cleanly ON TOP of the floor (min_y > 0, ZERO clipping!),
 #   forearms extend forward in 1st-person view with FLAT PALMS resting on the floor (manicure normals pointing UP +Y)
 #   and gentle < 16-deg natural wrist angle (zero twist/fold).
-# - Swimming: 3-phase breaststroke paddle (glide -> wide water-push sweep -> chest recovery) + continuous flutter kick!
+# - Swimming: hands-free streamlined glide (SWIM_GLIDE torso) + procedural flutter kick (_apply_swim_kick).
 const PRONE_BONES := [
 	"Hips", "Clavicle.L", "Clavicle.R",
 	"Spine", "Chest", "Neck", "Head",
@@ -42,6 +42,8 @@ const PRONE_BONES := [
 	"Thigh.L", "Shin.L", "Foot.L",
 	"Thigh.R", "Shin.R", "Foot.R",
 ]
+
+const SWIM_TORSO := ["Spine", "Chest", "Neck", "Head"]
 
 const PRONE_IDLE: Dictionary = {
 	"Hips": Quaternion(+0.00000, +0.00000, +0.00000, +1.00000),
@@ -131,50 +133,6 @@ const SWIM_GLIDE: Dictionary = {
 	"Foot.R": Quaternion(+0.27155, +0.00000, +0.00000, +0.96243),
 }
 
-const SWIM_SWEEP: Dictionary = {
-	"Hips": Quaternion(+0.00000, +0.00000, +0.00000, +1.00000),
-	"Clavicle.L": Quaternion(+0.00000, +0.00000, +0.00000, +1.00000),
-	"Clavicle.R": Quaternion(+0.00000, +0.00000, +0.00000, +1.00000),
-	"Spine": Quaternion(-0.06994, +0.00000, +0.00000, +0.99755),
-	"Chest": Quaternion(-0.08988, +0.00000, +0.00000, +0.99595),
-	"Neck": Quaternion(-0.15932, +0.00000, +0.00000, +0.98723),
-	"Head": Quaternion(-0.22798, +0.00000, +0.00000, +0.97367),
-	"UpperArm.L": Quaternion(+0.17300, -0.13029, -0.86531, +0.45204),
-	"Forearm.L": Quaternion(-0.14100, +0.13910, +0.02058, +0.97997),
-	"Hand.L": Quaternion(-0.17316, +0.05535, -0.05138, +0.98199),
-	"UpperArm.R": Quaternion(+0.17300, +0.13029, +0.86531, +0.45204),
-	"Forearm.R": Quaternion(-0.14100, -0.13910, -0.02058, +0.97997),
-	"Hand.R": Quaternion(-0.17316, -0.05535, +0.05138, +0.98199),
-	"Thigh.L": Quaternion(-0.08985, -0.00225, -0.02490, +0.99564),
-	"Shin.L": Quaternion(+0.12567, +0.00000, +0.00000, +0.99207),
-	"Foot.L": Quaternion(+0.27155, +0.00000, +0.00000, +0.96243),
-	"Thigh.R": Quaternion(+0.08985, -0.00225, +0.02490, +0.99564),
-	"Shin.R": Quaternion(+0.02500, +0.00000, +0.00000, +0.99969),
-	"Foot.R": Quaternion(+0.27155, +0.00000, +0.00000, +0.96243),
-}
-
-const SWIM_RECOVER: Dictionary = {
-	"Hips": Quaternion(+0.00000, +0.00000, +0.00000, +1.00000),
-	"Clavicle.L": Quaternion(+0.00000, +0.00000, +0.00000, +1.00000),
-	"Clavicle.R": Quaternion(+0.00000, +0.00000, +0.00000, +1.00000),
-	"Spine": Quaternion(-0.06994, +0.00000, +0.00000, +0.99755),
-	"Chest": Quaternion(-0.08988, +0.00000, +0.00000, +0.99595),
-	"Neck": Quaternion(-0.15932, +0.00000, +0.00000, +0.98723),
-	"Head": Quaternion(-0.22798, +0.00000, +0.00000, +0.97367),
-	"UpperArm.L": Quaternion(+0.16835, -0.09936, -0.85898, +0.47322),
-	"Forearm.L": Quaternion(-0.27868, +0.10311, -0.57102, +0.76527),
-	"Hand.L": Quaternion(-0.02749, +0.09002, +0.16580, +0.98166),
-	"UpperArm.R": Quaternion(+0.16835, +0.09936, +0.85898, +0.47322),
-	"Forearm.R": Quaternion(-0.27868, -0.10311, +0.57102, +0.76527),
-	"Hand.R": Quaternion(-0.02749, -0.09002, -0.16580, +0.98166),
-	"Thigh.L": Quaternion(+0.01999, +0.00050, -0.02499, +0.99949),
-	"Shin.L": Quaternion(+0.02500, +0.00000, +0.00000, +0.99969),
-	"Foot.L": Quaternion(+0.27155, +0.00000, +0.00000, +0.96243),
-	"Thigh.R": Quaternion(-0.01999, +0.00050, +0.02499, +0.99949),
-	"Shin.R": Quaternion(+0.02800, +0.00000, +0.00000, +0.99961),
-	"Foot.R": Quaternion(+0.27155, +0.00000, +0.00000, +0.96243),
-}
-
 var _model: Node3D
 var _animator: AnimationPlayer
 var _arms: GeometryInstance3D
@@ -202,7 +160,9 @@ var _sleeves: GeometryInstance3D
 var _crawl_t := 0.0
 var _crawl_amp := 0.0
 var _prone_blend := 0.0
-var _swim_t := 0.0
+var _swim_t := 0.0       # slow buoyant bob clock
+var _kick_t := 0.0       # flutter-kick clock
+var _swim_move := 0.0    # 0 = hovering / treading, 1 = cruising
 var _swim_blend := 0.0
 var _bone_prev_poses: Dictionary = {} # bone_idx -> Quaternion before override
 var _mirror_yaw := 0.0
@@ -414,42 +374,14 @@ func _update_posture(posture: String, weight: float, phase: float = 0.0) -> void
 			offset = hips - HIP_PIVOT.rotated(Vector3.RIGHT, angle)
 			roll = sin(phase) * 0.035 * _crawl_amp
 		"swimming":
-			# Graceful forward-pitched breaststroke swim alignment with gentle buoyant water bob & roll!
-			angle = -1.16 + sin(phase) * 0.055
-			var hips := Vector3(0.0, (0.58 + sin(phase) * 0.025) * hip_ratio, 0.36 * hip_ratio)
+			# Streamlined glide: nearly flat while cruising, more upright & bobbing while she hovers.
+			angle = lerpf(-0.92, -1.24, _swim_move) + sin(phase) * lerpf(0.035, 0.018, _swim_move)
+			var hips := Vector3(0.0, (0.58 + sin(phase) * lerpf(0.018, 0.008, _swim_move)) * hip_ratio, 0.36 * hip_ratio)
 			offset = hips - HIP_PIVOT.rotated(Vector3.RIGHT, angle)
-			roll = sin(phase * 0.5) * 0.04
+			roll = sin(phase * 0.5) * 0.03
 	position = position.lerp(offset, weight)
 	rotation.x = lerpf(rotation.x, angle, weight)
 	rotation.z = lerpf(rotation.z, roll, weight)
-
-
-func _sample_swim_pose(bname: String, cyc: float, flutter_t: float) -> Quaternion:
-	# cyc in [0, 1): 0.00..0.38 = GLIDE -> SWEEP (power water-push!), 0.38..0.72 = SWEEP -> RECOVER, 0.72..1.00 = RECOVER -> GLIDE!
-	var q_base: Quaternion
-	var q_glide := (SWIM_GLIDE[bname] as Quaternion).normalized()
-	var q_sweep := (SWIM_SWEEP[bname] as Quaternion).normalized()
-	var q_recov := (SWIM_RECOVER[bname] as Quaternion).normalized()
-	if cyc < 0.38:
-		var u := smoothstep(0.0, 1.0, cyc / 0.38)
-		q_base = q_glide.slerp(q_sweep, u)
-	elif cyc < 0.72:
-		var u := smoothstep(0.0, 1.0, (cyc - 0.38) / 0.34)
-		q_base = q_sweep.slerp(q_recov, u)
-	else:
-		var u := smoothstep(0.0, 1.0, (cyc - 0.72) / 0.28)
-		q_base = q_recov.slerp(q_glide, u)
-
-	# Layer lively alternating flutter-kick on thighs & shins!
-	if bname == "Thigh.L":
-		q_base = (q_base * Quaternion.from_euler(Vector3(sin(flutter_t) * 0.14, 0.0, 0.0))).normalized()
-	elif bname == "Thigh.R":
-		q_base = (q_base * Quaternion.from_euler(Vector3(-sin(flutter_t) * 0.14, 0.0, 0.0))).normalized()
-	elif bname == "Shin.L":
-		q_base = (q_base * Quaternion.from_euler(Vector3(maxf(0.0, -cos(flutter_t)) * 0.18, 0.0, 0.0))).normalized()
-	elif bname == "Shin.R":
-		q_base = (q_base * Quaternion.from_euler(Vector3(maxf(0.0, cos(flutter_t)) * 0.18, 0.0, 0.0))).normalized()
-	return q_base
 
 
 func update_pose(
@@ -460,14 +392,18 @@ func update_pose(
 	var dt := clampf(delta, 0.0005, 0.1)
 	var is_prone_posture := (posture == "prone_crawl")
 	var is_swim_posture := (posture == "swimming")
-	# Show Alice's arms & sleeves in 1st-person POV when crawling prone or swimming so her flat palms / breaststroke strokes are visible!
-	_arms.layers = 3 if (show_arms or is_prone_posture or is_swim_posture) else 2
+	# Show Alice's arms & sleeves in 1st-person POV when crawling prone so her flat palms are visible.
+	# Swimming is a hands-free mermaid glide: arms stay at her sides and out of the first-person view.
+	_arms.layers = 3 if ((show_arms and not is_swim_posture) or is_prone_posture) else 2
 	if _sleeves:
 		_sleeves.layers = _arms.layers
 	if is_prone_posture and moving:
 		_crawl_t += delta * 5.8
 	if is_swim_posture:
-		_swim_t += delta * (3.25 if moving else 1.35)
+		var swim_spd := local_velocity.length()
+		_swim_move = AliceRig.damp(_swim_move, clampf(maxf(0.55 if moving else 0.0, swim_spd / 4.2), 0.0, 1.0), 3.0, maxf(delta, 0.0005))
+		_swim_t += delta * lerpf(1.1, 1.7, _swim_move)
+		_kick_t += delta * TAU * lerpf(0.75, 1.75 + 0.45 * clampf(swim_spd / 4.2 - 1.0, 0.0, 1.0), _swim_move)
 	_crawl_amp = lerpf(_crawl_amp, 1.0 if (is_prone_posture and moving) else 0.0, clampf(delta * 8.0, 0.0, 1.0))
 	var instant := 1.0 if _first_frame else clampf(delta * 12.0, 0.0, 1.0)
 	_prone_blend = lerpf(_prone_blend, 1.0 if is_prone_posture else 0.0, instant)
@@ -636,17 +572,18 @@ func update_pose(
 		_apply_crawl_legs(c_phase, pb)
 	elif _swim_blend > 0.01:
 		var sb := _swim_blend
-		var cyc := fposmod(_swim_t / TAU, 1.0)
-		var flutter_t := _swim_t * 2.3
 		for bname in PRONE_BONES:
 			var bidx: int = int(_bone_indices.get(bname, -1))
 			if bidx < 0:
 				continue
-			var q_target := _sample_swim_pose(bname, cyc, flutter_t)
+			# Torso keeps the glide arch (head lifted to see ahead); arms & legs start from rest
+			# (arms hanging along her sides) and the kick is layered on procedurally below.
+			var q_target: Quaternion = (SWIM_GLIDE[bname] as Quaternion).normalized() if SWIM_TORSO.has(bname) else Quaternion.IDENTITY
 			if bname == "Head":
 				var extra_pitch := clampf(-look_pitch * 0.36, -0.32, 0.34)
 				q_target = (q_target * Quaternion.from_euler(Vector3(extra_pitch, 0.0, 0.0))).normalized()
 			_apply_bone_override(bidx, q_target, true, sb)
+		_apply_swim_kick(sb)
 	else:
 		if behavior:
 			behavior.apply_body()
@@ -673,6 +610,7 @@ func update_pose(
 
 	# ── hair & skirt springs (last, after the body is final) ──
 	if hair:
+		hair.underwater = _swim_blend
 		hair.update(dt, _skeleton.global_transform, ctrl as Node3D)
 	_first_frame = false
 
@@ -697,6 +635,44 @@ func _apply_look(look_pitch: float, posture: String, dt: float) -> void:
 	rig.rotate(neck, Vector3.RIGHT, _look_pitch * 0.38, chest)
 	rig.rotate(head, Vector3.UP, _look_yaw * (1.0 - chest_share - 0.36), neck)
 	rig.rotate(head, Vector3.RIGHT, _look_pitch * 0.62, head)
+
+
+func _apply_swim_kick(w: float) -> void:
+	"""Hands-free mermaid swim: arms rest along her sides, legs do a relaxed flutter kick
+	(whip from the hip, soft knees, pointed toes) and the body rolls gently with each beat."""
+	var hips := rig.b("Hips")
+	var chest := rig.b("Chest")
+	var move := _swim_move
+	var amp := lerpf(0.13, 0.30, move)
+	for side in [1.0, -1.0]:
+		var ph: float = _kick_t + (0.0 if side > 0 else PI)
+		var s := sin(ph)
+		var c := cos(ph)
+		# legs
+		var th := rig.b("Thigh.L" if side > 0 else "Thigh.R")
+		var sh := rig.b("Shin.L" if side > 0 else "Shin.R")
+		var ft := rig.b("Foot.L" if side > 0 else "Foot.R")
+		rig.rotate(th, Vector3.RIGHT, -(0.06 + amp * s) * w, hips)        # hip drives the beat
+		rig.rotate(th, Vector3.BACK, -side * 0.035 * w, hips)               # knees close together
+		rig.rotate(th, Vector3.UP, side * 0.07 * w, th)                     # slight pigeon-toe
+		var knee := 0.08 + amp * 1.25 * smoothstep(0.0, 1.0, maxf(0.0, -c)) # bends on the up-beat, whips straight on the down-beat
+		rig.rotate(sh, Vector3.RIGHT, knee * w, th)
+		rig.rotate(ft, Vector3.RIGHT, (0.85 + 0.16 * c) * w, sh)           # pointed toes, ankle flops with the water
+		# arms: relaxed along her sides, drifting a touch with the roll
+		var ua := rig.b("UpperArm.L" if side > 0 else "UpperArm.R")
+		var fa := rig.b("Forearm.L" if side > 0 else "Forearm.R")
+		var ha := rig.b("Hand.L" if side > 0 else "Hand.R")
+		rig.rotate(ua, Vector3.RIGHT, (0.10 + 0.04 * move) * w, chest)      # trail slightly back
+		rig.rotate(ua, Vector3.BACK, side * (0.09 + 0.025 * sin(_swim_t + side)) * w, chest)
+		rig.rotate(ua, Vector3.UP, side * 0.10 * w, chest)                  # palms toward her thighs
+		rig.rotate(fa, Vector3.RIGHT, -(0.16 + 0.04 * sin(_swim_t * 1.3 + side)) * w, ua)
+		rig.rotate(ha, Vector3.RIGHT, -0.10 * w, fa)
+	# body: a little roll & undulation travelling up from the hips
+	var beat := sin(_kick_t)
+	rig.rotate(hips, Vector3.BACK, beat * lerpf(0.025, 0.05, move) * w)
+	rig.rotate(rig.b("Spine"), Vector3.BACK, -beat * lerpf(0.015, 0.03, move) * w, hips)
+	rig.rotate(rig.b("Spine"), Vector3.RIGHT, sin(_kick_t * 2.0 - 0.8) * 0.018 * move * w, hips)
+	rig.rotate(rig.b("Chest"), Vector3.RIGHT, -sin(_kick_t * 2.0 - 1.4) * 0.012 * move * w, rig.b("Spine"))
 
 
 func _apply_crawl_legs(c_phase: float, w: float) -> void:

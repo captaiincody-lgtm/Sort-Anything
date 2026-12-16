@@ -23,6 +23,8 @@ var _ok := false
 var _first := true
 var _last_head := Vector3.ZERO
 var stiffness_mult := 1.0
+var underwater := 0.0       # 0..1: hair turns buoyant, floats and drifts instead of hanging
+var _float_t := 0.0
 
 
 func _az(p: Vector3) -> float:
@@ -249,8 +251,10 @@ func update(dt: float, skel_xf: Transform3D, ctrl: Node3D) -> void:
 		_first = false
 	_last_head = head_xf.origin
 	var floor_y := ctrl.global_position.y + 0.02 if ctrl else -1000.0
-	var grav := Vector3(0, -9.8, 0) * 0.85 * dt * dt
-	var damping := pow(0.86, dt * 60.0)
+	var uw := clampf(underwater, 0.0, 1.0)
+	_float_t += dt
+	var grav := Vector3(0, lerpf(-9.8 * 0.85, 0.35, uw), 0) * dt * dt
+	var damping := pow(lerpf(0.86, 0.83, uw), dt * 60.0)
 
 	# world-space colliders for this frame
 	var cols: Array = []
@@ -275,8 +279,13 @@ func update(dt: float, skel_xf: Transform3D, ctrl: Node3D) -> void:
 			# each segment hangs more and more under gravity, so tilting her head lets the hair fall.
 			var u := float(k - 1) / maxf(1.0, n - 2)
 			var style_dir := (hb * ((rel[k] as Vector3) - (rel[k - 1] as Vector3))).normalized()
-			var hang := lerpf(0.25, 0.8, u)
+			var hang := lerpf(0.25, 0.8, u) * (1.0 - uw)
 			var seg_dir := style_dir.lerp(Vector3.DOWN, hang).normalized()
+			if uw > 0.0:
+				# slow underwater sway, stronger toward the tips
+				var az := float(ch["az"])
+				var sway := Vector3(sin(_float_t * 1.1 + az * 0.05 + k * 0.7), sin(_float_t * 0.8 + az * 0.03 + k) * 0.6, cos(_float_t * 0.9 + k * 0.5))
+				seg_dir = (seg_dir + sway * 0.35 * u * uw).normalized()
 			var target: Vector3 = (p[k - 1] as Vector3) + seg_dir * float(bl[k - 1]["len"])
 			var stiff := lerpf(0.24, 0.09, u) * stiffness_mult
 			var s_eff := 1.0 - pow(1.0 - stiff, dt * 60.0)
@@ -300,7 +309,7 @@ func update(dt: float, skel_xf: Transform3D, ctrl: Node3D) -> void:
 					var ol := off.length()
 					if ol < r and ol > 0.0001:
 						b = cc + off * (r / ol)
-				if b.y < floor_y:
+				if b.y < floor_y and uw < 0.5:
 					b.y = floor_y
 				p[k] = b
 

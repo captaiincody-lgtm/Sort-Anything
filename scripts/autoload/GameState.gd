@@ -183,7 +183,7 @@ const AQUARIUM_UPGRADE_DEFS: Dictionary = {
 		"desc": "Carry more caught fish at once before depositing them into exhibit tanks.",
 		"max": 3,
 		"costs": [75, 175, 320],
-		"values_label": ["4 fish", "6 fish", "8 fish", "10 fish"],
+		"values_label": ["10 fish", "15 fish", "20 fish", "25 fish"],
 	},
 }
 
@@ -709,7 +709,7 @@ func get_aquarium_swim_mult() -> float:
 
 
 func get_aquarium_basket_cap() -> int:
-	return 4 + int(aquarium_upgrades.get("net_basket", 0)) * 2
+	return 10 + int(aquarium_upgrades.get("net_basket", 0)) * 5
 
 
 func is_room_completed(room_id: String) -> bool:
