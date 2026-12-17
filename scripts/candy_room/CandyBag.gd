@@ -29,8 +29,8 @@ func setup(idx: int, theme: String) -> void:
 	col.position = Vector3(0.0, 0.46, 0.0)
 	add_child(col)
 
-	var model_path := "res://assets/models/props/%s.glb" % theme
-	_visual = AssetHelper.instantiate_glb(model_path, Vector3(1.12, 1.05, 1.12))
+	_visual = Hallows.piece(theme)
+	_visual.scale = Vector3(1.12,1.05,1.12)
 	add_child(_visual)
 
 	# Dynamic packed candy-mosaic inner bed sitting snugly below the real 3D candies so ZERO dark gaps show!

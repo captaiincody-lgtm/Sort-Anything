@@ -459,12 +459,11 @@ func _build_carried_jar_viewmodel() -> void:
 	_carried_jar_pivot.visible = false
 	camera.add_child(_carried_jar_pivot)
 
-	var jglass := AssetHelper.instantiate_glb("res://assets/models/props/candy_jar.glb", Vector3.ONE)
 	var gmat := StandardMaterial3D.new()
 	gmat.albedo_color = Color(0.85, 0.95, 1.0, 0.28)
 	gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	gmat.roughness = 0.08
-	_apply_mat_recursive(jglass, gmat)
+	var jglass := Hallows.glass(gmat)
 	_carried_jar_pivot.add_child(jglass)
 
 	_carried_jar_fill = MeshInstance3D.new()
@@ -479,7 +478,7 @@ func _build_carried_jar_viewmodel() -> void:
 	_carried_jar_fill.position = Vector3(0.0, 0.25, 0.0)
 	_carried_jar_pivot.add_child(_carried_jar_fill)
 
-	_carried_jar_lid = AssetHelper.instantiate_glb("res://assets/models/props/jar_lid.glb", Vector3.ONE)
+	_carried_jar_lid = Hallows.piece("lid")
 	_carried_jar_lid.position = Vector3(0.0, 0.54, 0.0)
 	_carried_jar_pivot.add_child(_carried_jar_lid)
 
@@ -550,13 +549,6 @@ func _build_golden_bar_eat_rig() -> void:
 	bm.material = bmat
 	_eat_crumbs.mesh = bm
 	_eat_pivot.add_child(_eat_crumbs)
-
-
-func _apply_mat_recursive(node: Node, mat: Material) -> void:
-	if node is MeshInstance3D:
-		(node as MeshInstance3D).material_override = mat
-	for c in node.get_children():
-		_apply_mat_recursive(c, mat)
 
 
 func set_title_screen_mode(active: bool) -> void:

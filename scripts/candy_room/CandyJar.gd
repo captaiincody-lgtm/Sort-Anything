@@ -56,17 +56,16 @@ func setup(idx: int, world_labels: WorldLabelOverlay = null) -> void:
 	add_child(_collider)
 
 	# Clear shiny glass apothecary jar from Blender!
-	_jar_visual = AssetHelper.instantiate_glb("res://assets/models/props/candy_jar.glb", Vector3.ONE)
 	_glass_mat = StandardMaterial3D.new()
-	_glass_mat.albedo_color = Color(0.84, 0.94, 1.0, 0.24)
+	_glass_mat.albedo_color = Color(0.57, 0.85, 0.96, 0.115)
 	_glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_glass_mat.roughness = 0.08
 	_glass_mat.metallic = 0.06
 	_glass_mat.rim_enabled = true
-	_glass_mat.rim = 0.7
+	_glass_mat.rim = 0.28
 	_glass_mat.rim_tint = 0.4
 	_glass_mat.cull_mode = BaseMaterial3D.CULL_BACK
-	_apply_glass_recursive(_jar_visual)
+	_jar_visual = Hallows.glass(_glass_mat)
 	add_child(_jar_visual)
 
 	# Subtle colored core cylinder inside jar that rises gently with fill level so jars look lush & overflowing!
@@ -87,7 +86,7 @@ func setup(idx: int, world_labels: WorldLabelOverlay = null) -> void:
 	add_child(_fill_core)
 
 	# Vintage Brass & Cork Lid (hidden until 100% full!)
-	_lid_visual = AssetHelper.instantiate_glb("res://assets/models/props/jar_lid.glb", Vector3.ONE)
+	_lid_visual = Hallows.piece("lid")
 	_lid_visual.position = Vector3(0.0, _lid_rest_y + 0.4, 0.0)
 	_lid_visual.visible = false
 	add_child(_lid_visual)
@@ -254,15 +253,6 @@ func _set_match_color(col: Color) -> void:
 		var rm := _match_base_ring.material_override as StandardMaterial3D
 		rm.albedo_color = Color(bright.r, bright.g, bright.b, 0.90)
 		rm.emission = bright
-
-
-func _apply_glass_recursive(node: Node) -> void:
-	if node is MeshInstance3D:
-		var mi := node as MeshInstance3D
-		mi.material_override = _glass_mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for c in node.get_children():
-		_apply_glass_recursive(c)
 
 
 func assign_type(type_idx: int) -> void:

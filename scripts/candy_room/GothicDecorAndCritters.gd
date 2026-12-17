@@ -59,14 +59,6 @@ func setup(candy_mgr: CandyManager, world_labels: WorldLabelOverlay = null, play
 
 
 func _build_spiderwebs() -> void:
-	var web_mat := StandardMaterial3D.new()
-	if ResourceLoader.exists("res://assets/textures/props/spiderweb.png"):
-		web_mat.albedo_texture = load("res://assets/textures/props/spiderweb.png")
-	web_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	web_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	web_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	web_mat.roughness = 0.9
-
 	var webs := [
 		[Vector3(-6.45, 3.65, -5.95), Vector3(0.0, 45.0, 0.0), 1.85],
 		[Vector3(6.45, 3.65, -5.95), Vector3(0.0, -45.0, 0.0), 1.85],
@@ -76,19 +68,12 @@ func _build_spiderwebs() -> void:
 		[Vector3(6.95, 3.45, 0.5), Vector3(0.0, -90.0, 0.0), 1.40],
 	]
 	for w in webs:
-		var mi := MeshInstance3D.new()
-		var q := QuadMesh.new()
-		q.size = Vector2(w[2], w[2])
-		q.material = web_mat
-		mi.mesh = q
-		mi.position = w[0]
-		mi.rotation_degrees = w[1]
-		add_child(mi)
+		var lace := Hallows.put(self,"lace",w[0],w[1].y,w[2]*.416)
+		# Ceiling webs stop at the moulding above the framed artwork.
+		lace.position.y = 3.51
 
 
 func _build_crt_tv() -> void:
-	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.72)
-
 	# Placed neatly on a teen bedroom TV stand on the South-East corner (clear of bed & candy piles!)
 	var stand_pos := Vector3(5.45, 0.0, 5.25)
 	var tv_root := StaticBody3D.new()
@@ -104,18 +89,7 @@ func _build_crt_tv() -> void:
 	col.position = Vector3(0.0, 0.725, 0.0)
 	tv_root.add_child(col)
 
-	var table_mi := MeshInstance3D.new()
-	var tm := BoxMesh.new()
-	tm.size = Vector3(0.95, 0.68, 0.68)
-	tm.material = dark_wood
-	table_mi.mesh = tm
-	table_mi.position = Vector3(0.0, 0.34, 0.0)
-	tv_root.add_child(table_mi)
-
-	var crt_model := AssetHelper.instantiate_glb("res://assets/models/props/crt_tv.glb", Vector3.ONE)
-	crt_model.position = Vector3(0.0, 0.68, 0.0)
-	tv_root.add_child(crt_model)
-
+	Hallows.put(tv_root,"television",Vector3.ZERO)
 	var screen := MeshInstance3D.new()
 	var qm := QuadMesh.new()
 	qm.size = Vector2(0.50, 0.42)
@@ -124,7 +98,7 @@ func _build_crt_tv() -> void:
 		sm.shader = load("res://assets/shaders/crt_static.gdshader")
 		qm.material = sm
 	screen.mesh = qm
-	screen.position = Vector3(-0.07, 0.99, 0.286)
+	screen.position = Vector3(-0.07, 0.99, 0.295)
 	tv_root.add_child(screen)
 
 	_crt_light = OmniLight3D.new()
@@ -182,7 +156,7 @@ func _build_animatronic_frankenstein() -> void:
 	col.position = Vector3(0.0, 1.05, 0.0)
 	fbody.add_child(col)
 
-	_frank_root = AssetHelper.instantiate_glb("res://assets/models/props/animatronic_frank.glb", Vector3(1.12, 1.12, 1.12))
+	_frank_root = Hallows.piece("frank")
 	fbody.add_child(_frank_root)
 
 	_frank_light = OmniLight3D.new()
@@ -231,7 +205,7 @@ func _build_cute_ceiling_jumping_spiders() -> void:
 	they rappel down on silk threads to string up bunches of up to 5 matching candies in hanging webs!"""
 	var safe_bays := [
 		{"min_x": -3.15, "max_x": -0.65, "min_z": -3.55, "max_z": -2.05},
-		{"min_x": 0.65, "max_x": 3.15, "min_z": -0.75, "max_z": 0.75},
+		{"min_x": 1.18, "max_x": 3.15, "min_z": -0.75, "max_z": 0.75},
 		{"min_x": -3.15, "max_x": -0.65, "min_z": 2.05, "max_z": 3.55},
 	]
 	var silk_mat := StandardMaterial3D.new()
@@ -292,7 +266,7 @@ func _build_bedroom_rats() -> void:
 		{
 			"home": Vector3(-6.75, 0.0, -2.5),
 			"hole_pos": Vector3(-7.195, 0.0, -2.5),
-			"hole_rot_y": -90.0,
+			"hole_rot_y": 90.0,
 			"floor_entry": Vector3(-6.75, 0.0, -2.5),
 			"pile": DEFAULT_RAT_DROP_SPOTS[0],
 			"on_dresser": false,
@@ -301,7 +275,7 @@ func _build_bedroom_rats() -> void:
 			# Cheddar: mouse-hole behind dresser, stands inquisitively right ON TOP of the dresser (Y=0.85)!
 			"home": Vector3(-6.44, 0.85, 3.10),
 			"hole_pos": Vector3(-7.195, 0.0, 3.60),
-			"hole_rot_y": -90.0,
+			"hole_rot_y": 90.0,
 			"floor_entry": Vector3(-5.78, 0.0, 3.10),
 			"pile": DEFAULT_RAT_DROP_SPOTS[1],
 			"on_dresser": true,
@@ -309,7 +283,7 @@ func _build_bedroom_rats() -> void:
 		{
 			"home": Vector3(6.75, 0.0, -2.8),
 			"hole_pos": Vector3(7.195, 0.0, -2.8),
-			"hole_rot_y": 90.0,
+			"hole_rot_y": -90.0,
 			"floor_entry": Vector3(6.75, 0.0, -2.8),
 			"pile": DEFAULT_RAT_DROP_SPOTS[2],
 			"on_dresser": false,
@@ -325,10 +299,11 @@ func _build_bedroom_rats() -> void:
 		var drop_spot: Vector3 = saved_drop if saved_drop is Vector3 else hd["pile"]
 
 		# Recessed arched Mouse-Hole flush into the wall (purely decorative, NEVER interactable!)
-		var hole_node := AssetHelper.instantiate_glb("res://assets/models/props/mouse_hole.glb", Vector3.ONE)
+		var hole_node := Hallows.piece("entry_%d" % i)
 		hole_node.name = "MouseHole_%s" % RAT_NAMES[i]
 		hole_node.position = hd["hole_pos"]
 		hole_node.rotation_degrees.y = float(hd["hole_rot_y"])
+		Hallows.signboard(hole_node,RAT_NAMES[i].to_upper(),Vector3(0,.381,.072),.00103)
 		add_child(hole_node)
 
 		# Rat entity with clickable hitbox + cute bandana (shown when hired!) + happy hearts!

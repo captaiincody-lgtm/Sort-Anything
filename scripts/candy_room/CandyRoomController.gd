@@ -63,7 +63,7 @@ func _ready() -> void:
 
 	_setup_environment()
 	_build_gothic_bedroom_architecture()
-	_build_detailed_coffered_ceiling()
+	Hallows.furnish(self)
 	_build_teen_bedroom_furniture_and_posters()
 	_build_pet_distraction_corner()
 	_build_vertical_jar_shelves()
@@ -128,8 +128,8 @@ func _setup_environment() -> void:
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color(0.03, 0.025, 0.07)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.46, 0.38, 0.60)
-	e.ambient_light_energy = 0.46
+	e.ambient_light_color = Color(0.64, 0.52, 0.77)
+	e.ambient_light_energy = 0.73
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.environment = e
 	add_child(env)
@@ -145,7 +145,7 @@ func _setup_environment() -> void:
 		[Vector3(0.0, 3.2, -4.6), Color(1.0, 0.76, 0.42), 2.1, 8.5],     # Shelf reading light
 		[Vector3(-2.8, 3.0, -4.6), Color(1.0, 0.68, 0.32), 1.25, 6.0],
 		[Vector3(2.8, 3.0, -4.6), Color(1.0, 0.68, 0.32), 1.25, 6.0],
-		[Vector3(-0.6, 3.5, 0.4), Color(1.0, 0.72, 0.40), 2.0, 10.0],    # Central bedroom chandelier glow
+		[Vector3(-0.6, 3.5, 0.4), Color(1.0, 0.72, 0.40), 1.12, 9.3],    # Central bedroom chandelier glow
 		[Vector3(-3.8, 2.8, 5.2), Color(0.95, 0.56, 0.30), 1.1, 6.5],
 	]
 	for ls in light_spots:
@@ -167,6 +167,9 @@ func _make_static_box(size: Vector3, pos: Vector3, mat: Material, rot_y: float =
 	bs.size = size
 	col.shape = bs
 	sb.add_child(col)
+	if not mat:
+		add_child(sb)
+		return sb
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = size
@@ -177,26 +180,12 @@ func _make_static_box(size: Vector3, pos: Vector3, mat: Material, rot_y: float =
 	return sb
 
 
-func _make_decor_box(size: Vector3, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	bm.material = mat
-	mi.mesh = bm
-	mi.position = pos
-	mi.rotation_degrees = rot_deg
-	add_child(mi)
-	return mi
-
-
 func _build_gothic_bedroom_architecture() -> void:
-	var brick_mat := AssetHelper.make_pixel_material("res://assets/textures/props/creepy_brick_floor.png", 0.86, Vector3(9.0, 9.0, 1.0))
-	# IMPORTANT: uv1_scale.y = 1.0 so wainscoting sits cleanly along the bottom of every wall with ZERO mid-wall cutoff!
-	var wall_mat := AssetHelper.make_pixel_material("res://assets/textures/props/gothic_wall.png", 0.88, Vector3(6.0, 1.0, 1.0))
-	var wall_short_mat := AssetHelper.make_pixel_material("res://assets/textures/props/gothic_wall.png", 0.88, Vector3(2.6, 1.0, 1.0))
-	var wall_win_mat := AssetHelper.make_pixel_material("res://assets/textures/props/gothic_wall.png", 0.88, Vector3(1.0, 1.0, 1.0))
-	var ceil_mat := AssetHelper.make_pixel_material("res://assets/textures/props/ceiling_planks.png", 0.84, Vector3(7.0, 7.0, 1.0))
-	var trim_mat := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.72, Vector3(8.0, 1.0, 1.0))
+	var brick_mat := Hallows.surface(1)
+	var wall_mat := Hallows.surface(0)
+	var wall_short_mat := wall_mat
+	var wall_win_mat := wall_mat
+	var ceil_mat := Hallows.surface(2)
 
 	# Floor & detailed plank ceiling
 	_make_static_box(Vector3(14.8, 0.2, 13.8), Vector3(0.0, -0.1, 0.0), brick_mat)
@@ -221,26 +210,8 @@ func _build_gothic_bedroom_architecture() -> void:
 	_make_static_box(Vector3(0.2, 4.26, 0.26), Vector3(-7.3, 2.37, 3.60), wall_win_mat)   # above Cheddar's hole (y = 0.24..4.50)
 	_make_static_box(Vector3(0.2, 4.6, 3.17), Vector3(-7.3, 2.2,  5.315), wall_short_mat) # z = +3.73 .. +6.90
 
-	# Physical 3D dark-wood Baseboards & Crown Molding (split cleanly around the 3 mouse-holes so every opening is 100% visible!)
-	_make_decor_box(Vector3(14.4, 0.16, 0.10), Vector3(0.0, 0.10, -6.66), trim_mat)
-	_make_decor_box(Vector3(14.4, 0.16, 0.10), Vector3(0.0, 0.10,  6.66), trim_mat)
-	_make_decor_box(Vector3(14.4, 0.16, 0.10), Vector3(0.0, 4.34, -6.66), trim_mat)
-	_make_decor_box(Vector3(14.4, 0.16, 0.10), Vector3(0.0, 4.34,  6.66), trim_mat)
-	_make_decor_box(Vector3(0.10, 0.16, 13.4), Vector3( 7.16, 4.34, 0.0), trim_mat)
-	_make_decor_box(Vector3(0.10, 0.16, 13.4), Vector3(-7.16, 4.34, 0.0), trim_mat)
-	# East baseboard split around z = -2.8
-	_make_decor_box(Vector3(0.10, 0.16, 3.74), Vector3( 7.16, 0.10, -4.83), trim_mat)
-	_make_decor_box(Vector3(0.10, 0.16, 9.32), Vector3( 7.16, 0.10,  2.02), trim_mat)
-	# West baseboard split around z = -2.5 and z = +3.6
-	_make_decor_box(Vector3(0.10, 0.16, 4.04), Vector3(-7.16, 0.10, -4.68), trim_mat)
-	_make_decor_box(Vector3(0.10, 0.16, 5.80), Vector3(-7.16, 0.10,  0.55), trim_mat)
-	_make_decor_box(Vector3(0.10, 0.16, 2.94), Vector3(-7.16, 0.10,  5.23), trim_mat)
-
-	# Build 3 tiny connected secret mouse-den rooms behind each mouse-hole (explorable when Alice shrinks with [1]!)
-	_build_mouse_hole_secret_rooms(trim_mat, wall_short_mat)
-
-	# Cozy shaggy Halloween bedroom rug in the middle of the brick floor!
-	var rug_mat := AssetHelper.make_pixel_material("res://assets/textures/props/halloween_rug.png", 0.95, Vector3(1.0, 1.0, 1.0))
+	_build_mouse_hole_secret_rooms(Hallows.surface(5),Hallows.surface(4))
+	var rug_mat := Hallows.surface(3)
 	var rug := MeshInstance3D.new()
 	var rm := PlaneMesh.new()
 	rm.size = Vector2(5.6, 4.2)
@@ -250,15 +221,16 @@ func _build_gothic_bedroom_architecture() -> void:
 	add_child(rug)
 
 
-func _build_mouse_hole_secret_rooms(wood_mat: Material, wall_mat: Material) -> void:
+func _build_mouse_hole_secret_rooms(floor_mat: Material, wall_mat: Material) -> void:
 	"""Tiny enclosed mouse-den rooms connected directly behind Pip, Cheddar & Bramble's wall mouse-holes.
 	Visible dimly through the open arched holes, and fully walkable once Alice drinks the Shrinking Elixir [1]!"""
 	var dens := [
 		{"name": "PipDen",     "side": -1.0, "z": -2.5, "scrawl": "she fits in here too"},
-		{"name": "CheddarDen", "side": -1.0, "z":  3.6, "scrawl": "dont look behind you"},
+		{"name": "CheddarDen", "side": -1.0, "z":  3.6, "scrawl": "don't look behind you"},
 		{"name": "BrambleDen", "side":  1.0, "z": -2.8, "scrawl": "i hid the key under the boards"},
 	]
-	for d in dens:
+	for idx in dens.size():
+		var d: Dictionary = dens[idx]
 		var side: float = float(d["side"])
 		var dz: float = float(d["z"])
 		var cx := side * 8.05
@@ -267,112 +239,25 @@ func _build_mouse_hole_secret_rooms(wood_mat: Material, wall_mat: Material) -> v
 		var rd := 1.28
 
 		# Floor, ceiling, back wall & side walls
-		_make_static_box(Vector3(rw + 0.3, 0.12, rd + 0.2), Vector3(cx, -0.06, dz), wood_mat)
-		_make_static_box(Vector3(rw + 0.3, 0.12, rd + 0.2), Vector3(cx, rh + 0.06, dz), wood_mat)
+		_make_static_box(Vector3(rw + 0.3, 0.12, rd + 0.2), Vector3(cx, -0.06, dz), floor_mat)
+		_make_static_box(Vector3(rw + 0.3, 0.12, rd + 0.2), Vector3(cx, rh + 0.06, dz), Hallows.surface(2))
 		_make_static_box(Vector3(0.12, rh + 0.1, rd + 0.2), Vector3(cx + side * (rw * 0.5 + 0.04), rh * 0.5, dz), wall_mat)
 		_make_static_box(Vector3(rw + 0.2, rh + 0.1, 0.12), Vector3(cx, rh * 0.5, dz - rd * 0.5), wall_mat)
 		_make_static_box(Vector3(rw + 0.2, rh + 0.1, 0.12), Vector3(cx, rh * 0.5, dz + rd * 0.5), wall_mat)
 
-		# Tiny warm candlelit spool table with cheese wedge inside the den
-		var spool := AssetHelper.instantiate_glb("res://assets/models/props/mouse_spool_table.glb", Vector3(1.15, 1.15, 1.15))
-		spool.position = Vector3(cx + side * 0.18, 0.0, dz - 0.18)
-		add_child(spool)
+		var home := Hallows.put(self,"den_%d" % idx,Vector3(cx,0,dz),-90.*side)
+		Hallows.signboard(home,d["scrawl"],Vector3(0,.351,-.545),.00106,Color("761431"))
 
 		var den_light := OmniLight3D.new()
 		den_light.position = Vector3(cx + side * 0.10, 0.36, dz)
 		den_light.light_color = Color(1.0, 0.72, 0.38)
-		den_light.light_energy = 0.65
+		den_light.light_energy = 0.22
 		den_light.omni_range = 1.65
 		add_child(den_light)
 
-		# Subtle creepy miniature wall scrawl inside each tiny room for shrunken Alice!
-		var lbl := Label3D.new()
-		lbl.text = str(d["scrawl"])
-		lbl.position = Vector3(cx + side * (rw * 0.44), 0.24, dz + 0.05)
-		lbl.rotation_degrees.y = -90.0 if side > 0.0 else 90.0
-		lbl.font_size = 20
-		lbl.pixel_size = 0.0018
-		lbl.modulate = Color(0.72, 0.10, 0.14, 0.90)
-		lbl.shaded = false
-		add_child(lbl)
-
-
-func _build_detailed_coffered_ceiling() -> void:
-	"""Realistic detailed coffered dark-wood bedroom ceiling:
-	Transverse beams at z = -4.2, -1.4, +1.4, +4.2 and cross-joists at x = -3.8, 0.0, +3.8.
-	Central vintage gothic bedroom chandelier + glow-in-the-dark teen ceiling stars!
-	(Jumping spiders stay strictly inside the open bays between these beams — ZERO clipping!)"""
-	var beam_mat := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.78, Vector3(5.0, 1.0, 1.0))
-	var iron_mat := AssetHelper.make_pixel_material("res://assets/textures/props/gothic_iron.png", 0.40)
-
-	# Transverse main beams (bottom at Y=4.20)
-	for rz in [-4.2, -1.4, 1.4, 4.2]:
-		_make_decor_box(Vector3(14.5, 0.20, 0.24), Vector3(0.0, 4.30, rz), beam_mat)
-		# Decorative wrought-iron ceiling strap brackets at beam intersections
-		for ix in [-3.8, 0.0, 3.8]:
-			_make_decor_box(Vector3(0.28, 0.22, 0.28), Vector3(ix, 4.29, rz), iron_mat)
-
-	# Longitudinal cross-joists forming coffered ceiling bays!
-	for rx in [-3.8, 0.0, 3.8]:
-		_make_decor_box(Vector3(0.20, 0.18, 13.5), Vector3(rx, 4.31, 0.0), beam_mat)
-
-	# Central Vintage Gothic Bedroom Chandelier Fixture at (0, 3.8..4.4, 0)
-	_make_decor_box(Vector3(0.08, 0.45, 0.08), Vector3(0.0, 4.05, 0.0), iron_mat)
-	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.42
-	tm.outer_radius = 0.50
-	tm.material = iron_mat
-	ring.mesh = tm
-	ring.position = Vector3(0.0, 3.82, 0.0)
-	add_child(ring)
-
-	var bulb_mat := StandardMaterial3D.new()
-	bulb_mat.albedo_color = Color(1.0, 0.90, 0.58)
-	bulb_mat.emission_enabled = true
-	bulb_mat.emission = Color(1.0, 0.82, 0.40)
-	bulb_mat.emission_energy_multiplier = 2.8
-	bulb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	for bi in range(6):
-		var a := (float(bi) / 6.0) * TAU
-		var bulb := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.065
-		sm.radial_segments = 8
-		sm.rings = 6
-		sm.material = bulb_mat
-		bulb.mesh = sm
-		bulb.position = Vector3(cos(a) * 0.46, 3.92, sin(a) * 0.46)
-		add_child(bulb)
-
-	# Cute teen-bedroom glow-in-the-dark plastic stars stuck on the ceiling!
-	var star_mat := StandardMaterial3D.new()
-	star_mat.albedo_color = Color(0.68, 1.0, 0.72)
-	star_mat.emission_enabled = true
-	star_mat.emission = Color(0.55, 1.0, 0.65)
-	star_mat.emission_energy_multiplier = 1.6
-	star_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var srng := RandomNumberGenerator.new()
-	srng.seed = 40499
-	for _i in range(28):
-		var st := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		var sz := srng.randf_range(0.05, 0.09)
-		bm.size = Vector3(sz, 0.01, sz)
-		bm.material = star_mat
-		st.mesh = bm
-		st.position = Vector3(srng.randf_range(-5.5, 5.5), 4.39, srng.randf_range(-5.2, 5.2))
-		st.rotation_degrees.y = srng.randf_range(0.0, 90.0)
-		add_child(st)
 
 
 func _build_teen_bedroom_furniture_and_posters() -> void:
-	"""Makes the room feel like a genuinely lived-in spooky-cozy teenager's bedroom!
-	Bed with quilt & plushies, nightstand skull/lava lamp, dresser with toys, skateboard,
-	vinyl crate, 6 edgy teen band/horror posters, and warm draped fairy string lights!"""
-	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.72)
-	var quilt_mat := AssetHelper.make_pixel_material("res://assets/textures/props/bed_quilt.png", 0.90, Vector3(2.2, 2.6, 1.0))
-
 	# 1. SOFT, ROUNDED, LIVED-IN GOTH BED (East wall, centered at x=5.90, z=0.65 — HOLLOW underneath [0.40m clearance] so Alice can crawl prone under it!)
 	var hw_bed := StaticBody3D.new()
 	hw_bed.name = "HalloweenPlushGothBed"
@@ -404,6 +289,7 @@ func _build_teen_bedroom_furniture_and_posters() -> void:
 	hcol_hb.position = Vector3(0.0, 0.92, -1.08)
 	hw_bed.add_child(hcol_hb)
 	hw_bed.add_child(AssetHelper.instantiate_glb("res://assets/models/props/goth_bed.glb", Vector3.ONE))
+	Hallows.put(hw_bed,"bed",Vector3.ZERO)
 	add_child(hw_bed)
 
 	# SUBTLE UNDER-BED HORROR SECRET (Halloween Room): same crimson "HELP" message + EVEN MORE messy scribbled tally marks!
@@ -412,14 +298,14 @@ func _build_teen_bedroom_furniture_and_posters() -> void:
 	var hw_hq := QuadMesh.new()
 	hw_hq.size = Vector2(0.76, 0.34)
 	var hw_hmat := StandardMaterial3D.new()
-	if ResourceLoader.exists("res://assets/textures/props/underbed_help_blood.png"):
-		hw_hmat.albedo_texture = load("res://assets/textures/props/underbed_help_blood.png")
+	if ResourceLoader.exists("res://assets/textures/props/underbed_help_scrawl.png"):
+		hw_hmat.albedo_texture = load("res://assets/textures/props/underbed_help_scrawl.png")
 	hw_hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	hw_hmat.roughness = 0.85
 	hw_hmat.albedo_color = Color(0.90, 0.82, 0.84, 0.92)
 	hw_hq.material = hw_hmat
 	hw_help.mesh = hw_hq
-	hw_help.position = Vector3(7.13, 0.22, 0.25)
+	hw_help.position = Vector3(7.094, 0.22, 0.25)
 	hw_help.rotation_degrees.y = -90.0
 	add_child(hw_help)
 
@@ -435,7 +321,7 @@ func _build_teen_bedroom_furniture_and_posters() -> void:
 	hw_tmat.albedo_color = Color(0.92, 0.82, 0.84, 0.94)
 	hw_tq.material = hw_tmat
 	hw_tally.mesh = hw_tq
-	hw_tally.position = Vector3(7.13, 0.21, 1.05)
+	hw_tally.position = Vector3(7.094, 0.21, 1.05)
 	hw_tally.rotation_degrees.y = -90.0
 	add_child(hw_tally)
 
@@ -469,26 +355,8 @@ func _build_teen_bedroom_furniture_and_posters() -> void:
 	kitty.rotation_degrees.y = -112.0
 	add_child(kitty)
 
-	var ctrl_mat := StandardMaterial3D.new()
-	ctrl_mat.albedo_color = Color(0.18, 0.18, 0.24)
-	_make_decor_box(Vector3(0.22, 0.05, 0.14), Vector3(5.32, 0.86, 0.44), ctrl_mat, Vector3(0.0, 22.0, 0.0))
-
-	# 2. BEDSIDE NIGHTSTAND + GLOWING LAVA LAMP (East wall, z=-0.95)
-	_make_static_box(Vector3(0.68, 0.62, 0.68), Vector3(6.55, 0.31, -0.95), dark_wood)
-	var lava_mat := StandardMaterial3D.new()
-	lava_mat.albedo_color = Color(0.95, 0.28, 0.72)
-	lava_mat.emission_enabled = true
-	lava_mat.emission = Color(0.95, 0.24, 0.68)
-	lava_mat.emission_energy_multiplier = 2.6
-	var lava := MeshInstance3D.new()
-	var lm := CylinderMesh.new()
-	lm.top_radius = 0.055
-	lm.bottom_radius = 0.085
-	lm.height = 0.34
-	lm.material = lava_mat
-	lava.mesh = lm
-	lava.position = Vector3(6.55, 0.82, -0.95)
-	add_child(lava)
+	_make_static_box(Vector3(.68,.62,.68),Vector3(6.55,.31,-.95),null)
+	Hallows.put(self,"nightstand",Vector3(6.55,0,-.95),-90)
 	var lava_light := OmniLight3D.new()
 	lava_light.position = Vector3(6.25, 0.92, -0.95)
 	lava_light.light_color = Color(1.0, 0.36, 0.76)
@@ -496,38 +364,12 @@ func _build_teen_bedroom_furniture_and_posters() -> void:
 	lava_light.omni_range = 4.2
 	add_child(lava_light)
 
-	# 3. TEEN SKATEBOARD LEANING AGAINST EAST WALL (x=6.88, z=2.55)
-	var deck_mat := StandardMaterial3D.new()
-	deck_mat.albedo_color = Color(0.92, 0.24, 0.42)
-	deck_mat.roughness = 0.45
-	var wheel_mat := StandardMaterial3D.new()
-	wheel_mat.albedo_color = Color(0.35, 0.95, 0.65)
-	_make_decor_box(Vector3(0.04, 0.92, 0.24), Vector3(6.95, 0.46, 2.55), deck_mat, Vector3(0.0, 0.0, -14.0))
-	for wy in [0.22, 0.68]:
-		for wz in [2.46, 2.64]:
-			_make_decor_box(Vector3(0.08, 0.08, 0.06), Vector3(6.87, wy, wz), wheel_mat)
-
-	# 4. SMALL BEDROOM DRESSER WITH TOY BLOCKS, VINYL CRATE & COMIC STACK (West wall South of window)
-	_make_static_box(Vector3(0.75, 0.85, 1.55), Vector3(-6.62, 0.425, 3.05), dark_wood)
-	# Colorful wooden toy blocks & mini figurines sitting on dresser!
-	for bdef in [
-		[Vector3(-6.55, 0.93, 2.65), Color(0.95, 0.32, 0.38)],
-		[Vector3(-6.45, 0.93, 2.86), Color(0.28, 0.82, 0.98)],
-		[Vector3(-6.52, 1.07, 2.75), Color(1.0, 0.84, 0.25)],
-		[Vector3(-6.50, 0.94, 3.40), Color(0.68, 0.35, 0.98)],
-	]:
-		var bmat := StandardMaterial3D.new()
-		bmat.albedo_color = bdef[1]
-		_make_decor_box(Vector3(0.14, 0.14, 0.14), bdef[0], bmat, Vector3(0.0, 18.0, 0.0))
-
-	# Stacked comic books / vinyl crate beside dresser
-	_make_decor_box(Vector3(0.45, 0.38, 0.45), Vector3(-6.55, 0.19, 4.35), dark_wood, Vector3(0.0, 12.0, 0.0))
-	var vinyl_mat := StandardMaterial3D.new()
-	vinyl_mat.albedo_color = Color(0.10, 0.09, 0.13)
-	for vi in range(4):
-		_make_decor_box(Vector3(0.36, 0.36, 0.03), Vector3(-6.55, 0.32, 4.22 + float(vi) * 0.07), vinyl_mat, Vector3(8.0, 12.0, 0.0))
-
-	# 5. 6 EDGY TEENAGER BAND & HORROR WALL POSTERS (taped slightly crooked around the walls!)
+	var deck := Hallows.put(self,"skateboard",Vector3(6.913,.023,2.55),-90)
+	deck.rotate_object_local(Vector3.RIGHT,-.184)
+	# Stop short of Cheddar's entrance at z=3.60. Leave her original perch and landing clear.
+	_make_static_box(Vector3(.726,.85,1.433),Vector3(-6.62,.425,2.676),null)
+	Hallows.put(self,"dresser",Vector3(-6.62,0,2.676),90)
+	Hallows.put(self,"records",Vector3(-6.55,0,4.35),74)
 	var posters := [
 		["poster_crypt", Vector3(7.12, 2.35, 0.65), Vector3(0.0, -90.0, 2.5), Vector2(1.05, 1.40)],
 		["poster_vampire", Vector3(7.12, 2.45, -1.35), Vector3(0.0, -90.0, -3.0), Vector2(0.95, 1.28)],
@@ -537,6 +379,7 @@ func _build_teen_bedroom_furniture_and_posters() -> void:
 		["poster_skull", Vector3(3.15, 2.35, 6.62), Vector3(0.0, 180.0, -2.0), Vector2(1.05, 1.40)],
 	]
 	for p in posters:
+		Hallows.frame(self,p[1],p[2],p[3])
 		var ppath := "res://assets/textures/posters/%s.png" % p[0]
 		var pmat := AssetHelper.make_pixel_material(ppath, 0.72)
 		var mi := MeshInstance3D.new()
@@ -548,44 +391,10 @@ func _build_teen_bedroom_furniture_and_posters() -> void:
 		mi.rotation_degrees = p[2]
 		add_child(mi)
 
-	# 6. WARM DRAPED TEEN BEDROOM FAIRY STRING LIGHTS along East & West upper walls!
-	var fairy_colors := [
-		Color(1.0, 0.44, 0.78),
-		Color(0.88, 0.42, 1.0),
-		Color(1.0, 0.72, 0.86),
-		Color(1.0, 0.50, 0.24),
-		Color(0.45, 0.95, 0.72),
-	]
-	for wall_side in [-1.0, 1.0]:
-		var wx: float = float(wall_side) * 7.06
-		for fi in range(18):
-			var u := float(fi) / 17.0
-			var wz := lerpf(-5.6, 5.6, u)
-			var sag := absf(sin(u * PI * 4.0)) * 0.28
-			var bulb := MeshInstance3D.new()
-			var sm := SphereMesh.new()
-			sm.radius = 0.032
-			sm.radial_segments = 6
-			sm.rings = 4
-			var fm := StandardMaterial3D.new()
-			var fc: Color = fairy_colors[fi % fairy_colors.size()]
-			fm.albedo_color = fc
-			fm.emission_enabled = true
-			fm.emission = fc
-			fm.emission_energy_multiplier = 3.0
-			fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			sm.material = fm
-			bulb.mesh = sm
-			bulb.position = Vector3(wx, 3.68 - sag, wz)
-			add_child(bulb)
 
 
 func _build_vertical_jar_shelves() -> void:
-	"""Tall 3-Level Gothic Wooden Apothecary Shelving Unit against the North wall!
-	6 jars cleanly spaced across EACH vertical shelf (Y = 0.68, 1.42, 2.16) -> ZERO overlap,
-	super easy to look at and deposit into every single jar!"""
-	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.68, Vector3(3.0, 1.0, 1.0))
-
+	var dark_wood := Hallows.surface(6)
 	# Sturdy bookcase upright side panels, dividers & back panel
 	_make_static_box(Vector3(6.4, 2.95, 0.10), Vector3(0.0, 1.475, -6.48), dark_wood) # back panel
 	for sx in [-3.18, -1.06, 1.06, 3.18]:
@@ -606,7 +415,7 @@ func _build_vertical_jar_shelves() -> void:
 	_world_labels.register_label(
 		sign_anchor,
 		Vector3.ZERO,
-		"★ CANDY JAR SHELVES ★\nFill to 100% → Seal Lid → Carry to Left Window!",
+		"CANDY JAR SHELVES\nFill to 100% and carry sealed jars to the left window!",
 		14,
 		Color(1.0, 0.88, 0.45),
 		11.0,
@@ -685,9 +494,12 @@ func _build_shop_cart_and_exit_door() -> void:
 	pcol.shape = pbox
 	pcol.position = Vector3(0.0, 0.04, -0.14)
 	phone.add_child(pcol)
-	var phone_base := AssetHelper.instantiate_glb("res://assets/models/props/wall_phone.glb", Vector3(1.55, 1.55, 1.55))
+	var phone_base := Hallows.piece("phone")
+	phone_base.rotation.y = PI
+	Hallows.signboard(phone_base,"555-SORT",Vector3(0,-.259,.193),.00079,Color("411427"))
 	phone.add_child(phone_base)
-	_phone_handset = AssetHelper.instantiate_glb("res://assets/models/props/wall_phone_handset.glb", Vector3(1.55, 1.55, 1.55))
+	_phone_handset = Hallows.piece("handset")
+	_phone_handset.rotation.y = PI
 	_phone_handset.name = "PhoneHandset"
 	_phone_handset.position = Vector3(0.0, 0.22, -0.20)
 	phone.add_child(_phone_handset)
@@ -932,7 +744,7 @@ func _build_pet_distraction_corner() -> void:
 	ct_col.shape = ct_box
 	ct_col.position = Vector3(0.0, 0.79, 0.0)
 	ct_body.add_child(ct_col)
-	ct_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/cat_tree.glb", Vector3.ONE))
+	ct_body.add_child(Hallows.piece("tree"))
 	add_child(ct_body)
 	_cat_tree_node = ct_body
 
@@ -947,7 +759,7 @@ func _build_pet_distraction_corner() -> void:
 	g_col.shape = g_sph
 	g_col.position = Vector3(0.0, 0.30, 0.0)
 	g_body.add_child(g_col)
-	g_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/stuffed_goose.glb", Vector3(1.12, 1.12, 1.12)))
+	g_body.add_child(Hallows.piece("goose"))
 	add_child(g_body)
 	_stuffed_goose_node = g_body
 

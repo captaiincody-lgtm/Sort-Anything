@@ -32,8 +32,8 @@ var _sill_jar_fill: MeshInstance3D
 var _trinket_visual: Node3D
 var _trinket_icon: Sprite3D
 var _trinket_light: OmniLight3D
-var _kid_node: Node3D
-var _peek_kid_node: Node3D
+var _visitor: WindowVisitor
+var _peek_variant := 0
 
 # Exterior atmospheric effects (Rain, Lightning & Peeking Kid!)
 var _rain_mmi: MultiMeshInstance3D
@@ -61,9 +61,6 @@ var _sill_label_id: int = -1
 var _speech_label_id: int = -1
 
 var _state_t: float = 0.0
-var _kid_start_local := Vector3(2.4, -0.88, -1.25)
-var _kid_window_local := Vector3(0.0, -0.88, -0.95)
-var _kid_exit_local := Vector3(-2.6, -0.88, -1.25)
 var _rng := RandomNumberGenerator.new()
 
 
@@ -79,6 +76,7 @@ func setup(world_labels: WorldLabelOverlay = null) -> void:
 
 func _build_window_architecture() -> void:
 	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.72)
+	Hallows.put(self,"valance",Vector3.ZERO)
 	var iron_mat := AssetHelper.make_pixel_material("res://assets/textures/props/gothic_iron.png", 0.42)
 
 	var moonlight := OmniLight3D.new()
@@ -135,9 +133,9 @@ func _build_outdoor_3d_diorama() -> void:
 
 	# 1. Deep dark Halloween night sky box wrapping outside (-Z)
 	var sky_mat := StandardMaterial3D.new()
-	sky_mat.albedo_color = Color(0.025, 0.035, 0.095)
+	sky_mat.albedo_color = Color(0.127, 0.082, 0.28)
 	sky_mat.emission_enabled = true
-	sky_mat.emission = Color(0.03, 0.045, 0.12)
+	sky_mat.emission = Color(0.15, 0.094, 0.262)
 	sky_mat.emission_energy_multiplier = 0.85
 	sky_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
@@ -159,6 +157,7 @@ func _build_outdoor_3d_diorama() -> void:
 	var moon := MeshInstance3D.new()
 	var mm := SphereMesh.new()
 	mm.radius = 1.05
+	mm.height = 2.1
 	mm.radial_segments = 16
 	mm.rings = 10
 	var mmat := StandardMaterial3D.new()
@@ -169,7 +168,7 @@ func _build_outdoor_3d_diorama() -> void:
 	mmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mm.material = mmat
 	moon.mesh = mm
-	moon.position = Vector3(-2.6, 3.6, -12.4)
+	moon.position = Vector3(-1.55, 4.17, -12.4)
 	add_child(moon)
 
 	var star_mat := StandardMaterial3D.new()
@@ -189,9 +188,10 @@ func _build_outdoor_3d_diorama() -> void:
 		add_child(st)
 
 	# 3. Wooden Porch extending right out from under the window sill!
+	# Keep the deck and its side rails clear of Pip and Cheddar behind this wall.
 	var deck := MeshInstance3D.new()
 	var dm := BoxMesh.new()
-	dm.size = Vector3(6.8, 0.16, 2.75)
+	dm.size = Vector3(3.8, 0.16, 2.75)
 	dm.material = porch_wood
 	deck.mesh = dm
 	deck.position = Vector3(0.0, -0.98, -1.52)
@@ -200,7 +200,7 @@ func _build_outdoor_3d_diorama() -> void:
 	# Porch roof overhang above window
 	var overhang := MeshInstance3D.new()
 	var om := BoxMesh.new()
-	om.size = Vector3(7.0, 0.16, 2.95)
+	om.size = Vector3(4.08, 0.16, 2.95)
 	om.material = porch_wood
 	overhang.mesh = om
 	overhang.position = Vector3(0.0, 2.45, -1.62)
@@ -208,7 +208,7 @@ func _build_outdoor_3d_diorama() -> void:
 	add_child(overhang)
 
 	# Porch posts & wooden railing + balusters
-	for px in [-2.9, -1.55, 1.55, 2.9]:
+	for px in [-1.81, -1.02, 1.02, 1.81]:
 		var post := MeshInstance3D.new()
 		var pm := BoxMesh.new()
 		pm.size = Vector3(0.16, 3.35, 0.16)
@@ -218,11 +218,11 @@ func _build_outdoor_3d_diorama() -> void:
 		add_child(post)
 
 	# Front railing top & bottom rails (gap in center for porch steps!)
-	for rx in [-2.22, 2.22]:
+	for rx in [-1.415, 1.415]:
 		for ry in [-0.18, -0.78]:
 			var rail := MeshInstance3D.new()
 			var rm := BoxMesh.new()
-			rm.size = Vector3(1.38, 0.08, 0.08)
+			rm.size = Vector3(0.79, 0.08, 0.08)
 			rm.material = porch_wood
 			rail.mesh = rm
 			rail.position = Vector3(rx, ry, -2.78)
@@ -233,7 +233,7 @@ func _build_outdoor_3d_diorama() -> void:
 			bm.size = Vector3(0.05, 0.62, 0.05)
 			bm.material = porch_wood
 			bal.mesh = bm
-			bal.position = Vector3(rx - 0.45 + float(bi) * 0.30, -0.48, -2.78)
+			bal.position = Vector3(rx - 0.255 + float(bi) * 0.17, -0.48, -2.78)
 			add_child(bal)
 
 	# Warm cozy porch lantern hanging under overhang + tiny porch pumpkin
@@ -243,11 +243,6 @@ func _build_outdoor_3d_diorama() -> void:
 	porch_lamp.light_energy = 1.65
 	porch_lamp.omni_range = 6.2
 	add_child(porch_lamp)
-
-	var porch_jack := AssetHelper.instantiate_glb("res://assets/models/props/jack_o_lantern.glb", Vector3(0.70, 0.70, 0.70))
-	porch_jack.position = Vector3(1.78, -0.90, -2.35)
-	porch_jack.rotation_degrees.y = -25.0
-	add_child(porch_jack)
 
 	# 4. Dark Moonlit Grassy Yard extending beyond the porch!
 	var yard := MeshInstance3D.new()
@@ -289,36 +284,7 @@ func _build_outdoor_3d_diorama() -> void:
 		picket.rotation_degrees.z = _rng.randf_range(-6.0, 6.0)
 		add_child(picket)
 
-	# Silhouetted spooky gnarled autumn trees & bushes in the background yard!
-	var bark_mat := StandardMaterial3D.new()
-	bark_mat.albedo_color = Color(0.09, 0.07, 0.11)
-	bark_mat.roughness = 0.95
-	var foliage_mat := StandardMaterial3D.new()
-	foliage_mat.albedo_color = Color(0.08, 0.13, 0.12)
-	foliage_mat.roughness = 0.95
-
-	for tree_pos in [Vector3(-4.6, -1.15, -8.8), Vector3(4.2, -1.15, -8.4), Vector3(-1.4, -1.15, -10.8), Vector3(2.4, -1.15, -11.2)]:
-		var trunk := MeshInstance3D.new()
-		var tm := CylinderMesh.new()
-		tm.top_radius = 0.16
-		tm.bottom_radius = 0.34
-		tm.height = 3.8
-		tm.radial_segments = 7
-		tm.material = bark_mat
-		trunk.mesh = tm
-		trunk.position = tree_pos + Vector3(0.0, 1.9, 0.0)
-		trunk.rotation_degrees.z = _rng.randf_range(-5.0, 5.0)
-		add_child(trunk)
-
-		var canopy := MeshInstance3D.new()
-		var cm := SphereMesh.new()
-		cm.radius = _rng.randf_range(1.25, 1.75)
-		cm.radial_segments = 8
-		cm.rings = 6
-		cm.material = foliage_mat
-		canopy.mesh = cm
-		canopy.position = tree_pos + Vector3(0.0, 3.85, 0.0)
-		add_child(canopy)
+	Hallows.put(self,"street",Vector3.ZERO)
 
 
 func _build_rain_and_lightning() -> void:
@@ -378,14 +344,13 @@ func _build_rain_and_lightning() -> void:
 
 func _build_props_and_kids() -> void:
 	_sill_jar_visual = Node3D.new()
-	_sill_jar_visual.position = Vector3(0.0, 0.0, 0.10)
+	_sill_jar_visual.position = WindowVisitor.SILL
 	_sill_jar_visual.visible = false
-	var jglass := AssetHelper.instantiate_glb("res://assets/models/props/candy_jar.glb", Vector3.ONE)
 	var gmat := StandardMaterial3D.new()
 	gmat.albedo_color = Color(0.85, 0.94, 1.0, 0.28)
 	gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	gmat.roughness = 0.08
-	_override_mat(jglass, gmat)
+	var jglass := Hallows.glass(gmat)
 	_sill_jar_visual.add_child(jglass)
 
 	_sill_jar_fill = MeshInstance3D.new()
@@ -400,7 +365,7 @@ func _build_props_and_kids() -> void:
 	_sill_jar_fill.position = Vector3(0.0, 0.25, 0.0)
 	_sill_jar_visual.add_child(_sill_jar_fill)
 
-	var jlid := AssetHelper.instantiate_glb("res://assets/models/props/jar_lid.glb", Vector3.ONE)
+	var jlid := Hallows.piece("lid")
 	jlid.position = Vector3(0.0, 0.54, 0.0)
 	_sill_jar_visual.add_child(jlid)
 	add_child(_sill_jar_visual)
@@ -425,28 +390,13 @@ func _build_props_and_kids() -> void:
 	_trinket_visual.add_child(_trinket_light)
 	add_child(_trinket_visual)
 
-	# Delivery Trick-or-Treater Kid
-	_kid_node = AssetHelper.instantiate_glb("res://assets/models/props/trick_or_treater.glb", Vector3(1.18, 1.18, 1.18))
-	_kid_node.position = _kid_start_local
-	_kid_node.visible = false
-	add_child(_kid_node)
-
-	# Eagerly Peeking Trick-or-Treater Kid who pops around the window corner while you're sorting!
-	_peek_kid_node = AssetHelper.instantiate_glb("res://assets/models/props/trick_or_treater.glb", Vector3(1.12, 1.12, 1.12))
-	_peek_kid_node.position = Vector3(1.55, -0.88, -1.05)
-	_peek_kid_node.visible = false
-	add_child(_peek_kid_node)
+	_visitor = WindowVisitor.new()
+	_visitor.name = "TrickOrTreater"
+	add_child(_visitor)
 
 	if _world_labels != null:
-		_speech_label_id = _world_labels.register_label(self, Vector3(0.0, 1.25, -0.35), "", 15, Color(1.0, 0.94, 0.42), 12.0, true)
+		_speech_label_id = _world_labels.register_label(self, Vector3(0.0, 1.49, -0.35), "", 15, Color(1.0, 0.94, 0.42), 12.0, true)
 		_world_labels.update_label(_speech_label_id, "", Color(-1, -1, -1), false)
-
-
-func _override_mat(node: Node, mat: Material) -> void:
-	if node is MeshInstance3D:
-		(node as MeshInstance3D).material_override = mat
-	for c in node.get_children():
-		_override_mat(c, mat)
 
 
 func can_accept_jar() -> bool:
@@ -458,7 +408,7 @@ func has_trinket_waiting() -> bool:
 
 
 func place_jar_on_sill(type_idx: int) -> bool:
-	if not can_accept_jar():
+	if not can_accept_jar() or type_idx < 0 or type_idx >= TrinketCatalog.get_all().size():
 		return false
 	current_type_idx = type_idx
 	pending_trinket = TrinketCatalog.get_for_candy_type(type_idx)
@@ -468,15 +418,11 @@ func place_jar_on_sill(type_idx: int) -> bool:
 	if fmat and candy_info.has("color"):
 		fmat.albedo_color = candy_info["color"]
 
-	# Hide peeking kid cleanly when main trick-or-treater arrives
 	_peek_timer = -1.0
-	if _peek_kid_node:
-		_peek_kid_node.visible = false
-
+	_peek_cd = 6.5
+	_sill_jar_visual.position = WindowVisitor.SILL
 	_sill_jar_visual.visible = true
-	_kid_node.position = _kid_start_local
-	_kid_node.rotation.y = 0.0
-	_kid_node.visible = true
+	_visitor.start_delivery(type_idx)
 	if _world_labels != null:
 		_world_labels.update_label(_speech_label_id, "", Color(-1, -1, -1), false)
 		_world_labels.update_label(_sill_label_id, "A Trick-or-Treater spotted their favorite candy!")
@@ -511,37 +457,30 @@ func _process(delta: float) -> void:
 		WinState.KID_ARRIVING:
 			_state_t += delta * 0.72
 			var u := clampf(_state_t, 0.0, 1.0)
-			var pos := _kid_start_local.lerp(_kid_window_local, ease(u, 0.6))
-			pos.y += absf(sin(u * PI * 6.0)) * 0.09
-			_kid_node.position = pos
-			_kid_node.rotation.y = lerpf(-0.6, 0.0, u)
+			_visitor.approach(u, current_type_idx)
 			if u >= 1.0:
 				state = WinState.KID_HAPPY
 				_state_t = 0.0
 				if _world_labels != null:
+					_world_labels.update_label(_sill_label_id, "", Color.WHITE, false)
 					_world_labels.update_label(_speech_label_id, "%s:\n\"%s\"" % [pending_trinket.get("kid", "Trick-or-Treater"), pending_trinket.get("quote", "Thank you!!")], Color(1.0, 0.94, 0.42), true)
 				SoundManager.play_sfx("kid_thankyou", randf_range(0.96, 1.08), -1.0)
 
 		WinState.KID_HAPPY:
 			_state_t += delta
-			_kid_node.position = _kid_window_local + Vector3(0.0, absf(sin(_state_t * 9.5)) * 0.14, 0.0)
-			_kid_node.rotation.z = sin(_state_t * 7.0) * 0.08
+			_visitor.celebrate(minf(_state_t, 2.6), _sill_jar_visual)
 			if _state_t >= 2.6:
-				_sill_jar_visual.visible = false
 				_spawn_trinket_on_sill()
-				_kid_node.rotation.z = 0.0
 				state = WinState.KID_LEAVING
 				_state_t = 0.0
 
 		WinState.KID_LEAVING:
 			_state_t += delta * 0.65
 			var u := clampf(_state_t, 0.0, 1.0)
-			var pos := _kid_window_local.lerp(_kid_exit_local, ease(u, 1.4))
-			pos.y += absf(sin(u * PI * 6.0)) * 0.11
-			_kid_node.position = pos
-			_kid_node.rotation.y = lerpf(0.0, -0.8, u)
+			_visitor.depart(u, _sill_jar_visual)
 			if u >= 1.0:
-				_kid_node.visible = false
+				_visitor.hide()
+				_sill_jar_visual.visible = false
 				if _world_labels != null:
 					_world_labels.update_label(_speech_label_id, "", Color(-1, -1, -1), false)
 					_world_labels.update_label(_sill_label_id, "★ %s ★\n[E / Click] Pick up Trinket for Binder!" % pending_trinket.get("name", "Trinket"), Color(1.0, 0.90, 0.30), true)
@@ -576,10 +515,10 @@ func _build_post_completion_porch_secret() -> void:
 	porch_col_body.name = "PorchWalkableBounds"
 	porch_col_body.collision_layer = 1
 	for cdef in [
-		[Vector3(6.8, 0.16, 2.75), Vector3(0.0, -0.98, -1.52)],   # porch wooden deck floor
-		[Vector3(6.8, 2.2, 0.18),  Vector3(0.0, 0.20, -2.85)],   # front porch railing boundary
-		[Vector3(0.18, 2.2, 2.95), Vector3(-3.35, 0.20, -1.52)], # left porch edge boundary
-		[Vector3(0.18, 2.2, 2.95), Vector3( 3.35, 0.20, -1.52)], # right porch edge boundary
+		[Vector3(3.8, 0.16, 2.75), Vector3(0.0, -0.98, -1.52)],   # porch wooden deck floor
+		[Vector3(3.8, 2.2, 0.18),  Vector3(0.0, 0.20, -2.85)],   # front porch railing boundary
+		[Vector3(0.18, 2.2, 2.95), Vector3(-1.81, 0.20, -1.52)], # left porch edge boundary
+		[Vector3(0.18, 2.2, 2.95), Vector3( 1.81, 0.20, -1.52)], # right porch edge boundary
 	]:
 		var cs := CollisionShape3D.new()
 		var bx := BoxShape3D.new()
@@ -601,7 +540,7 @@ func _build_post_completion_porch_secret() -> void:
 	_porch_photo_body = StaticBody3D.new()
 	_porch_photo_body.name = "HalloweenPorchPolaroid"
 	_porch_photo_body.collision_layer = 0 # Enabled to 4 once post-completion lightning unlocks window climb-out!
-	_porch_photo_body.position = Vector3(-1.72, -0.892, -1.52)
+	_porch_photo_body.position = Vector3(-1.38, -0.892, -1.52)
 	_porch_photo_body.rotation_degrees.y = 22.0
 	_porch_photo_body.visible = false
 	_porch_photo_body.set_meta("halloween_porch_photo", true)
@@ -705,42 +644,34 @@ func _step_lightning(delta: float) -> void:
 
 
 func _step_peeking_kid(delta: float) -> void:
-	if not _peek_kid_node:
-		return
 	if state != WinState.IDLE:
-		_peek_kid_node.visible = false
+		return
+	if _horror_triggered or GameState.is_room_completed("halloween"):
+		_visitor.hide()
 		_peek_timer = -1.0
 		return
-
-	if _peek_timer >= 0.0:
-		_peek_timer += delta
-		var total_dur := 4.4
-		if _peek_timer >= total_dur:
-			_peek_timer = -1.0
-			_peek_kid_node.visible = false
-			_peek_cd = _rng.randf_range(10.0, 19.0)
-		else:
-			# Smooth lean out from around the window corner (0..0.7s), eager wiggle (0.7..3.6s), duck back (3.6..4.4s)!
-			var peek_u := 1.0
-			if _peek_timer < 0.7:
-				peek_u = ease(_peek_timer / 0.7, 0.5)
-			elif _peek_timer > 3.6:
-				peek_u = 1.0 - ease((_peek_timer - 3.6) / 0.8, 1.6)
-			var hide_x := 1.48 * _peek_side
-			var show_x := 0.84 * _peek_side
-			var hop := absf(sin(_peek_timer * 6.5)) * 0.05 * peek_u
-			_peek_kid_node.position = Vector3(lerpf(hide_x, show_x, peek_u), -0.88 + hop, -1.05)
-			_peek_kid_node.rotation_degrees = Vector3(
-				0.0,
-				-24.0 * _peek_side * peek_u,
-				18.0 * _peek_side * peek_u
-			)
-	else:
+	if _peek_timer < 0.0:
 		_peek_cd -= delta
-		if _peek_cd <= 0.0:
-			_peek_side = -1.0 if _rng.randf() < 0.5 else 1.0
-			_peek_timer = 0.0
-			_peek_kid_node.visible = true
+		if _peek_cd > 0.0:
+			return
+		_peek_side = -1.0 if _rng.randf() < 0.5 else 1.0
+		_peek_timer = 0.0
+	else:
+		_peek_timer += delta
+	if _peek_timer >= WindowVisitor.PEEK_SECONDS:
+		_peek_timer = -1.0
+		_visitor.hide()
+		_peek_variant = (_peek_variant + 1) % 3
+		_peek_cd = _rng.randf_range(10.0, 19.0)
+		return
+
+	var focus := Vector2.ZERO
+	var camera := get_viewport().get_camera_3d()
+	if camera:
+		var eye := to_local(camera.global_position)
+		var distance := maxf(.6, eye.z + .59)
+		focus = Vector2((eye.x - .3*_peek_side)/distance, (eye.y - .59)/distance).limit_length()
+	_visitor.peek(_peek_timer, _peek_side, _peek_variant, focus)
 
 
 func _spawn_trinket_on_sill() -> void:
