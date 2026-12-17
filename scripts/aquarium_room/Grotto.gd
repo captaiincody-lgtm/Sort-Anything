@@ -1,0 +1,179 @@
+class_name Grotto
+extends Node3D
+
+## Each atlas-free Blender asset is one vertex-painted mesh. Collect repeats into a
+## MultiMesh per asset, with independent sway phases based on the model origins.
+const BASE := .23
+const WALL := .972
+const GARDENS := ["coral_reef","lilac_reef","sun_reef"]
+const SOFT := ["orchid","lagoon","eelgrass"]
+const STONES := ["starfish","cockle","urchin"]
+var _groups := {}
+var _shadows: Array[Transform3D] = []
+var _materials := {}
+var _rng := RandomNumberGenerator.new()
+
+
+func _place(id: String, at: Vector3, size: Vector3, angle := 0.) -> void:
+	if not _groups.has(id):
+		_groups[id] = []
+	_groups[id].append(Transform3D(Basis(Vector3.UP,deg_to_rad(angle)).scaled_local(size),at))
+
+
+func _shade(at: Vector3, w: float, d: float) -> void:
+	_shadows.append(Transform3D(Basis.IDENTITY.scaled(Vector3(w,1.,d)),at+Vector3.UP*.006))
+
+
+func _batch(id: String, mesh: Mesh, material: Material, poses: Array) -> void:
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = mesh
+	batch.instance_count = poses.size()
+	for i in poses.size():
+		batch.set_instance_transform(i,poses[i])
+	var node := MultiMeshInstance3D.new()
+	node.name = id.to_pascal_case()
+	node.multimesh = batch
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.extra_cull_margin = .35
+	add_child(node)
+
+
+func _finish() -> void:
+	for id in _groups:
+		var mesh := AssetHelper.extract_first_mesh("res://assets/models/aquarium/decor_%s.glb" % id)
+		var flow := 0.
+		if id in ["kelp_cluster","amber_kelp","mini_kelp"]: flow = 1.
+		elif id in SOFT: flow = .69
+		elif id in GARDENS: flow = .097
+		if not _materials.has(flow):
+			var mat := ShaderMaterial.new()
+			mat.shader = preload("res://assets/shaders/grotto.gdshader")
+			mat.set_shader_parameter("current",flow)
+			_materials[flow] = mat
+		_batch(id,mesh,_materials[flow],_groups[id])
+	var dark := ShaderMaterial.new()
+	dark.shader = preload("res://assets/shaders/grotto_shade.gdshader")
+	_batch("reef_shadows",PlaneMesh.new(),dark,_shadows)
+	_groups.clear()
+	_shadows.clear()
+
+
+func _vista(parent: Node3D, pos: Vector3, size: Vector2) -> void:
+	var backdrop := MeshInstance3D.new()
+	backdrop.name = "BeyondTheReef"
+	var quad := QuadMesh.new()
+	quad.size = size
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://assets/shaders/grotto_depth.gdshader")
+	quad.material = mat
+	backdrop.mesh = quad
+	backdrop.position = pos
+	parent.add_child(backdrop)
+
+
+func _ledge(pos: Vector3, size: Vector3, high := false) -> void:
+	_place("reef_crown" if high else "reef_ledge",pos,size)
+	var rock := StaticBody3D.new()
+	rock.position = pos
+	var hull := ConvexPolygonShape3D.new()
+	var vertices := PackedVector3Array()
+	for i in 12:
+		var t := i*TAU/12.
+		for h in [0.,.76,1.]:
+			var radius := .933 if h<1. else .729
+			vertices.append(Vector3(cos(t)*radius,h,sin(t)*radius)*size)
+	hull.points = vertices
+	var collision := CollisionShape3D.new()
+	collision.shape = hull
+	rock.add_child(collision)
+	add_child(rock)
+	if not high: _shade(pos,size.x*1.31,size.z*1.48)
+
+
+func _cluster(at: Vector3, width: float, n: int, angle: float) -> void:
+	_place(GARDENS[n%3],at,Vector3.ONE*width,angle)
+	_place(SOFT[n%3],at+Vector3(.331,0,.365)*width,Vector3.ONE*width*.84,angle)
+	if is_equal_approx(at.y,BASE):
+		_place("shingle",at+Vector3(-.22,0,.29)*width,Vector3.ONE*width*.66,angle)
+		_shade(at,width*.99,width*.81)
+
+
+func populate() -> void:
+	_rng.seed = 45232
+	_vista(self,Vector3(0,4.085,-10.359),Vector2(15.11,7.99))
+	_ledge(Vector3(-4.79,BASE,-9.126),Vector3(1.94,1.97,1.107))
+	_ledge(Vector3(-5.41,2.131,-9.245),Vector3(1.27,2.069,.934),true)
+	_ledge(Vector3(4.836,BASE,-9.08),Vector3(2.095,2.57,1.083))
+	_ledge(Vector3(6.086,2.711,-9.37),Vector3(.719,2.087,.783),true)
+	_place("treasure_chest",Vector3(-2.6,BASE,-6.8),Vector3.ONE*1.06,13.)
+	_place("sunken_castle",Vector3(4.515,2.772,-8.944),Vector3.ONE*1.11,-12.)
+	_place("nacre",Vector3(-5.298,4.174,-9.147),Vector3.ONE*1.12,16.)
+	_place("driftwood_arch",Vector3(.17,BASE,-7.44),Vector3.ONE,6.)
+	_place("diver_helmet",Vector3(2.8,BASE,-5.979),Vector3.ONE*.94,-19.)
+	_shade(Vector3(-2.6,BASE,-6.8),1.22,.821)
+	_shade(Vector3(2.8,BASE,-5.979),.837,.756)
+	for x in [-1.21,1.55]: _shade(Vector3(x,BASE,-7.44),.71,.642)
+	# Keep the foreground lanes and the two exit ladders clear.
+	for spec in [
+		[-5.91,-6.52,1.53,0,17.],[-4.34,-7.27,1.21,1,16.],[-3.31,-7.79,1.1,2,-20.],
+		[-1.319,-7.148,.743,2,33.],[1.696,-7.37,.84,1,-12.],[2.866,-7.745,1.175,0,-41.],
+		[4.36,-6.886,1.586,2,-25.],[5.91,-6.62,1.23,1,-31.],[6.76,-5.79,.81,0,-18.],
+		[-.853,-5.567,.678,0,5.],[1.51,-5.243,.52,1,14.],[-4.17,-5.627,.721,2,43.],
+		[-1.37,-9.243,1.31,1,14.],[1.41,-9.132,1.2,2,-13.]
+	]:
+		_cluster(Vector3(spec[0],BASE,spec[1]),spec[2],spec[3],spec[4])
+	_cluster(Vector3(-3.827,2.136,-8.887),.973,2,13.)
+	_cluster(Vector3(-5.987,4.125,-9.017),.679,1,30.)
+	_cluster(Vector3(3.521,2.719,-8.989),.851,1,-36.)
+	_cluster(Vector3(6.03,4.765,-9.36),.893,0,-11.)
+	for patch in [
+		[-6.79,-9.38,5.26],[-6.62,-7.612,4.53],[-3.428,-9.63,5.921],[-2.02,-9.44,4.015],
+		[-.652,-9.699,2.08],[.58,-9.669,2.75],[2.25,-9.52,5.243],[3.417,-9.721,5.84],
+		[6.81,-9.444,5.98],[6.61,-7.696,4.814],[-5.42,-7.827,2.924],[4.735,-7.818,2.457],
+		[-4.852,-6.044,1.752],[4.205,-6.108,1.213],[-1.941,-7.776,2.028],[1.982,-7.879,1.862]
+	]:
+		var pos := Vector3(patch[0],BASE,patch[1])
+		var large: bool = patch[2]>2.6
+		var w := 1.124 if large else .926
+		_place("kelp_cluster" if _rng.randf()<.64 else "amber_kelp",pos,Vector3(w,patch[2],w),_rng.randf_range(-35.,35.))
+		_place("eelgrass",pos,Vector3.ONE*w,47.)
+		_shade(pos,.812,.672)
+	# A ragged tide line of shell fragments, starfish, sea urchins and low plants.
+	for i in 99:
+		var p := Vector3(_rng.randf_range(-6.99,6.99),BASE,_rng.randf_range(-8.01,-4.854))
+		if absf(p.x)>4.86 and p.z> -5.63: continue
+		if absf(p.x+2.6)<.94 and absf(p.z+6.8)<.82: continue
+		if absf(p.x-2.8)<.643 and absf(p.z+5.979)<.621: continue
+		var size := _rng.randf_range(.42,1.04)
+		var id: String = STONES[i%3] if i%5<3 else ("shingle" if i%5==3 else "eelgrass")
+		if absf(p.x)<.803 or p.z> -5.23:
+			id = "cockle" if i%3 else "starfish"
+		_place(id,p,Vector3.ONE*size,_rng.randf_range(-180.,180.))
+		_shade(p,(.64 if id in ["shingle","eelgrass"] else .226)*size,.247*size)
+	for item in [[-3.146,-6.018,1.17],[-.24,-6.529,.914],[2.384,-5.376,1.1],[4.016,-5.763,1.04]]:
+		_place("starfish",Vector3(item[0],BASE,item[1]),Vector3.ONE*item[2],42.)
+	_finish()
+
+
+func exhibit(parent: Node3D, idx: int) -> void:
+	_vista(parent,Vector3(0,1.508,-.382),Vector2(1.776,1.119))
+	var side := 1. if idx%2==0 else -1.
+	var a := Vector3(-side*.516,WALL,-.128)
+	var b := Vector3(side*.576,WALL,-.169)
+	_place(GARDENS[idx%3],a,Vector3.ONE*(.407+.037*(idx%4)),side*16.)
+	_place("mini_kelp" if idx%4 else "amber_kelp",b,Vector3(.389,.72+.049*(idx%3),.332),side*12.)
+	_place(SOFT[(idx+1)%3],Vector3(.39*side,WALL,.015),Vector3.ONE*.534)
+	_place("shingle",Vector3(-.235*side,WALL,.035),Vector3.ONE*.431)
+	_place(STONES[idx%3],Vector3(.176*side,WALL,.126),Vector3.ONE*.572,31.*idx)
+	_place("eelgrass",Vector3(-side*.709,WALL,.046),Vector3.ONE*.368,32.)
+	_place("cockle",Vector3(-side*.067,WALL,.23),Vector3.ONE*.567,-14.)
+	_place("shingle",Vector3(.603*side,WALL,-.054),Vector3.ONE*.416)
+	if idx%3==1:
+		_place("urchin",Vector3(-.299*side,WALL,.173),Vector3.ONE*.467)
+	if idx%3==2:
+		_place("starfish",Vector3(-.294*side,WALL,.206),Vector3.ONE*.361)
+	_shade(a,.365,.266)
+	_shade(b,.33,.26)
+	_finish()

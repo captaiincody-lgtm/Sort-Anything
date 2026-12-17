@@ -370,7 +370,14 @@ func _build_grand_mermaid_gallery_hall() -> void:
 	add_child(slbl)
 
 
-func _spawn_bubble_emitter(pos: Vector3, amt: int = 28, radius: float = 0.18, life: float = 4.6, bubble_r: float = 0.034) -> void:
+func _bubble_material(surface: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://assets/shaders/grotto_bubble.gdshader")
+	mat.set_shader_parameter("surface",surface)
+	return mat
+
+
+func _spawn_bubble_emitter(pos: Vector3, amt: int = 28, radius: float = 0.18, life: float = 4.6, bubble_r: float = 0.034, surface := 0.0) -> void:
 	var p := CPUParticles3D.new()
 	p.position = pos
 	p.amount = amt
@@ -378,24 +385,19 @@ func _spawn_bubble_emitter(pos: Vector3, amt: int = 28, radius: float = 0.18, li
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	p.emission_sphere_radius = radius
 	p.direction = Vector3(0.0, 1.0, 0.0)
-	p.spread = 11.0
-	p.gravity = Vector3(0.0, 0.42, 0.0)
-	p.initial_velocity_min = 0.55
-	p.initial_velocity_max = 1.25
+	p.spread = 3.8 if surface > 0. else 11.
+	p.gravity = Vector3(0.,.056 if surface > 0. else .42,0.)
+	p.initial_velocity_min = .74 if surface > 0. else .55
+	p.initial_velocity_max = 1.11 if surface > 0. else 1.25
+	p.scale_amount_min = .43
+	p.scale_amount_max = 1.31
+	p.preprocess = life
 	var sm := SphereMesh.new()
 	sm.radius = bubble_r
 	sm.height = bubble_r * 2.0
 	sm.radial_segments = 10
 	sm.rings = 6
-	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color(0.86, 0.98, 1.0, 0.48)
-	smat.roughness = 0.04
-	smat.metallic = 0.15
-	smat.emission_enabled = true
-	smat.emission = Color(0.62, 0.94, 1.0)
-	smat.emission_energy_multiplier = 0.65
-	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	sm.material = smat
+	sm.material = _bubble_material(surface if surface>0. else 20.)
 	p.mesh = sm
 	add_child(p)
 
@@ -494,7 +496,7 @@ func _build_giant_back_wall_aquarium_and_ladders() -> void:
 
 	# Crystal-clear subtly-blue outer aquarium glass!
 	var clear_glass := StandardMaterial3D.new()
-	clear_glass.albedo_color = Color(0.56, 0.88, 0.99, 0.14)
+	clear_glass.albedo_color = Color(0.11, 0.3, 0.46, 0.052)
 	clear_glass.roughness = 0.04
 	clear_glass.metallic = 0.08
 	clear_glass.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
@@ -531,7 +533,7 @@ func _build_giant_back_wall_aquarium_and_ladders() -> void:
 	var front_water_wall := MeshInstance3D.new()
 	var fwm := QuadMesh.new()
 	fwm.size = Vector2(tw - 0.12, TANK_WATER_Y - TANK_FLOOR_Y)
-	fwm.material = _make_water_shader_mat(false, Vector2(tw * 0.5, td * 0.5), 0.0, 0.11, 0.22)
+	fwm.material = _make_water_shader_mat(false, Vector2(tw * 0.5, td * 0.5), 0.0, 0.039, 0.12)
 	front_water_wall.mesh = fwm
 	front_water_wall.position = Vector3(cx, (TANK_WATER_Y + TANK_FLOOR_Y) * 0.5, TANK_MAX_Z - 0.09)
 	add_child(front_water_wall)
@@ -553,7 +555,7 @@ func _build_giant_back_wall_aquarium_and_ladders() -> void:
 			var tl := OmniLight3D.new()
 			tl.position = Vector3(lx, ly, cz)
 			tl.light_color = Color(0.46, 0.90, 1.0)
-			tl.light_energy = 1.55
+			tl.light_energy = .41
 			tl.omni_range = 8.5
 			add_child(tl)
 
@@ -590,77 +592,18 @@ func _build_giant_back_wall_aquarium_and_ladders() -> void:
 	# (Note: _build_ladder_visual_and_zone placed rungs along X; let's also add a center-front underwater exit ladder at x=+5.6, z=TANK_MAX_Z-0.14!)
 	_build_ladder_visual_and_zone(5.40, TANK_MAX_Z - 0.14, TANK_FLOOR_Y, th + 0.18, Vector3(0, 0, 1), "↑ CLIMB OUT\n[Space / W]", -0.44)
 
-	# --- RICH MULTI-LEVEL REEF DECORATIONS & 14 BUBBLE STREAMS INSIDE THE 2.5-STORY TANK! ---
-	var rock_mat := StandardMaterial3D.new()
-	rock_mat.albedo_color = Color(0.24, 0.28, 0.34)
-	rock_mat.roughness = 0.88
-
-	# Sculpted stepped reef rock ledges rising 2.0m - 4.6m high along the back wall so the 2.5-story verticality feels lush!
-	for ledge in [
-		[Vector3(3.6, 2.2, 2.2), Vector3(-4.8, 1.1, -9.1)],
-		[Vector3(2.4, 4.2, 1.8), Vector3(-5.4, 2.1, -9.3)],
-		[Vector3(4.0, 2.8, 2.2), Vector3( 4.6, 1.4, -9.0)],
-		[Vector3(2.5, 4.8, 1.7), Vector3( 5.3, 2.4, -9.3)],
+	var garden := preload("res://scripts/aquarium_room/Grotto.gd").new()
+	garden.name = "PearlGrotto"
+	add_child(garden)
+	garden.populate()
+	for vent in [
+		Vector3(-2.286,1.033,-6.81),Vector3(4.911,4.627,-8.583),Vector3(-5.189,5.19,-9.),
+		Vector3(2.745,1.218,-6.033),Vector3(-6.62,.633,-7.48),Vector3(6.55,.613,-7.25),
+		Vector3(-3.39,.788,-9.2),Vector3(1.861,.617,-9.14),Vector3(-.612,.612,-9.25),
+		Vector3(-5.807,1.019,-6.397),Vector3(3.907,.73,-6.357),Vector3(.976,.713,-7.7),
+		Vector3(-1.557,.77,-7.099),Vector3(6.14,5.127,-9.27)
 	]:
-		_make_static_box(ledge[0], ledge[1], rock_mat)
-
-	var chest1 := AssetHelper.instantiate_glb("res://assets/models/aquarium/decor_treasure_chest.glb", Vector3(1.55, 1.55, 1.55))
-	chest1.position = Vector3(-2.6, TANK_FLOOR_Y, -6.8)
-	chest1.rotation_degrees.y = 32.0
-	add_child(chest1)
-	_spawn_bubble_emitter(Vector3(-2.6, TANK_FLOOR_Y + 0.45, -6.8), 42, 0.22, 5.4, 0.038)
-
-	var castle := AssetHelper.instantiate_glb("res://assets/models/aquarium/decor_sunken_castle.glb", Vector3(1.85, 1.95, 1.85))
-	castle.position = Vector3(4.6, 2.80, -8.9)
-	castle.rotation_degrees.y = -22.0
-	add_child(castle)
-	_spawn_bubble_emitter(Vector3(4.6, 3.45, -8.9), 30, 0.24, 3.8, 0.034)
-
-	var reef_clam := AssetHelper.instantiate_glb("res://assets/models/aquarium/giant_pearl_clam.glb", Vector3(1.35, 1.35, 1.35))
-	reef_clam.position = Vector3(-5.3, 4.20, -9.1)
-	reef_clam.rotation_degrees.y = 18.0
-	add_child(reef_clam)
-	_pearl_nodes.append(reef_clam)
-	_spawn_bubble_emitter(Vector3(-5.3, 4.55, -9.1), 28, 0.18, 3.2, 0.036)
-
-	var arch := AssetHelper.instantiate_glb("res://assets/models/aquarium/decor_driftwood_arch.glb", Vector3(2.15, 2.15, 2.15))
-	arch.position = Vector3(0.2, TANK_FLOOR_Y, -7.4)
-	arch.rotation_degrees.y = 12.0
-	add_child(arch)
-
-	var helmet := AssetHelper.instantiate_glb("res://assets/models/aquarium/decor_diver_helmet.glb", Vector3(1.75, 1.75, 1.75))
-	helmet.position = Vector3(2.8, TANK_FLOOR_Y, -5.8)
-	helmet.rotation_degrees.y = -138.0
-	add_child(helmet)
-	_spawn_bubble_emitter(Vector3(2.8, TANK_FLOOR_Y + 0.35, -5.8), 28, 0.16, 5.2, 0.032)
-
-	# Lush Coral Reefs across the sandbed AND elevated reef shelves!
-	var coral_spots := [
-		Vector3(-6.1, TANK_FLOOR_Y, -5.8), Vector3(-3.8, 2.20, -8.6),
-		Vector3(-1.2, TANK_FLOOR_Y, -8.8), Vector3( 1.6, TANK_FLOOR_Y, -8.7),
-		Vector3( 3.4, 2.80, -8.4),         Vector3( 6.1, TANK_FLOOR_Y, -6.2),
-		Vector3(-0.9, TANK_FLOOR_Y, -5.5), Vector3( 4.4, TANK_FLOOR_Y, -6.6),
-	]
-	for cpos in coral_spots:
-		var coral := AssetHelper.instantiate_glb("res://assets/models/aquarium/decor_coral_reef.glb", Vector3(1.55, 1.55, 1.55))
-		coral.position = cpos
-		coral.rotation_degrees.y = _rng.randf_range(0.0, 360.0)
-		add_child(coral)
-
-	# Towering Multi-Story Giant Kelp Forests rising 5–7m through the water!
-	var kelp_spots := [
-		Vector3(-6.8, TANK_FLOOR_Y, -9.5), Vector3(-6.6, TANK_FLOOR_Y, -7.2),
-		Vector3(-2.4, TANK_FLOOR_Y, -9.6), Vector3( 0.0, TANK_FLOOR_Y, -9.6),
-		Vector3( 2.4, TANK_FLOOR_Y, -9.5), Vector3( 6.7, TANK_FLOOR_Y, -9.4),
-		Vector3( 6.6, TANK_FLOOR_Y, -7.4), Vector3(-4.2, TANK_FLOOR_Y, -5.6),
-	]
-	for kpos in kelp_spots:
-		var h_scale := _rng.randf_range(2.6, 3.8)
-		var kelp := AssetHelper.instantiate_glb("res://assets/models/aquarium/decor_kelp_cluster.glb", Vector3(1.6, h_scale, 1.6))
-		kelp.position = kpos
-		kelp.rotation_degrees.y = _rng.randf_range(0.0, 360.0)
-		add_child(kelp)
-		_spawn_bubble_emitter(kpos + Vector3(0.0, 0.35, 0.0), 22, 0.22, 5.2, 0.030)
+		_spawn_bubble_emitter(vent,23,.106,(TANK_WATER_Y-vent.y)/.93,.032,TANK_WATER_Y)
 
 
 func _build_ten_crystal_exhibit_aquariums() -> void:
@@ -678,7 +621,7 @@ func _build_ten_crystal_exhibit_aquariums() -> void:
 	gold_trim.metallic = 0.76
 
 	var ex_glass := StandardMaterial3D.new()
-	ex_glass.albedo_color = Color(0.58, 0.90, 1.0, 0.16)
+	ex_glass.albedo_color = Color(0.11, 0.36, 0.53, 0.063)
 	ex_glass.roughness = 0.04
 	ex_glass.metallic = 0.06
 	ex_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -742,15 +685,10 @@ func _build_ten_crystal_exhibit_aquariums() -> void:
 		esand.position = Vector3(0.0, 0.94, 0.0)
 		tank_root.add_child(esand)
 
-		# Mini coral & swaying kelp decor inside every exhibit aquarium!
-		var mini_coral := AssetHelper.instantiate_glb("res://assets/models/aquarium/decor_coral_reef.glb", Vector3(0.36, 0.36, 0.36))
-		mini_coral.position = Vector3(-0.48, 0.97, -0.14)
-		mini_coral.rotation_degrees.y = float(i * 47)
-		tank_root.add_child(mini_coral)
-
-		var mini_kelp := AssetHelper.instantiate_glb("res://assets/models/aquarium/decor_kelp_cluster.glb", Vector3(0.38, 0.48, 0.38))
-		mini_kelp.position = Vector3(0.54, 0.97, -0.16)
-		tank_root.add_child(mini_kelp)
+		var garden := preload("res://scripts/aquarium_room/Grotto.gd").new()
+		garden.name = "PocketReef"
+		tank_root.add_child(garden)
+		garden.exhibit(tank_root,i)
 
 		# Wavy 3D subtly-blue water surface inside the exhibit tank!
 		var ews := MeshInstance3D.new()
@@ -776,7 +714,7 @@ func _build_ten_crystal_exhibit_aquariums() -> void:
 		var elight := OmniLight3D.new()
 		elight.position = Vector3(0.0, 1.95, 0.0)
 		elight.light_color = Color(0.58, 0.93, 1.0)
-		elight.light_energy = 0.82
+		elight.light_energy = .38
 		elight.omni_range = 2.6
 		tank_root.add_child(elight)
 
@@ -794,11 +732,12 @@ func _build_ten_crystal_exhibit_aquariums() -> void:
 		var bsm := SphereMesh.new()
 		bsm.radius = 0.014
 		bsm.height = 0.028
-		var bsmat := StandardMaterial3D.new()
-		bsmat.albedo_color = Color(0.86, 0.98, 1.0, 0.52)
-		bsmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		bsmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		bsm.material = bsmat
+		bsm.radial_segments = 8
+		bsm.rings = 5
+		bsm.material = _bubble_material(1.98)
+		ebub.scale_amount_min = .52
+		ebub.scale_amount_max = 1.28
+		ebub.preprocess = ebub.lifetime
 		ebub.mesh = bsm
 		tank_root.add_child(ebub)
 

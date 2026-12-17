@@ -92,6 +92,11 @@ void fragment() {
 		alpha = clamp(alpha + 0.12, 0.24, 0.72);
 	}
 
+	// Preserve contrast at the front pane, especially on the deep reef.
+	if (is_surface_plane < 0.5) {
+		base_rgb = mix(vec3(.012,.079,.19), vec3(.072,.32,.421),caust_hi);
+		alpha = shallow_color.a + caust_hi*.034 + fresnel*deep_color.a;
+	}
 	ALBEDO = clamp(base_rgb, vec3(0.0), vec3(1.0));
 	ALPHA = alpha;
 	ROUGHNESS = mix(0.03, 0.18, edge_foam);
