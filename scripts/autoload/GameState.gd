@@ -301,6 +301,9 @@ var pixel_size: float = 2.0
 var mouse_sensitivity: float = 0.0028
 var master_volume: float = 0.85
 var bgm_enabled: bool = true
+# Color-vision accessibility (see ColorVision.gd): type id and correction strength (0.0 - 2.0)
+var colorblind_mode: String = "off"
+var colorblind_strength: float = 1.0
 
 # Saved room state (jar assignments, counts, sealed/delivered states)
 var saved_room_state: Dictionary = {}
@@ -545,6 +548,13 @@ func update_settings(
 	mouse_sensitivity = p_sens
 	master_volume = p_vol
 	bgm_enabled = p_bgm
+	settings_changed.emit()
+	save_game()
+
+
+func set_color_vision(mode: String, strength: float) -> void:
+	colorblind_mode = mode
+	colorblind_strength = clampf(strength, 0.0, 2.0)
 	settings_changed.emit()
 	save_game()
 
@@ -878,6 +888,8 @@ func save_game() -> void:
 			"mouse_sensitivity": mouse_sensitivity,
 			"master_volume": master_volume,
 			"bgm_enabled": bgm_enabled,
+			"colorblind_mode": colorblind_mode,
+			"colorblind_strength": colorblind_strength,
 		},
 		"room_state": saved_room_state,
 		"aquarium_room_state": aquarium_room_state,
@@ -992,6 +1004,8 @@ func load_game() -> void:
 		mouse_sensitivity = float(s.get("mouse_sensitivity", 0.0028))
 		master_volume = float(s.get("master_volume", 0.85))
 		bgm_enabled = bool(s.get("bgm_enabled", true))
+		colorblind_mode = str(s.get("colorblind_mode", "off"))
+		colorblind_strength = clampf(float(s.get("colorblind_strength", 1.0)), 0.0, 2.0)
 	var rs = parsed.get("room_state", {})
 	if typeof(rs) == TYPE_DICTIONARY:
 		saved_room_state = rs

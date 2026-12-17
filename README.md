@@ -76,6 +76,19 @@ The main tank holds 500 fish (50 per species). They're drawn with one `MultiMesh
 
 Her new voice sounds (sneezes, sigh, yawn, giggle) are synthesized by `python3 art_pipeline/generate_alice_voice.py`.
 
+## Colorblind support
+
+Pause menu → **Color Vision**: pick a type with ◀ ▶ and set **Filter Strength** (0–200%, 100% recommended). It's saved with the game and applies everywhere, including the UI.
+
+| Type | Vision |
+| :--- | :--- |
+| Deuteranomaly / Deuteranopia | green-weak / green-blind (the most common) |
+| Protanomaly / Protanopia | red-weak / red-blind |
+| Tritanomaly / Tritanopia | blue-weak / blue-blind |
+| Achromatomaly / Achromatopsia | partial / total color blindness |
+
+How it works: `scripts/autoload/ColorVision.gd` draws one full-screen pass (`assets/shaders/color_vision.gdshader`) on top of everything. In Oklab it moves the color differences a viewer can't see onto ones they can (red-green → lightness + blue-yellow, blue-yellow → lightness + red-green, and for monochromacy hue → brightness). The amounts were fitted to the candy, potion and fish palettes. The classic "daltonize" correction made these palettes *more* confusable, so it isn't used. **Preview** (not saved) simulates the chosen type so anyone can check it. At 0% you see the uncorrected view; at 100% you see what the corrected game looks like to that player. Tests: `res://tests/color_vision.tscn`.
+
 ## Controls (Also Available Anytime in `Esc` Pause Menu)
 
 | Input | Action |

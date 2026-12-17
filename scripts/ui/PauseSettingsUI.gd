@@ -4,6 +4,7 @@ extends CanvasLayer
 ## Super-Cute Bubbly Pastel Pause, Controls Notebook & Settings Planner:
 ##  - Complete Controls Guide inside a cozy buttercream notebook page
 ##  - Toggle Random Pet Visits, Retro Pixel Shader, Cozy Music, Volume & Mouse Sensitivity
+##  - Color Vision (colorblind) filter: type, strength meter & simulate preview (ColorVision autoload)
 ##  - Save & Return to Hallway, Fresh Start, or Quit Desktop
 
 signal resume_requested()
@@ -16,6 +17,11 @@ var _pixel_check: CheckButton
 var _bgm_check: CheckButton
 var _vol_slider: HSlider
 var _sens_slider: HSlider
+var _cv_name: Label
+var _cv_desc: Label
+var _cv_slider: HSlider
+var _cv_pct: Label
+var _cv_preview: CheckButton
 var _hallway_btn: Button
 var _reset_btn: Button
 
@@ -44,8 +50,8 @@ func _build_ui() -> void:
 	panel.anchor_bottom = 0.5
 	panel.offset_left = -445
 	panel.offset_right = 445
-	panel.offset_top = -290
-	panel.offset_bottom = 290
+	panel.offset_top = -322
+	panel.offset_bottom = 322
 	panel.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(CuteUI.CREAM_BG, CuteUI.LAVENDER_BORDER, 30, 5, 9, 24, 20))
 	root.add_child(panel)
 
@@ -126,6 +132,8 @@ func _build_ui() -> void:
 	_sens_slider.value_changed.connect(_on_any_setting_changed)
 	sens_row.add_child(_sens_slider)
 
+	_build_color_vision(left_v)
+
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0, 4)
 	left_v.add_child(spacer)
@@ -199,6 +207,102 @@ func _build_ui() -> void:
 	ctrl_v.add_child(ctrl_body)
 
 
+func _build_color_vision(parent: VBoxContainer) -> void:
+	## Colorblind support: vision type (◀ ▶), filter strength meter, and a simulate-preview toggle.
+	var box := PanelContainer.new()
+	box.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(Color(0.93, 0.95, 1.0), CuteUI.SKY_BORDER, 16, 2, 4, 10, 7))
+	parent.add_child(box)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	box.add_child(v)
+
+	var type_row := HBoxContainer.new()
+	type_row.add_theme_constant_override("separation", 6)
+	v.add_child(type_row)
+	var lbl := Label.new()
+	lbl.text = "Color Vision:"
+	lbl.custom_minimum_size = Vector2(122, 0)
+	CuteUI.apply_body_font(lbl, 14, CuteUI.INK_DARK)
+	type_row.add_child(lbl)
+	var prev_btn := Button.new()
+	prev_btn.text = "◀"
+	prev_btn.tooltip_text = "Previous color vision type"
+	CuteUI.style_pill_button(prev_btn, Color(0.80, 0.90, 1.00), CuteUI.SKY_BORDER, CuteUI.INK_DARK, 13)
+	prev_btn.pressed.connect(func(): _cycle_color_vision(-1))
+	type_row.add_child(prev_btn)
+	_cv_name = Label.new()
+	_cv_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cv_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	CuteUI.apply_body_font(_cv_name, 14, CuteUI.INK_ACCENT)
+	type_row.add_child(_cv_name)
+	var next_btn := Button.new()
+	next_btn.text = "▶"
+	next_btn.tooltip_text = "Next color vision type"
+	CuteUI.style_pill_button(next_btn, Color(0.80, 0.90, 1.00), CuteUI.SKY_BORDER, CuteUI.INK_DARK, 13)
+	next_btn.pressed.connect(func(): _cycle_color_vision(1))
+	type_row.add_child(next_btn)
+
+	_cv_desc = Label.new()
+	_cv_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_cv_desc.custom_minimum_size = Vector2(0, 30)
+	CuteUI.apply_body_font(_cv_desc, 11, CuteUI.INK_DARK)
+	v.add_child(_cv_desc)
+
+	var str_row := HBoxContainer.new()
+	str_row.add_theme_constant_override("separation", 8)
+	v.add_child(str_row)
+	var str_lbl := Label.new()
+	str_lbl.text = "Filter Strength:"
+	str_lbl.custom_minimum_size = Vector2(122, 0)
+	CuteUI.apply_body_font(str_lbl, 14, CuteUI.INK_DARK)
+	str_row.add_child(str_lbl)
+	_cv_slider = HSlider.new()
+	_cv_slider.min_value = 0.0
+	_cv_slider.max_value = 2.0
+	_cv_slider.step = 0.05
+	_cv_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cv_slider.tooltip_text = "0% = no change, 100% = recommended, up to 200% for a stronger shift"
+	CuteUI.style_cozy_slider(_cv_slider)
+	_cv_slider.value_changed.connect(func(val: float):
+		GameState.set_color_vision(GameState.colorblind_mode, val)
+		_refresh_color_vision()
+	)
+	str_row.add_child(_cv_slider)
+	_cv_pct = Label.new()
+	_cv_pct.custom_minimum_size = Vector2(46, 0)
+	_cv_pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	CuteUI.apply_body_font(_cv_pct, 13, CuteUI.INK_DARK)
+	str_row.add_child(_cv_pct)
+
+	_cv_preview = CheckButton.new()
+	_cv_preview.text = "Preview: simulate this color vision"
+	_cv_preview.tooltip_text = "Shows roughly what a player with this color vision sees (not saved).\nSet Filter Strength to 0% for the uncorrected view."
+	CuteUI.style_cozy_check(_cv_preview, 12)
+	_cv_preview.toggled.connect(func(on: bool):
+		ColorVision.set_preview(on)
+	)
+	v.add_child(_cv_preview)
+
+
+func _cycle_color_vision(step: int) -> void:
+	GameState.set_color_vision(ColorVision.cycle(GameState.colorblind_mode, step), GameState.colorblind_strength)
+	_refresh_color_vision()
+
+
+func _refresh_color_vision() -> void:
+	var info: Dictionary = ColorVision.type_info(GameState.colorblind_mode)
+	var is_off: bool = int(info["axis"]) == 0
+	_cv_name.text = str(info["name"])
+	_cv_desc.text = str(info["desc"])
+	_cv_slider.set_value_no_signal(GameState.colorblind_strength)
+	_cv_slider.editable = not is_off
+	_cv_pct.text = "%d%%" % roundi(GameState.colorblind_strength * 100.0)
+	_cv_preview.disabled = is_off
+	_cv_preview.set_pressed_no_signal(ColorVision.preview and not is_off)
+	if is_off and ColorVision.preview:
+		ColorVision.set_preview(false)
+
+
 var _open_frame: int = -1
 
 
@@ -221,6 +325,7 @@ func open_menu(in_room: bool, show_reset: bool = true) -> void:
 	_bgm_check.set_pressed_no_signal(GameState.bgm_enabled)
 	_vol_slider.set_value_no_signal(GameState.master_volume)
 	_sens_slider.set_value_no_signal(GameState.mouse_sensitivity)
+	_refresh_color_vision()
 	visible = true
 	get_tree().paused = true
 
