@@ -217,39 +217,27 @@ func _build_player_bedroom_door() -> void:
 
 
 func _decorate_halloween_candy_door(door_root: Node3D) -> void:
-	Hearth.place(door_root, "jar_stand", Vector3(.98,0,.30))
-	var disp_jar := AssetHelper.instantiate_glb("res://assets/models/props/candy_jar.glb", Vector3(0.75, 0.75, 0.75))
-	disp_jar.position = Vector3(0.98, 0.62, 0.30)
-	var gmat := StandardMaterial3D.new()
-	gmat.albedo_color = Color(0.84, 0.94, 1.0, 0.28)
-	gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	gmat.roughness = 0.08
-	_apply_mat_rec(disp_jar, gmat)
-	door_root.add_child(disp_jar)
-
-	var disp_lid := AssetHelper.instantiate_glb("res://assets/models/props/jar_lid.glb", Vector3(0.75, 0.75, 0.75))
-	disp_lid.position = Vector3(0.98, 1.02, 0.30)
-	door_root.add_child(disp_lid)
-
-	var showcase := ["candy_corn", "lollipop", "pb_cup", "gummy_worm", "snockers", "eyeball_gum"]
-	for i in range(showcase.size()):
-		var ang := (float(i) / float(showcase.size())) * TAU
-		var cnode := AssetHelper.instantiate_glb(CandyCatalog.get_model_path(showcase[i]), Vector3(0.78, 0.78, 0.78))
-		cnode.position = Vector3(0.98 + cos(ang) * 0.08, 0.70 + float(i) * 0.045, 0.30 + sin(ang) * 0.08)
-		cnode.rotation = Vector3(0.3, ang, 0.2)
-		door_root.add_child(cnode)
-
-	# Glowing Jack-o'-Lantern on the LEFT side balancing the display jar!
-	var jack := AssetHelper.instantiate_glb("res://assets/models/props/jack_o_lantern.glb", Vector3(0.78, 0.78, 0.78))
-	jack.position = Vector3(-0.98, 0.0, 0.30)
-	door_root.add_child(jack)
-
-
-func _apply_mat_rec(node: Node, mat: Material) -> void:
-	if node is MeshInstance3D:
-		(node as MeshInstance3D).material_override = mat
-	for c in node.get_children():
-		_apply_mat_rec(c, mat)
+	door_root.add_child(Curios.piece("harvest", 3))
+	for side in [-1.,1.]:
+		Hallows.glow(door_root, Vector3(side*1.18,1.85,.57),"ff8d3b",1.18,1.86)
+	Hallows.glow(door_root, Vector3(-1.06,.412,.675),"ff701a",.82,1.55)
+	Hearth.place(door_root, "jar_stand", Vector3(1.018,0,.30))
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(.89,.83,1.,.16)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = .16
+	var jar := Hallows.glass(glass)
+	jar.position = Vector3(1.018,.62,.30)
+	jar.scale = Vector3.ONE*.84
+	door_root.add_child(jar)
+	Hallows.put(jar,"lid",Vector3(0,.54,0))
+	var sweets := ["candy_corn","pb_cup","gummy_worm","snockers","eyeball_gum"]
+	for i in 15:
+		var angle := TAU*i/3.+floori(i/3.)*.97
+		var candy := AssetHelper.instantiate_glb(CandyCatalog.get_model_path(sweets[i%5]),Vector3.ONE*.71)
+		candy.position = Vector3(.089*cos(angle),.085+floori(i/3.)*.083,.089*sin(angle))
+		candy.rotation = Vector3(.41,angle,.36)
+		jar.add_child(candy)
 
 
 func _setup_player() -> void:

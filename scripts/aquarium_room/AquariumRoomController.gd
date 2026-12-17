@@ -54,7 +54,20 @@ var _toast_label: Label
 var _toast_timer: float = 0.0
 
 var _net_vm: Node3D
-var _net_swing_t: float = 0.0
+var _net_weave: ShaderMaterial
+# Measure the stroke at the middle of the hoop, in camera space.
+const NET_RIM := Vector3(0, .024, -.599)
+const NET_REACH := 1.65
+const NET_CONTACT := .13
+const NET_LIFT := .215
+const NET_STOW := .342
+const NET_RESET := .425
+const NET_REST := Vector3(.30, -.26, -.52)
+const NET_ANGLES := Vector3(12, -14, 0)
+var _net_time := NET_RESET
+var _net_start: Vector3
+var _net_start_angles: Vector3
+var _scooped_index := -1
 var _splash_droplets: CPUParticles3D
 var _splash_foam: CPUParticles3D
 var _active_ripples: Array[Dictionary] = []
@@ -264,8 +277,8 @@ func _build_grand_mermaid_gallery_hall() -> void:
 	# --- MERMAID-THEMED GALLERY DECORATIONS (framing the perimeter so the middle stays wide open!) ---
 	# 1. Twin Sculpted Mermaid Statues flanking the grand view of the 2.5-story tank & entrance colonnade!
 	for mspec in [
-		[Vector3(-6.4, 0.0, 8.6),  28.0],
-		[Vector3( 6.4, 0.0, 8.6), -28.0],
+		[Vector3(-6.4, 0.0, 8.6),  148.0],
+		[Vector3( 6.4, 0.0, 8.6), -148.0],
 		[Vector3(-9.3, 0.0, -3.1), 55.0],
 		[Vector3( 9.3, 0.0, -3.1), -55.0],
 	]:
@@ -282,8 +295,11 @@ func _build_grand_mermaid_gallery_hall() -> void:
 		scol.shape = scyl
 		scol.position = Vector3(0.0, 0.92, 0.0)
 		st_body.add_child(scol)
-		var st_mesh := AssetHelper.instantiate_glb("res://assets/models/aquarium/mermaid_statue.glb", Vector3(1.18, 1.18, 1.18))
-		st_body.add_child(st_mesh)
+		var statue := Curios.piece("siren", 1)
+		st_body.add_child(statue)
+		var pearl := Curios.piece("pearl", 4)
+		pearl.position = Vector3(0,1.682,.533)
+		statue.add_child(pearl)
 		add_child(st_body)
 
 		var pl := OmniLight3D.new()
@@ -1001,16 +1017,22 @@ func _write_fish_buffers() -> void:
 			var fi := members[k]
 			var f: Dictionary = _fish_list[fi]
 			var o := k * 16
-			if bool(f["caught"]):
+			if bool(f["caught"]) and fi != _scooped_index:
 				for z in range(16):
 					buf[o + z] = 0.0
 				continue
 			var b := Basis.from_euler(_f_rot[fi]).scaled(Vector3.ONE * float(f["scale"]))
 			var p := _f_pos[fi]
+			if fi == _scooped_index:
+				p = _scoop_position(p)
+				b = b.scaled(Vector3.ONE * (1. - smoothstep(.234, NET_STOW, _net_time)))
 			buf[o] = b.x.x; buf[o + 1] = b.y.x; buf[o + 2] = b.z.x; buf[o + 3] = p.x
 			buf[o + 4] = b.x.y; buf[o + 5] = b.y.y; buf[o + 6] = b.z.y; buf[o + 7] = p.y
 			buf[o + 8] = b.x.z; buf[o + 9] = b.y.z; buf[o + 10] = b.z.z; buf[o + 11] = p.z
-			buf[o + 12] = float(f["stroke"]); buf[o + 13] = float(f["amp"]); buf[o + 14] = float(f["turn_bend"]); buf[o + 15] = float(f["tint"])
+			buf[o + 12] = float(f["stroke"])
+			if fi == _scooped_index:
+				buf[o + 12] += _net_time * 25.0
+			buf[o + 13] = float(f["amp"]); buf[o + 14] = float(f["turn_bend"]); buf[o + 15] = float(f["tint"])
 		entry["buf"] = buf
 		for part in ["body", "eyes"]:
 			var mmi: MultiMeshInstance3D = entry[part]
@@ -1028,9 +1050,14 @@ func _setup_player() -> void:
 
 
 func _setup_net_splash_and_drip_fx() -> void:
-	_net_vm = AssetHelper.instantiate_glb("res://assets/models/aquarium/aquarium_net.glb", Vector3(0.92, 0.92, 0.92))
-	_net_vm.position = Vector3(0.30, -0.26, -0.52)
-	_net_vm.rotation_degrees = Vector3(12.0, -14.0, 0.0)
+	_net_vm = Curios.piece("dipnet", 1)
+	_net_vm.scale = Vector3.ONE * .91
+	var weave := Curios.piece("weave", 5)
+	_net_vm.add_child(weave)
+	var mesh := weave.find_children("*","MeshInstance3D",true,false)[0] as MeshInstance3D
+	_net_weave = mesh.material_override as ShaderMaterial
+	_net_vm.position = NET_REST
+	_net_vm.rotation_degrees = NET_ANGLES
 	_player.camera.add_child(_net_vm)
 
 	# 1. High Sparkling Droplet Crown on Diving In!
@@ -1507,8 +1534,66 @@ func _toss_fish_pellet() -> void:
 	_update_hud_counters()
 
 
+func _advance_net(delta: float) -> void:
+	if _net_time < NET_RESET and _net_time + delta >= NET_RESET:
+		_net_weave.set_shader_parameter("drag", 0.)
+	_net_time = minf(_net_time + delta, NET_RESET)
+	var t := _net_time
+	var rest := NET_REST + Vector3.UP * sin(Time.get_ticks_msec() * .003) * .008
+	if t >= NET_RESET:
+		_net_vm.position = rest
+		_net_vm.rotation_degrees = NET_ANGLES
+		_scooped_index = -1
+		return
+
+	# Strike below the fish, pass through the aim point, then turn the wrist
+	# up and left. Returning on a separate arc keeps the catch clear of the aim.
+	var target := Vector3.FORWARD * NET_REACH
+	var lifted := Vector3(-.117, .126, -1.411)
+	var strike_angles := Vector3(31, 19, 32)
+	var lift_angles := Vector3(37, 28, 6)
+	var rim: Vector3
+	var angles: Vector3
+	var drag: float
+	if t < NET_CONTACT:
+		var u := t / NET_CONTACT
+		rim = _net_start.bezier_interpolate(_net_start + Vector3(-.086,-.068,-.15),
+			target + Vector3(.132,-.141,.054), target, u)
+		angles = _net_start_angles.lerp(strike_angles, u * (2.0 - u))
+		drag = sin(u * 2.5)
+	elif t < NET_LIFT:
+		var u := (t - NET_CONTACT) / (NET_LIFT - NET_CONTACT)
+		rim = target.bezier_interpolate(target + Vector3(-.086,.092,-.035),
+			Vector3(-.15,.138,-1.58), lifted, u)
+		angles = strike_angles.lerp(lift_angles, smoothstep(0.,1.,u))
+		drag = lerpf(sin(2.5), -.88, smoothstep(0.,1.,u))
+	else:
+		var u := (t - NET_LIFT) / (NET_RESET - NET_LIFT)
+		var end := rest + Basis.from_euler(NET_ANGLES * (PI / 180.)) * (NET_RIM * _net_vm.scale)
+		rim = lifted.bezier_interpolate(Vector3(-.035,.096,-.996),
+			end + Vector3(-.03,.036,0), end, u)
+		angles = lift_angles.lerp(NET_ANGLES, smoothstep(0.,1.,u))
+		drag = -.88 * (1. - u) * (1. - u)
+	_net_vm.rotation_degrees = angles
+	_net_vm.position = rim - _net_vm.basis * NET_RIM
+	_net_weave.set_shader_parameter("drag", drag)
+	if t >= NET_STOW:
+		_scooped_index = -1
+
+
+# Scoring stays on click. Keep the caught fish's existing school slot visible
+# through contact and draw it into the moving pouch before it goes to the basket.
+func _scoop_position(start: Vector3) -> Vector3:
+	var depth := smoothstep(NET_CONTACT, NET_LIFT, _net_time)
+	var pocket := NET_RIM + Vector3(.01, -.133, -.038) * depth
+	return start.lerp(to_local(_net_vm.to_global(pocket)), smoothstep(.069, NET_CONTACT, _net_time))
+
+
 func _swing_net() -> void:
-	_net_swing_t = 1.0
+	_net_start = _net_vm.transform * NET_RIM
+	_net_start_angles = _net_vm.rotation_degrees
+	_net_time = 0.
+	_scooped_index = -1
 	SoundManager.play_sfx("net_swoosh", randf_range(0.95, 1.12), -4.0)
 	var cap := GameState.get_aquarium_basket_cap()
 	if _caught_fish.size() >= cap:
@@ -1516,7 +1601,7 @@ func _swing_net() -> void:
 		return
 
 	var cam := _player.camera
-	var reach_center := cam.global_position + (-cam.global_transform.basis.z) * 1.65
+	var reach_center := cam.global_position + (-cam.global_transform.basis.z) * NET_REACH
 	var rad := GameState.get_aquarium_net_radius() + 0.22
 	var best_f: Dictionary = {}
 	var best_d := rad
@@ -1529,8 +1614,9 @@ func _swing_net() -> void:
 		if d < best_d:
 			best_d = d
 			best_f = f
+			_scooped_index = fi
 	if not best_f.is_empty():
-		best_f["caught"] = true # its MultiMesh slot is zeroed on the next buffer write
+		best_f["caught"] = true
 		var s_idx: int = int(best_f["species_idx"])
 		_caught_fish.append(s_idx)
 		SoundManager.play_sfx("fish_catch", randf_range(0.96, 1.14), -2.5)
@@ -1921,6 +2007,7 @@ func _process(delta: float) -> void:
 			_active_pellets.remove_at(pi)
 		pi -= 1
 
+	_advance_net(delta)
 	_update_boids_fish_ai(delta)
 
 	# Smooth elliptical 3D swimming + S-wave tail undulation inside the 10 Wall Exhibit Aquariums!
@@ -1946,17 +2033,6 @@ func _process(delta: float) -> void:
 			if emat != null:
 				emat.set_shader_parameter("swim_phase", float(sw["phase"]))
 				emat.set_shader_parameter("swim_amp", 0.032 * float(sw["sweep"]))
-
-	# Animate Net viewmodel swing
-	if _net_vm:
-		if _net_swing_t > 0.0:
-			_net_swing_t = maxf(0.0, _net_swing_t - delta * 4.5)
-			var s := sin(_net_swing_t * PI)
-			_net_vm.position = Vector3(0.30 - s * 0.22, -0.26 + s * 0.06, -0.52 - s * 0.14)
-			_net_vm.rotation_degrees = Vector3(12.0 - s * 28.0, -14.0 + s * 52.0, s * 22.0)
-		else:
-			_net_vm.position = Vector3(0.30, -0.26 + sin(Time.get_ticks_msec() * 0.003) * 0.008, -0.52)
-			_net_vm.rotation_degrees = Vector3(12.0, -14.0, 0.0)
 
 	if _is_paused or _ui_open:
 		return

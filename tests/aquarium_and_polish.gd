@@ -141,6 +141,21 @@ func _process(_delta: float) -> void:
 		if _aquarium._caught_fish.size() != 1 or not bool(_aquarium._fish_list[0]["caught"]):
 			_fail("Net swing did not catch the fish in front of Alice")
 			return
+		# The physical hoop passes through the same point as the catch query.
+		_aquarium._advance_net(_aquarium.NET_CONTACT)
+		var hoop: Vector3 = _aquarium._net_vm.to_global(_aquarium.NET_RIM)
+		if hoop.distance_to(_aquarium.to_global(reach)) > .001 or _aquarium._scooped_index != 0:
+			_fail("Net rim missed the aim point or hid the fish before contact")
+			return
+		_aquarium._advance_net(_aquarium.NET_LIFT - _aquarium.NET_CONTACT)
+		var lift: Vector3 = cam.to_local(_aquarium._net_vm.to_global(_aquarium.NET_RIM))
+		if lift.y < .08 or lift.x >= 0. or lift.z <= -_aquarium.NET_REACH:
+			_fail("Net did not lift and pull the catch back toward the player")
+			return
+		_aquarium._advance_net(_aquarium.NET_RESET)
+		if _aquarium._scooped_index != -1 or _aquarium._net_vm.position.distance_to(_aquarium.NET_REST) > .009:
+			_fail("The net failed to stow the fish and return to the resting grip")
+			return
 		var d0 := GameState.aquarium_doubloons
 		# Depositing saves the game, so keep the player's real save file untouched.
 		var had_save := FileAccess.file_exists(GameState.SAVE_PATH)

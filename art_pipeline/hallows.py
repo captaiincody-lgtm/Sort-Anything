@@ -41,7 +41,7 @@ sage='86bc72'
 
 
 class Shop(Kit):
-    def ship(self,name):
+    def ship(self,name,smooth_faces=()):
         me=bpy.data.meshes.new(name)
         me.from_pydata(self.verts,[],self.faces)
         me.update()
@@ -51,6 +51,20 @@ class Shop(Kit):
         for face,c in zip(me.polygons,self.colors):
             if c not in lut:lut[c]=tuple((v/255)**2.2 for v in bytes.fromhex(c))+(1.,)
             for i in face.loop_indices:col.data[i].color=lut[c]
+        if smooth_faces:
+            # Join only the sculpted surface. Preserve flat facets on inlays and trim.
+            import bmesh
+            bm=bmesh.new()
+            bm.from_mesh(me)
+            bm.faces.ensure_lookup_table()
+            verts=set()
+            for i in smooth_faces:
+                bm.faces[i].smooth=True
+                verts.update(bm.faces[i].verts)
+            bmesh.ops.remove_doubles(bm,verts=list(verts),dist=.00001)
+            bm.to_mesh(me)
+            bm.free()
+            me.update()
         obj=bpy.data.objects.new(name,me)
         bpy.context.collection.objects.link(obj)
         mat=bpy.data.materials.new(name)

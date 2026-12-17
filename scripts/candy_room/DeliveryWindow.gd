@@ -30,7 +30,7 @@ var _sill_body: StaticBody3D
 var _sill_jar_visual: Node3D
 var _sill_jar_fill: MeshInstance3D
 var _trinket_visual: Node3D
-var _trinket_icon: Sprite3D
+var _gift: Node3D
 var _trinket_light: OmniLight3D
 var _visitor: WindowVisitor
 var _peek_variant := 0
@@ -373,14 +373,6 @@ func _build_props_and_kids() -> void:
 	_trinket_visual = Node3D.new()
 	_trinket_visual.position = Vector3(0.0, 0.02, 0.16)
 	_trinket_visual.visible = false
-	_trinket_visual.add_child(AssetHelper.instantiate_glb("res://assets/models/props/trinket_drop.glb", Vector3(1.4, 1.4, 1.4)))
-
-	_trinket_icon = Sprite3D.new()
-	_trinket_icon.pixel_size = 0.0052
-	_trinket_icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_trinket_icon.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	_trinket_icon.position = Vector3(0.0, 0.34, 0.0)
-	_trinket_visual.add_child(_trinket_icon)
 
 	_trinket_light = OmniLight3D.new()
 	_trinket_light.light_color = Color(1.0, 0.88, 0.35)
@@ -488,8 +480,8 @@ func _process(delta: float) -> void:
 				trinket_left_on_sill.emit(pending_trinket)
 
 		WinState.TRINKET_READY:
-			_trinket_visual.rotation.y += delta * 1.6
-			_trinket_icon.position.y = 0.34 + sin(Time.get_ticks_msec() * 0.005) * 0.04
+			if _gift:
+				_gift.rotation.y = sin(Time.get_ticks_msec()*.002)*.39
 
 
 func _step_rain(delta: float) -> void:
@@ -676,9 +668,11 @@ func _step_peeking_kid(delta: float) -> void:
 
 func _spawn_trinket_on_sill() -> void:
 	var tid: String = str(pending_trinket.get("id", ""))
-	var ipath := TrinketCatalog.get_icon_path(tid)
-	if ResourceLoader.exists(ipath):
-		_trinket_icon.texture = load(ipath)
+	if _gift:
+		_trinket_visual.remove_child(_gift)
+		_gift.queue_free()
+	_gift = Curios.display(tid,.387)
+	_trinket_visual.add_child(_gift)
 	_trinket_light.light_color = pending_trinket.get("color", Color(1.0, 0.88, 0.35))
 	_trinket_visual.visible = true
 	SoundManager.play_sfx("chain_jingle", 1.1, -2.0)

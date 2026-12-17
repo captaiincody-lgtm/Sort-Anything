@@ -1,12 +1,7 @@
 class_name TrinketBinderUI
 extends CanvasLayer
 
-## Cozy Gothic Two-Page Spread Binder (openable anytime via Tab)!
-## Features staggered physical colored Binder Divider Tabs sticking out the right edge:
-##  1. TRINKETS (Hot-Pink Tab) — Interactive swinging metal-chain hanging charms!
-##  2. BADGES   (Golden Tab)   — 14 Achievements across Halloween Candy, Potion Pantry & Secret!
-##  3. STATS    (Mint Tab)     — Room progress bars, completion stamps & lifetime sorting ledger!
-
+## Alice's two-page collection binder. The HUD owns the Tab shortcut.
 signal binder_closed()
 
 
@@ -14,6 +9,9 @@ class HangingTrinketWidget extends Control:
 	signal trinket_interacted(info: Dictionary)
 
 	var trinket_info: Dictionary = {}
+	var selected := false
+	var slot := 0
+	signal hint_requested(candy: String)
 	var candy_name: String = ""
 	var unlocked: bool = false
 	var icon_tex: Texture2D = null
@@ -28,9 +26,9 @@ class HangingTrinketWidget extends Control:
 		trinket_info = info
 		candy_name = c_name
 		unlocked = is_unlocked
-		custom_minimum_size = Vector2(110, 124)
+		custom_minimum_size = Vector2(145,138)
 		mouse_filter = Control.MOUSE_FILTER_STOP
-		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if unlocked else Control.CURSOR_ARROW
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 		var ipath := TrinketCatalog.get_icon_path(str(info.get("id", "")))
 		if ResourceLoader.exists(ipath):
@@ -41,7 +39,7 @@ class HangingTrinketWidget extends Control:
 
 	func set_unlocked(is_unlocked: bool) -> void:
 		unlocked = is_unlocked
-		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if unlocked else Control.CURSOR_ARROW
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		queue_redraw()
 
 	func _on_hover() -> void:
@@ -56,7 +54,10 @@ class HangingTrinketWidget extends Control:
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
 			if (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
-				if unlocked:
+				if not unlocked:
+					hint_requested.emit(candy_name)
+					accept_event()
+				else:
 					var dir := 1.0 if (event.position.x < size.x * 0.5) else -1.0
 					_ang_vel = clampf(_ang_vel + dir * 7.8, -11.5, 11.5)
 					_glow_t = 1.0
@@ -72,7 +73,7 @@ class HangingTrinketWidget extends Control:
 			var damping := 2.4
 			var acc := -gravity_k * sin(_angle) - damping * _ang_vel
 			_ang_vel += acc * delta
-			_angle = clampf(_angle + _ang_vel * delta, -0.82, 0.82)
+			_angle = clampf(_angle + _ang_vel * delta, -.49, .49)
 			if absf(_angle) < 0.002 and absf(_ang_vel) < 0.008:
 				_angle = 0.0
 				_ang_vel = 0.0
@@ -81,57 +82,49 @@ class HangingTrinketWidget extends Control:
 			queue_redraw()
 
 	func _draw() -> void:
-		var pivot := Vector2(size.x * 0.5, 14.0)
-		var chain_len := 34.0
-		var bob := pivot + Vector2(sin(_angle), cos(_angle)) * chain_len
-
-		var pocket := Rect2(5, 4, size.x - 10, size.y - 8)
-		var fill_col := Color(1.00, 0.93, 0.97, 0.92) if unlocked else Color(0.95, 0.90, 0.96, 0.72)
-		draw_rect(pocket, fill_col, true)
-		var border_col := CuteUI.PINK_BORDER if (_hovered and unlocked) else Color(0.90, 0.72, 0.86, 0.88)
-		draw_rect(pocket, border_col, false, 2.5 if (_hovered and unlocked) else 2.0)
-
-		draw_circle(pivot, 5.5, Color(1.00, 0.72, 0.44))
-		draw_circle(pivot, 2.4, Color(0.55, 0.28, 0.42))
-
-		var links := 5
-		for i in range(links):
-			var t0 := float(i) / float(links)
-			var t1 := float(i + 1) / float(links)
-			var p0 := pivot.lerp(bob, t0)
-			var p1 := pivot.lerp(bob, t1)
-			var mid := (p0 + p1) * 0.5
-			var link_col := Color(0.76, 0.78, 0.88) if (i % 2 == 0) else Color(0.56, 0.58, 0.70)
-			draw_line(p0, p1, link_col, 2.8 if (i % 2 == 0) else 1.8)
-			draw_circle(mid, 2.2, link_col)
-
-		var icon_sz := Vector2(52, 52)
-		var icon_center := bob + Vector2(sin(_angle), cos(_angle)) * 21.0
-
-		if unlocked and _glow_t > 0.01:
-			var acc: Color = trinket_info.get("color", Color(1.0, 0.66, 0.84))
-			draw_circle(icon_center, 28.0 + _glow_t * 8.0, Color(acc.r, acc.g, acc.b, _glow_t * 0.40))
-			for s_i in range(4):
-				var sa := _sparkle_phase + float(s_i) * PI * 0.5
-				var sp := icon_center + Vector2(cos(sa), sin(sa)) * (24.0 + (1.0 - _glow_t) * 14.0)
-				draw_circle(sp, 3.0, Color(1.0, 0.86, 0.35, _glow_t))
-
-		if icon_tex:
-			draw_set_transform(icon_center, -_angle, Vector2.ONE)
-			var tint := Color.WHITE if unlocked else Color(0.58, 0.46, 0.64, 0.34)
-			draw_texture_rect(icon_tex, Rect2(-icon_sz * 0.5, icon_sz), false, tint)
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
+		var focus := _hovered or selected
+		var color := Color("f6c67c") if focus else Color("946158")
+		var bg := Color("542845") if focus else Color("342137" if unlocked else "382938")
+		draw_style_box(BinderArt.box(bg,color,11,2 if focus else 1),Rect2(Vector2.ZERO,size))
+		var line := Color("9e6c59" if unlocked else "644658")
+		draw_style_box(BinderArt.box(Color.TRANSPARENT,line,8),Rect2(4,4,size.x-8,size.y-8))
 		var font := CuteUI.get_body_font()
-		var lbl := str(trinket_info.get("name", "???")) if unlocked else "???"
-		if lbl.length() > 14:
-			lbl = lbl.substr(0, 13) + "…"
-		var col := CuteUI.INK_DARK if unlocked else Color(0.62, 0.50, 0.66)
-		draw_string(font, Vector2(6, size.y - 10), lbl, HORIZONTAL_ALIGNMENT_CENTER, size.x - 12, 11, col)
+		draw_string(font,Vector2(10,19),"%02d" % (slot+1),HORIZONTAL_ALIGNMENT_LEFT,26,11,Color("e2ba8f"))
+		var pivot := Vector2(size.x*.5,9.)
+		draw_circle(pivot,5.,BinderArt.GOLD)
+		draw_circle(pivot,2.5,BinderArt.INK)
+		var down := Vector2(sin(_angle),cos(_angle))
+		var center := pivot+down*51.
+		for i in 4:
+			var pt := pivot+down*(i*4.+3.)
+			draw_arc(pt,2.64,0,TAU,12,BinderArt.GOLD if i%2 else BinderArt.VELLUM,1.3,true)
+		var r := 42. if focus else 40.
+		if unlocked:
+			draw_circle(center,42,Color("16101c5e"))
+		if icon_tex:
+			draw_set_transform(center+Vector2(1,2),-_angle,Vector2.ONE)
+			var rect := Rect2(-r,-r,r*2,r*2)
+			draw_texture_rect(icon_tex,rect,false,Color("130c1c"))
+			draw_set_transform(center,-_angle,Vector2.ONE)
+			draw_texture_rect(icon_tex,rect,false,Color.WHITE if unlocked else Color("100916"))
+			draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+		if unlocked and _glow_t>0:
+			for j in 5:
+				var star := center+Vector2.RIGHT.rotated(_sparkle_phase*.34+j*TAU/5.)*(38.+(1.-_glow_t)*14.)
+				BinderArt.star(self,star,_glow_t*7.,BinderArt.VELLUM)
+		if not unlocked:
+			draw_string(font,center+Vector2(-9,6),"?",HORIZONTAL_ALIGNMENT_CENTER,18,18,BinderArt.GOLD)
+		var title := str(trinket_info.name) if unlocked else ("Locked" if not focus else candy_name)
+		var fs := 13
+		while fs>9 and font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>size.x-10:
+			fs-=1
+		draw_line(Vector2(16,size.y-28),Vector2(size.x-16,size.y-28),line,1.)
+		draw_string(font,Vector2(4,size.y-10),title,HORIZONTAL_ALIGNMENT_CENTER,size.x-8,fs,BinderArt.VELLUM if unlocked else Color("cdabac"))
+		if selected:
+			BinderArt.star(self,Vector2(size.x-15,15),7.,BinderArt.GOLD)
 
 
 var _active_tab: String = "trinkets" # "trinkets", "badges", "stats"
-var _cover_panel: PanelContainer
 var _tab_buttons: Dictionary = {}
 var _tab_badge_lbl: Label
 var _count_label: Label
@@ -150,10 +143,14 @@ var _stats_left_v: VBoxContainer
 var _stats_right_v: VBoxContainer
 
 const TAB_DEFS := [
-	{"id": "trinkets", "label": "Trinkets", "bg": Color(1.00, 0.46, 0.74), "border": Color(0.82, 0.22, 0.52), "cover": Color(1.00, 0.84, 0.92, 0.98)},
-	{"id": "badges",   "label": "Badges",   "bg": Color(1.00, 0.78, 0.28), "border": Color(0.84, 0.54, 0.12), "cover": Color(1.00, 0.92, 0.76, 0.98)},
-	{"id": "stats",    "label": "Stats",    "bg": Color(0.36, 0.84, 0.74), "border": Color(0.18, 0.58, 0.50), "cover": Color(0.84, 0.96, 0.93, 0.98)},
+	{"id":"trinkets","label":"Trinkets","bg":Color("9c385b")},
+	{"id":"badges","label":"Badges","bg":Color("995330")},
+	{"id":"stats","label":"Stats","bg":Color("16615c")}
 ]
+var _preview: SubViewport
+var _selected_charm: Node3D
+var _turn := 0.0
+var _portrait: TextureRect
 
 
 func _ready() -> void:
@@ -165,174 +162,168 @@ func _ready() -> void:
 	GameState.badges_changed.connect(refresh)
 
 
+func _label(parent: Control, rect: Rect2, fs: int, color: Color, title := false) -> Label:
+	var label := Label.new()
+	if title:
+		CuteUI.apply_display_font(label,fs,color)
+	else:
+		CuteUI.apply_body_font(label,fs,color)
+	label.position = rect.position
+	label.size = rect.size
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(label)
+	return label
+
+
 func _build_ui() -> void:
-	var root := Control.new()
+	var root := ColorRect.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.color = Color("12091dc4")
 	add_child(root)
-
-	var dim := ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.18, 0.08, 0.22, 0.62)
-	root.add_child(dim)
-
-	# Centered anchor frame holding the Binder Cover + protruding Right-Edge Physical Binder Divider Tabs!
-	var binder_frame := Control.new()
-	binder_frame.anchor_left = 0.5
-	binder_frame.anchor_right = 0.5
-	binder_frame.anchor_top = 0.5
-	binder_frame.anchor_bottom = 0.5
-	binder_frame.offset_left = -520
-	binder_frame.offset_right = 545
-	binder_frame.offset_top = -330
-	binder_frame.offset_bottom = 330
-	root.add_child(binder_frame)
-
-	# Physical Staggered Colored Divider Tabs protruding from the RIGHT side of the binder (just like real binder dividers!)
-	_tab_buttons.clear()
-	for ti in range(TAB_DEFS.size()):
-		var td: Dictionary = TAB_DEFS[ti]
-		var tid: String = str(td["id"])
-		var tbtn := Button.new()
-		tbtn.name = "BinderTab_%s" % tid
-		tbtn.position = Vector2(954, 62 + ti * 136)
-		tbtn.size = Vector2(102, 118)
-		tbtn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		tbtn.text = ""
-		tbtn.pressed.connect(func(): _select_tab(tid))
-		binder_frame.add_child(tbtn)
-
-		# Crisp white paper insert label mounted on the colored plastic divider tab!
-		var insert_panel := PanelContainer.new()
-		insert_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		insert_panel.position = Vector2(16, 14)
-		insert_panel.size = Vector2(74, 90)
-		var isb := StyleBoxFlat.new()
-		isb.bg_color = Color(0.99, 0.98, 0.96, 0.95)
-		isb.border_color = Color(0.75, 0.72, 0.78, 0.55)
-		isb.set_border_width_all(1)
-		isb.set_corner_radius_all(6)
-		insert_panel.add_theme_stylebox_override("panel", isb)
-		tbtn.add_child(insert_panel)
-
-		var tlbl := Label.new()
-		tlbl.text = str(td["label"])
-		tlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		tlbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		tlbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		CuteUI.apply_display_font(tlbl, 14, CuteUI.INK_DARK)
-		insert_panel.add_child(tlbl)
-
-		_tab_buttons[tid] = tbtn
-
-	# Plush Binder Cover (sits cleanly over left edges of the protruding divider tabs!)
-	_cover_panel = PanelContainer.new()
-	_cover_panel.position = Vector2(0, 0)
-	_cover_panel.size = Vector2(968, 660)
-	_cover_panel.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(Color(1.00, 0.84, 0.92, 0.98), CuteUI.PINK_BORDER, 28, 5, 10, 18, 14))
-	binder_frame.add_child(_cover_panel)
-
-	var outer_v := VBoxContainer.new()
-	outer_v.add_theme_constant_override("separation", 9)
-	_cover_panel.add_child(outer_v)
-
-	# Header bar
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 12)
-	outer_v.add_child(header)
-
-	_tab_badge_lbl = Label.new()
-	_tab_badge_lbl.text = "♥  Trinkets — Halloween Candy Charms  ♥"
-	CuteUI.apply_display_font(_tab_badge_lbl, 22, CuteUI.INK_ACCENT)
-	_tab_badge_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(_tab_badge_lbl)
-
-	var count_pill := PanelContainer.new()
-	count_pill.add_theme_stylebox_override("panel", CuteUI.make_pill_box(CuteUI.BUTTER_BG, CuteUI.GOLD_BORDER, 16, 2, 14, 4))
-	header.add_child(count_pill)
-
-	_count_label = Label.new()
-	_count_label.text = "Collected: 0 / 18"
-	CuteUI.apply_display_font(_count_label, 16, CuteUI.INK_GOLD)
-	count_pill.add_child(_count_label)
-
-	# Stacked container for the 3 Two-Page Binder Spreads!
-	var page_stack := Control.new()
-	page_stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	outer_v.add_child(page_stack)
+	var frame := Control.new()
+	root.add_child(frame)
+	frame.anchor_left = .5
+	frame.anchor_top = .5
+	frame.position = root.size*.5-Vector2(565,331)
+	frame.size = Vector2(1130,662)
+	for i in TAB_DEFS.size():
+		var td: Dictionary = TAB_DEFS[i]
+		var id: String = td.id
+		var button := Button.new()
+		button.name = "BinderTab_"+id
+		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		button.size = Vector2(117,102)
+		frame.add_child(button)
+		button.pressed.connect(func(): _select_tab(id))
+		_tab_buttons[id] = button
+		var mark := BinderArt.TabMark.new()
+		mark.index = i
+		mark.position = Vector2(47,15)
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.add_child(mark)
+		var caption := _label(button,Rect2(20,60,94,26),15,BinderArt.VELLUM)
+		caption.text = td.label
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var cover := BinderArt.new()
+	cover.size = Vector2(1032,662)
+	frame.add_child(cover)
+	_tab_badge_lbl = _label(cover,Rect2(88,15,662,54),26,BinderArt.VELLUM,true)
+	_count_label = _label(cover,Rect2(738,20,252,44),17,BinderArt.GOLD)
+	_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 	_trinkets_spread = _build_trinkets_spread()
 	_badges_spread = _build_badges_spread()
 	_stats_spread = _build_stats_spread()
-	for sp in [_trinkets_spread, _badges_spread, _stats_spread]:
-		sp.set_anchors_preset(Control.PRESET_FULL_RECT)
-		page_stack.add_child(sp)
+	for sp in [_trinkets_spread,_badges_spread,_stats_spread]:
+		sp.position = Vector2(26,76)
+		sp.size = Vector2(980,448)
+		cover.add_child(sp)
 
-	# Bottom Inspection & Close Strip
-	var foot_panel := PanelContainer.new()
-	foot_panel.add_theme_stylebox_override("panel", CuteUI.make_pill_box(CuteUI.CREAM_BG, CuteUI.LAVENDER_BORDER, 20, 3, 16, 8))
-	outer_v.add_child(foot_panel)
-
-	var foot_h := HBoxContainer.new()
-	foot_h.add_theme_constant_override("separation", 14)
-	foot_panel.add_child(foot_h)
-
-	var text_v := VBoxContainer.new()
-	text_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	foot_h.add_child(text_v)
-
-	_inspect_title = Label.new()
-	_inspect_title.text = "✦ Click any hanging trinket to flick its metal chain & inspect it!"
-	CuteUI.apply_display_font(_inspect_title, 16, CuteUI.INK_ACCENT)
-	text_v.add_child(_inspect_title)
-
-	_inspect_body = Label.new()
-	_inspect_body.text = "Use the colored binder tabs on the right to switch between Trinkets, Badges, and Statistics!"
-	CuteUI.apply_body_font(_inspect_body, 12, CuteUI.INK_DARK)
-	text_v.add_child(_inspect_body)
-
-	_inspect_action = Label.new()
-	_inspect_action.text = ""
-	CuteUI.apply_display_font(_inspect_action, 13, Color(0.18, 0.58, 0.42))
-	text_v.add_child(_inspect_action)
-
-	var close_btn := Button.new()
-	close_btn.text = "♥ Close Binder [Tab]"
-	close_btn.custom_minimum_size = Vector2(200, 44)
-	CuteUI.style_jelly_button(close_btn, Color(1.00, 0.78, 0.88), CuteUI.PINK_BORDER, 15, true, 22)
-	close_btn.pressed.connect(close_binder)
-	foot_h.add_child(close_btn)
-
+	_preview = SubViewport.new()
+	_preview.size = Vector2i(160,160)
+	_preview.transparent_bg = true
+	_preview.own_world_3d = true
+	_preview.msaa_3d = Viewport.MSAA_2X
+	_preview.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	cover.add_child(_preview)
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = 1.08
+	cam.position.z = 2.
+	_preview.add_child(cam)
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees = Vector3(-19,-22,0)
+	light.light_energy = 1.47
+	_preview.add_child(light)
+	var portrait := TextureRect.new()
+	_portrait = portrait
+	portrait.name = "CharmPortrait"
+	portrait.texture = _preview.get_texture()
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.position = Vector2(55,551)
+	portrait.size = Vector2(84,84)
+	cover.add_child(portrait)
+	_inspect_title = _label(cover,Rect2(152,551,660,29),16,BinderArt.GOLD,true)
+	_inspect_body = _label(cover,Rect2(152,579,666,35),14,Color("ffede0"))
+	_inspect_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_inspect_action = _label(cover,Rect2(152,612,660,21),13,Color("eeacc4"))
+	var close := Button.new()
+	close.position = Vector2(834,570)
+	close.size = Vector2(138,44)
+	close.text = "Close   [Tab]"
+	close.add_theme_font_override("font",CuteUI.get_body_font())
+	close.add_theme_font_size_override("font_size",16)
+	close.add_theme_color_override("font_color",BinderArt.VELLUM)
+	close.add_theme_stylebox_override("normal",BinderArt.box(Color("67304b"),Color("bc8060"),10,2))
+	close.add_theme_stylebox_override("hover",BinderArt.box(Color("913a5a"),BinderArt.GOLD,10,2))
+	close.pressed.connect(close_binder)
+	close.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	cover.add_child(close)
 	_select_tab("trinkets")
 
 
-func _make_binder_spine(spine_col: Color) -> PanelContainer:
-	var spine := PanelContainer.new()
-	spine.custom_minimum_size = Vector2(34, 0)
-	var spine_sb := StyleBoxFlat.new()
-	spine_sb.bg_color = spine_col
-	spine_sb.set_corner_radius_all(8)
-	spine.add_theme_stylebox_override("panel", spine_sb)
-	var rings_v := VBoxContainer.new()
-	rings_v.alignment = BoxContainer.ALIGNMENT_CENTER
-	rings_v.add_theme_constant_override("separation", 68)
-	spine.add_child(rings_v)
-	for _r in range(4):
-		var ring := Panel.new()
-		ring.custom_minimum_size = Vector2(28, 13)
-		var rsb := StyleBoxFlat.new()
-		rsb.bg_color = Color(1.0, 0.96, 0.92)
-		rsb.border_color = spine_col.darkened(0.22)
-		rsb.set_border_width_all(2)
-		rsb.set_corner_radius_all(6)
-		ring.add_theme_stylebox_override("panel", rsb)
-		rings_v.add_child(ring)
+func _make_binder_spine() -> Control:
+	var spine := BinderArt.Spine.new()
+	spine.custom_minimum_size.x = 34
+	spine.z_index = 1
 	return spine
+
+
+func _select_tab(tab_id: String) -> void:
+	_active_tab = tab_id
+	_trinkets_spread.visible = tab_id=="trinkets"
+	_badges_spread.visible = tab_id=="badges"
+	_stats_spread.visible = tab_id=="stats"
+	for i in TAB_DEFS.size():
+		var td: Dictionary = TAB_DEFS[i]
+		var btn: Button = _tab_buttons[td.id]
+		var active: bool = td.id==tab_id
+		btn.position = Vector2(1015 if active else 1006,90+i*122)
+		var color: Color = td.bg
+		var style := BinderArt.box(color if active else color.darkened(.32),BinderArt.GOLD if active else BinderArt.BRASS,12,2)
+		btn.add_theme_stylebox_override("normal",style)
+		btn.add_theme_stylebox_override("pressed",style)
+		btn.add_theme_stylebox_override("hover",BinderArt.box(color.lightened(.09),BinderArt.GOLD,12,2))
+	if visible:
+		SoundManager.play_sfx("paper_rustle",randf_range(.96,1.08),-5.)
+	refresh()
+
+
+func _preview_charm(id: String) -> void:
+	if _selected_charm:
+		_selected_charm.queue_free()
+		_selected_charm = null
+	for w in _widgets:
+		w.selected = w.trinket_info.id==id
+		w.queue_redraw()
+	_portrait.visible = not id.is_empty()
+	for label in [_inspect_title,_inspect_body,_inspect_action]:
+		label.position.x = 152 if _portrait.visible else 68
+		label.size.x = 666 if _portrait.visible else 742
+	if not id.is_empty():
+		_selected_charm = Curios.piece(id,2)
+		_preview.add_child(_selected_charm)
+		_turn = 0.
+
+
+func _process(delta: float) -> void:
+	if visible and _selected_charm:
+		_turn += delta*2.43
+		_selected_charm.rotation = Vector3(.07,.56*sin(_turn),.11*cos(_turn))
+
+
+func _locked(candy: String) -> void:
+	_preview_charm("")
+	_inspect_title.text = "An empty hook"
+	_inspect_body.text = "Deliver a full jar of %s to the window." % candy
+	_inspect_action.text = "Pick up the gift the visitor leaves on the sill."
 
 
 func _build_trinkets_spread() -> Control:
 	var spread := HBoxContainer.new()
 	spread.add_theme_constant_override("separation", 0)
-	var page_sb := CuteUI.make_cloud_box(CuteUI.CREAM_BG, Color(0.95, 0.76, 0.88), 20, 3, 5, 10, 8)
+	var page_sb := BinderArt.box(Color("6a3949"),BinderArt.BRASS,10,2,10)
 
 	var left_page := PanelContainer.new()
 	left_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -341,13 +332,13 @@ func _build_trinkets_spread() -> Control:
 
 	var left_grid := GridContainer.new()
 	left_grid.columns = 3
-	left_grid.add_theme_constant_override("h_separation", 10)
+	left_grid.add_theme_constant_override("h_separation", 6)
 	left_grid.add_theme_constant_override("v_separation", 6)
 	left_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	left_grid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	left_page.add_child(left_grid)
 
-	spread.add_child(_make_binder_spine(Color(0.94, 0.66, 0.80)))
+	spread.add_child(_make_binder_spine())
 
 	var right_page := PanelContainer.new()
 	right_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -356,7 +347,7 @@ func _build_trinkets_spread() -> Control:
 
 	var right_grid := GridContainer.new()
 	right_grid.columns = 3
-	right_grid.add_theme_constant_override("h_separation", 10)
+	right_grid.add_theme_constant_override("h_separation", 6)
 	right_grid.add_theme_constant_override("v_separation", 6)
 	right_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	right_grid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -368,6 +359,8 @@ func _build_trinkets_spread() -> Control:
 		var tinfo := all_trinkets[i]
 		var cinfo := CandyCatalog.get_by_index(i)
 		var w := HangingTrinketWidget.new()
+		w.slot = i
+		w.hint_requested.connect(_locked)
 		w.setup(tinfo, str(cinfo.get("name", "")), GameState.has_trinket(str(tinfo["id"])))
 		w.trinket_interacted.connect(_on_trinket_clicked)
 		if i < 9:
@@ -382,24 +375,24 @@ func _build_trinkets_spread() -> Control:
 func _build_badges_spread() -> Control:
 	var spread := HBoxContainer.new()
 	spread.add_theme_constant_override("separation", 0)
-	var page_sb := CuteUI.make_cloud_box(CuteUI.CREAM_BG, Color(0.94, 0.78, 0.44), 20, 3, 5, 14, 12)
+	var page_sb := BinderArt.box(Color("f7dfbe"),BinderArt.BRASS,10,2,10)
 
 	var left_page := PanelContainer.new()
 	left_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_page.add_theme_stylebox_override("panel", page_sb)
 	spread.add_child(left_page)
 	_badges_left_v = VBoxContainer.new()
-	_badges_left_v.add_theme_constant_override("separation", 7)
+	_badges_left_v.add_theme_constant_override("separation", 5)
 	left_page.add_child(_badges_left_v)
 
-	spread.add_child(_make_binder_spine(Color(0.94, 0.76, 0.36)))
+	spread.add_child(_make_binder_spine())
 
 	var right_page := PanelContainer.new()
 	right_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_page.add_theme_stylebox_override("panel", page_sb)
 	spread.add_child(right_page)
 	_badges_right_v = VBoxContainer.new()
-	_badges_right_v.add_theme_constant_override("separation", 7)
+	_badges_right_v.add_theme_constant_override("separation", 5)
 	right_page.add_child(_badges_right_v)
 
 	return spread
@@ -408,60 +401,26 @@ func _build_badges_spread() -> Control:
 func _build_stats_spread() -> Control:
 	var spread := HBoxContainer.new()
 	spread.add_theme_constant_override("separation", 0)
-	var page_sb := CuteUI.make_cloud_box(CuteUI.CREAM_BG, Color(0.54, 0.84, 0.76), 20, 3, 5, 16, 14)
+	var page_sb := BinderArt.box(Color("f7dfbe"),BinderArt.BRASS,10,2,10)
 
-	var left_page := PanelContainer.new()
-	left_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_page.add_theme_stylebox_override("panel", page_sb)
-	spread.add_child(left_page)
-	_stats_left_v = VBoxContainer.new()
-	_stats_left_v.add_theme_constant_override("separation", 10)
-	left_page.add_child(_stats_left_v)
-
-	spread.add_child(_make_binder_spine(Color(0.46, 0.82, 0.74)))
-
-	var right_page := PanelContainer.new()
-	right_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_page.add_theme_stylebox_override("panel", page_sb)
-	spread.add_child(right_page)
-	_stats_right_v = VBoxContainer.new()
-	_stats_right_v.add_theme_constant_override("separation", 10)
-	right_page.add_child(_stats_right_v)
-
+	var pages: Array[VBoxContainer] = []
+	for i in 2:
+		if i: spread.add_child(_make_binder_spine())
+		var page := PanelContainer.new()
+		page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		page.add_theme_stylebox_override("panel",page_sb)
+		spread.add_child(page)
+		var scroll := ScrollContainer.new()
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		page.add_child(scroll)
+		var list := VBoxContainer.new()
+		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		list.add_theme_constant_override("separation",9)
+		scroll.add_child(list)
+		pages.append(list)
+	_stats_left_v = pages[0]
+	_stats_right_v = pages[1]
 	return spread
-
-
-func _select_tab(tab_id: String) -> void:
-	_active_tab = tab_id
-	_trinkets_spread.visible = (tab_id == "trinkets")
-	_badges_spread.visible = (tab_id == "badges")
-	_stats_spread.visible = (tab_id == "stats")
-
-	for ti in range(TAB_DEFS.size()):
-		var td: Dictionary = TAB_DEFS[ti]
-		var tid: String = str(td["id"])
-		var btn: Button = _tab_buttons[tid]
-		var active := (tid == tab_id)
-		btn.position = Vector2(960 if active else 948, 62 + ti * 136)
-		btn.size = Vector2(106 if active else 94, 118)
-		var tsb := StyleBoxFlat.new()
-		tsb.bg_color = td["bg"] if active else (td["bg"] as Color).darkened(0.14)
-		tsb.border_color = td["border"]
-		tsb.set_border_width_all(3 if active else 2)
-		tsb.corner_radius_top_right = 16
-		tsb.corner_radius_bottom_right = 16
-		tsb.corner_radius_top_left = 4
-		tsb.corner_radius_bottom_left = 4
-		btn.add_theme_stylebox_override("normal", tsb)
-		btn.add_theme_stylebox_override("hover", tsb)
-		btn.add_theme_stylebox_override("pressed", tsb)
-		btn.add_theme_stylebox_override("focus", tsb)
-		if active:
-			_cover_panel.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(td["cover"], td["border"], 28, 5, 10, 18, 14))
-
-	if visible:
-		SoundManager.play_sfx("paper_rustle", randf_range(0.96, 1.08), -5.0)
-	refresh()
 
 
 func open_binder(default_tab: String = "") -> void:
@@ -479,41 +438,35 @@ func close_binder() -> void:
 
 func refresh() -> void:
 	GameState.check_progress_badges()
-	# 1. Refresh Trinkets tab
-	var unlocked_cnt := 0
-	var all_trinkets := TrinketCatalog.get_all()
-	for i in range(mini(_widgets.size(), all_trinkets.size())):
-		var has_it := GameState.has_trinket(str(all_trinkets[i]["id"]))
-		_widgets[i].set_unlocked(has_it)
-		if has_it:
-			unlocked_cnt += 1
-
-	# 2. Refresh Badges tab
-	_rebuild_badges_pages()
-
-	# 3. Refresh Stats tab
-	_rebuild_stats_pages()
-
-	# Update header badge & count pill for the active tab
+	var found := 0
+	for w in _widgets:
+		w.set_unlocked(GameState.has_trinket(w.trinket_info.id))
+		if w.unlocked:
+			found+=1
+	_preview_charm("")
+	_inspect_action.text = ""
 	match _active_tab:
 		"trinkets":
-			_tab_badge_lbl.text = "♥  Trinkets — Halloween Candy Charms  ♥"
-			_count_label.text = "Collected: %d / %d Trinkets" % [unlocked_cnt, all_trinkets.size()]
-			_inspect_title.text = "✦ Click any hanging trinket to flick its metal chain & inspect it!"
-			_inspect_body.text = "Fill a Candy Jar to 100%, carry it to the Left Window, and collect each kid's thank-you trinket!"
-			_inspect_action.text = ""
+			_tab_badge_lbl.text = "Alice's Keepsakes"
+			_count_label.text = "%02d / %02d   COLLECTED" % [found,_widgets.size()]
+			_inspect_title.text = "Gifts from the window"
+			_inspect_body.text = "Flick a charm to hear it jingle. Select an empty hook for a clue."
+			for w in _widgets:
+				if w.unlocked:
+					_preview_charm(w.trinket_info.id)
+					break
 		"badges":
-			_tab_badge_lbl.text = "★  Badges — Achievements & Secrets  ★"
-			_count_label.text = "Unlocked: %d / %d Badges" % [GameState.unlocked_badges.size(), GameState.BADGE_DEFS.size()]
-			_inspect_title.text = "★ Click any badge to inspect its unlock condition!"
-			_inspect_body.text = "Complete room milestones across Halloween Candy, the Potion Pantry, and Alice's Bedroom."
-			_inspect_action.text = ""
+			_rebuild_badges_pages()
+			_tab_badge_lbl.text = "Badges & Secrets"
+			_count_label.text = "%02d / %02d   EARNED" % [GameState.unlocked_badges.size(),GameState.BADGE_DEFS.size()]
+			_inspect_title.text = "Achievement pins"
+			_inspect_body.text = "Select a badge to see how to earn it."
 		"stats":
-			_tab_badge_lbl.text = "✦  Statistics — Room Progress Ledger  ✦"
-			_count_label.text = "Rooms Done: %d / 2" % GameState.completed_rooms.size()
-			_inspect_title.text = "✦ Alice's Lifetime Sorting Statistics"
-			_inspect_body.text = "Track candies sorted, potions purified, currencies earned, and room completion status!"
-			_inspect_action.text = ""
+			_rebuild_stats_pages()
+			_tab_badge_lbl.text = "Sorting Ledger"
+			_count_label.text = "%d / 3   ROOMS COMPLETE" % GameState.completed_rooms.size()
+			_inspect_title.text = "Alice's records"
+			_inspect_body.text = "Room progress, collections and photographs."
 
 
 var _binder_photo_overlay: Control = null
@@ -524,12 +477,12 @@ func _rebuild_badges_pages() -> void:
 	_clear_container(_badges_right_v)
 
 	var l_hdr := Label.new()
-	l_hdr.text = "🎃 Halloween Candy Room Badges"
+	l_hdr.text = "Halloween Candy"
 	CuteUI.apply_display_font(l_hdr, 15, Color(0.76, 0.34, 0.08))
 	_badges_left_v.add_child(l_hdr)
 
 	var r_hdr := Label.new()
-	r_hdr.text = "🧪 Potion Pantry, Bedroom & Secret Badges"
+	r_hdr.text = "Potions, bedroom & secrets"
 	CuteUI.apply_display_font(r_hdr, 15, Color(0.42, 0.22, 0.72))
 	_badges_right_v.add_child(r_hdr)
 
@@ -541,11 +494,11 @@ func _rebuild_badges_pages() -> void:
 
 		var card := Button.new()
 		card.name = "BadgeCard_%s" % bid
-		card.custom_minimum_size = Vector2(0, 48)
+		card.custom_minimum_size = Vector2(0, 43)
 		card.text = ""
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		var bg_c := Color(1.00, 0.96, 0.86) if unlocked else Color(0.93, 0.90, 0.95)
-		var bd_c := Color(0.92, 0.64, 0.16) if unlocked else Color(0.76, 0.70, 0.82)
+		var bg_c := Color("ffefbf") if unlocked else Color("edcfaa")
+		var bd_c := Color("bc702a") if unlocked else Color("d3a480")
 		if unlocked and is_secret:
 			bg_c = Color(0.18, 0.12, 0.22)
 			bd_c = Color(0.74, 0.20, 0.34)
@@ -579,7 +532,7 @@ func _rebuild_badges_pages() -> void:
 		var badge_tex_path := "res://assets/textures/ui/badges/badge_%s.png" % bid
 		var icon_rect := TextureRect.new()
 		icon_rect.name = "BadgeGraphic_%s" % bid
-		icon_rect.custom_minimum_size = Vector2(40, 40)
+		icon_rect.custom_minimum_size = Vector2(35,35)
 		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -590,7 +543,7 @@ func _rebuild_badges_pages() -> void:
 		elif is_secret:
 			icon_rect.modulate = Color(0.14, 0.10, 0.18, 0.55)
 		else:
-			icon_rect.modulate = Color(0.42, 0.36, 0.48, 0.45)
+			icon_rect.modulate = Color("816671c7")
 		row.add_child(icon_rect)
 
 		var title_txt := str(b["name"]) if (unlocked or not is_secret) else "???"
@@ -598,14 +551,14 @@ func _rebuild_badges_pages() -> void:
 		name_lbl.text = title_txt
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var name_col := (Color(0.96, 0.88, 0.92) if is_secret else CuteUI.INK_DARK) if unlocked else Color(0.52, 0.46, 0.58)
+		var name_col := (Color(0.96, 0.88, 0.92) if is_secret else CuteUI.INK_DARK) if unlocked else Color("654253")
 		CuteUI.apply_display_font(name_lbl, 14, name_col)
 		row.add_child(name_lbl)
 
 		var status_lbl := Label.new()
-		status_lbl.text = "★" if unlocked else ("?" if is_secret else "🔒")
+		status_lbl.text = "Earned" if unlocked else ("?" if is_secret else "Locked")
 		status_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		CuteUI.apply_display_font(status_lbl, 14, Color(0.92, 0.58, 0.10) if unlocked else Color(0.60, 0.54, 0.66))
+		CuteUI.apply_body_font(status_lbl, 12, Color("9a561a") if unlocked else Color("714852"))
 		row.add_child(status_lbl)
 
 		var b_copy := b.duplicate()
@@ -634,8 +587,8 @@ func _rebuild_badges_pages() -> void:
 func _make_stat_progress_card(title: String, completed: bool, cur_val: int, max_val: int, bar_col: Color, lines: Array[String]) -> PanelContainer:
 	var card := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(1.0, 0.99, 0.97)
-	sb.border_color = Color(0.28, 0.76, 0.56) if completed else bar_col
+	sb.bg_color = Color("fff4df")
+	sb.border_color = Color("36836c") if completed else Color("c99160")
 	sb.set_border_width_all(3 if completed else 2)
 	sb.set_corner_radius_all(16)
 	sb.content_margin_left = 14
@@ -658,7 +611,7 @@ func _make_stat_progress_card(title: String, completed: bool, cur_val: int, max_
 	top_h.add_child(tlbl)
 
 	var stamp := PanelContainer.new()
-	var st_col := Color(0.24, 0.76, 0.52) if completed else Color(0.76, 0.62, 0.84)
+	var st_col := Color(0.24, 0.76, 0.52) if completed else Color("986b7a")
 	stamp.add_theme_stylebox_override("panel", CuteUI.make_pill_box(st_col.lightened(0.75), st_col, 10, 2, 10, 2))
 	var slbl := Label.new()
 	slbl.text = "★ COMPLETED ★" if completed else "IN PROGRESS"
@@ -674,7 +627,7 @@ func _make_stat_progress_card(title: String, completed: bool, cur_val: int, max_
 	pb.show_percentage = false
 	pb.custom_minimum_size = Vector2(0, 15)
 	var bg_s := StyleBoxFlat.new()
-	bg_s.bg_color = Color(0.90, 0.87, 0.92)
+	bg_s.bg_color = Color("ead6ba")
 	bg_s.set_corner_radius_all(8)
 	var fg_s := StyleBoxFlat.new()
 	fg_s.bg_color = bar_col
@@ -704,29 +657,29 @@ func _make_mystery_stats_card() -> PanelContainer:
 	var card := PanelContainer.new()
 	card.name = "MysteryStatsCard"
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.11, 0.08, 0.14) if unlocked else Color(0.91, 0.88, 0.93)
-	sb.border_color = Color(0.68, 0.16, 0.28) if unlocked else Color(0.72, 0.66, 0.78)
+	sb.bg_color = Color(0.11, 0.08, 0.14) if unlocked else Color("472839")
+	sb.border_color = Color(0.68, 0.16, 0.28) if unlocked else Color("c69161")
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(14)
 	sb.content_margin_left = 14
 	sb.content_margin_right = 14
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
+	sb.content_margin_top = 5
+	sb.content_margin_bottom = 5
 	card.add_theme_stylebox_override("panel", sb)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 3)
 	card.add_child(v)
 
 	var hdr := Label.new()
 	if not unlocked:
-		hdr.text = "???"
+		hdr.text = "Sealed photographs"
 		hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		CuteUI.apply_display_font(hdr, 16, Color(0.55, 0.48, 0.62))
+		CuteUI.apply_display_font(hdr, 16, BinderArt.VELLUM)
 		v.add_child(hdr)
 		return card
 
-	hdr.text = "???  —  Found Photographs (%d / %d)" % [found_photos.size(), GameState.HIDDEN_PHOTO_DEFS.size()]
+	hdr.text = "Found Photographs (%d / %d)" % [found_photos.size(), GameState.HIDDEN_PHOTO_DEFS.size()]
 	CuteUI.apply_display_font(hdr, 14, Color(0.95, 0.56, 0.64))
 	v.add_child(hdr)
 
@@ -739,7 +692,7 @@ func _make_mystery_stats_card() -> PanelContainer:
 		v.add_child(row)
 
 		var thumb := TextureRect.new()
-		thumb.custom_minimum_size = Vector2(36, 44)
+		thumb.custom_minimum_size = Vector2(30, 36)
 		thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		var tpath: String = str(pdef.get("texture", ""))
@@ -764,7 +717,7 @@ func _make_mystery_stats_card() -> PanelContainer:
 		var view_btn := Button.new()
 		view_btn.text = "Inspect"
 		view_btn.custom_minimum_size = Vector2(72, 30)
-		CuteUI.style_jelly_button(view_btn, Color(0.32, 0.14, 0.24), Color(0.76, 0.24, 0.38), 11, false, 10)
+		CuteUI.style_jelly_button(view_btn, Color("ffd2c0"), Color(0.76, 0.24, 0.38), 11, false, 10)
 		var pcopy := pdef.duplicate()
 		view_btn.pressed.connect(func(): _open_binder_photo_viewer(pcopy))
 		row.add_child(view_btn)
@@ -810,7 +763,7 @@ func _open_binder_photo_viewer(pdef: Dictionary) -> void:
 	var close_btn := Button.new()
 	close_btn.text = "Put Photo Away"
 	close_btn.custom_minimum_size = Vector2(190, 40)
-	CuteUI.style_jelly_button(close_btn, Color(0.24, 0.14, 0.26), Color(0.62, 0.28, 0.44), 13, false, 14)
+	CuteUI.style_jelly_button(close_btn, Color("ffd2c0"), Color(0.62, 0.28, 0.44), 13, false, 14)
 	close_btn.pressed.connect(func():
 		if _binder_photo_overlay != null and is_instance_valid(_binder_photo_overlay):
 			_binder_photo_overlay.queue_free()
@@ -832,10 +785,10 @@ func _rebuild_stats_pages() -> void:
 	_clear_container(_stats_left_v)
 	_clear_container(_stats_right_v)
 
-	# Left Page: Room 1 (Halloween Candy Room) + Mysterious ??? Section (unlocks ONLY upon finding a photo!)
+	# Track each playable room with the same counters as its HUD.
 	var hw_done := GameState.is_room_completed("halloween")
 	_stats_left_v.add_child(_make_stat_progress_card(
-		"🎃 Room 1: Halloween Candy",
+		"Halloween Candy",
 		hw_done,
 		GameState.halloween_sorted,
 		GameState.halloween_total,
@@ -848,12 +801,11 @@ func _rebuild_stats_pages() -> void:
 			"Sugar Cubes Balance: %d" % GameState.sugar_coins,
 		]
 	))
-	_stats_left_v.add_child(_make_mystery_stats_card())
 
-	# Right Page: Room 2 (Potion Pantry) + Overall Alice Profile
+
 	var pot_done := GameState.is_room_completed("potion_pantry")
 	_stats_right_v.add_child(_make_stat_progress_card(
-		"🧪 Room 2: Potion Pantry",
+		"Potion Pantry",
 		pot_done,
 		GameState.potions_purified,
 		GameState.potions_total,
@@ -862,13 +814,22 @@ func _rebuild_stats_pages() -> void:
 			"Giant Vessels Filled: %d / 8" % GameState.vessels_filled_count,
 			"Vial Shapes Purified: %d / 5" % GameState.purified_vial_shapes.size(),
 			"Total Potion Pours: %d" % GameState.potions_doses_poured,
-			"Moon Drops Balance: %d" % GameState.moon_drops,
+			"Crystals: %d" % GameState.potion_crystals,
+			"Moon Drops: %d" % GameState.moon_drops,
 		]
 	))
 
+	_stats_left_v.add_child(_make_stat_progress_card(
+		"Mermaid Aquarium",
+		GameState.is_room_completed("aquarium_gallery"),
+		GameState.aquarium_sorted,
+		GameState.aquarium_total,
+		Color("16877e"),
+		["Doubloons: %d" % GameState.aquarium_doubloons, "Basket capacity: %d" % GameState.get_aquarium_basket_cap()]
+	))
 	_stats_right_v.add_child(_make_stat_progress_card(
-		"🖤 Alice's Collection",
-		GameState.completed_rooms.size() >= 2,
+		"Alice's Collection",
+		GameState.unlocked_badges.size() >= GameState.BADGE_DEFS.size(),
 		GameState.unlocked_badges.size(),
 		GameState.BADGE_DEFS.size(),
 		Color(1.0, 0.36, 0.68),
@@ -880,7 +841,11 @@ func _rebuild_stats_pages() -> void:
 	))
 
 
+	_stats_left_v.add_child(_make_mystery_stats_card())
+
+
 func _on_trinket_clicked(info: Dictionary) -> void:
+	_preview_charm(info.id)
 	_inspect_title.text = "★ %s — Gift from %s" % [info.get("name", ""), info.get("kid", "")]
 	_inspect_body.text = str(info.get("flavor", ""))
 	_inspect_action.text = str(info.get("interact_msg", ""))

@@ -563,7 +563,7 @@ func _build_personal_bedroom_furniture() -> void:
 		"res://assets/models/props/plushies/stitched_bear_body.glb",
 		"res://assets/models/props/plushies/stitched_bear_arm.glb",
 		"res://assets/models/props/plushies/stitched_bear_leg.glb",
-		Vector3(3.14, 1.082, -0.18), -80.0, 1.12
+		Vector3(3.271, 1.082, -0.18), -80.0, 1.12
 	)
 	_spawn_floppy_plush(
 		"Velvet Goth Bat Plush",
@@ -1199,7 +1199,7 @@ func _setup_trinket_display_spots() -> void:
 	for i in range(6):
 		_trinket_spots.append(Vector3(-0.92 + float(i) * 0.34, 1.60, -3.10))
 	for i in range(6):
-		_trinket_spots.append(Vector3(3.12, 0.89, -1.08 + float(i) * 0.19))
+		_trinket_spots.append(Vector3(2.934, 0.89, -1.12 + float(i) * 0.193))
 
 
 func _refresh_room_trinkets() -> void:
@@ -1222,23 +1222,15 @@ func _refresh_room_trinkets() -> void:
 		t_body.set_meta("room_trinket", info)
 		var col := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
-		bs.size = Vector3(0.24, 0.32, 0.24)
+		bs.size = Vector3(.24,.32,.24) if i<12 else Vector3(.15,.215,.178)
 		col.shape = bs
-		col.position = Vector3(0.0, 0.16, 0.0)
+		col.position = Vector3(0,bs.size.y*.5,0)
 		t_body.add_child(col)
 
-		var base_model := AssetHelper.instantiate_glb("res://assets/models/props/trinket_drop.glb", Vector3(0.85, 0.85, 0.85))
-		t_body.add_child(base_model)
-
-		var icon := Sprite3D.new()
-		icon.pixel_size = 0.0042
-		icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		icon.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-		icon.position = Vector3(0.0, 0.20, 0.0)
-		var ipath := TrinketCatalog.get_icon_path(tid)
-		if ResourceLoader.exists(ipath):
-			icon.texture = load(ipath)
-		t_body.add_child(icon)
+		var mount := Curios.display(tid, .238 if i < 12 else .161)
+		mount.rotation.y = 0. if i < 12 else -PI*.5
+		t_body.add_child(mount)
+		var icon := mount.get_node("Keepsake") as Node3D
 
 		_trinket_shelf_root.add_child(t_body)
 		_displayed_trinkets.append({"node": t_body, "icon": icon, "info": info, "phase": float(i) * 0.9})
@@ -2170,8 +2162,8 @@ func _process(delta: float) -> void:
 
 	# Gentle cozy bob on earned trinkets!
 	for dt in _displayed_trinkets:
-		var icon: Sprite3D = dt["icon"]
-		icon.position.y = 0.20 + sin(t + float(dt["phase"])) * 0.015
+		var charm: Node3D = dt["icon"]
+		charm.rotation.y = .19*sin(t*.67+float(dt["phase"]))
 
 	# Hold FloppyPlushie cleanly in front of Alice's camera (Carry/Place OR Rotate Mode!)
 	if _held_plush != null and is_instance_valid(_held_plush):
