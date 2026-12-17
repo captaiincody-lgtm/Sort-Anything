@@ -86,7 +86,6 @@ static func frame(parent: Node3D, pos: Vector3, angles: Vector3, size: Vector2) 
 
 static func furnish(parent: Node3D) -> void:
 	put(parent,"north",Vector3(0,0,-6.698))
-	put(parent,"south",Vector3(0,0,6.698),180)
 	put(parent,"west",Vector3(-7.198,0,0),90)
 	put(parent,"east",Vector3(7.198,0,0),-90)
 	put(parent,"festoon",Vector3(-7.19,0,0),90)

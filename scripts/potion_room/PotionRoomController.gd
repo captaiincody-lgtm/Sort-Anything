@@ -159,7 +159,7 @@ func _build_cozy_library_architecture() -> void:
 	_make_static_box(Vector3(17.2, 0.2, 17.2), Vector3(0.0, -0.1, 0.0), floor_mat)
 	_make_static_box(Vector3(17.2, 0.2, 17.2), Vector3(0.0, 4.9, 0.0), oak_mat)
 	_make_static_box(Vector3(17.2, 5.0, 0.2), Vector3(0.0, 2.4, -8.4), wall_mat)
-	_make_static_box(Vector3(17.2, 5.0, 0.2), Vector3(0.0, 2.4,  8.4), wall_mat)
+	CaveShop.install(self, CaveShop.Kind.POTION, Vector3(4.6,0,8.3), 17.2, 4.9, wall_mat)
 	_make_static_box(Vector3(0.2, 5.0, 17.2), Vector3(-8.4, 2.4, 0.0), wall_mat)
 	_make_static_box(Vector3(0.2, 5.0, 17.2), Vector3( 8.4, 2.4, 0.0), wall_mat)
 
@@ -232,7 +232,6 @@ func _build_cozy_library_architecture() -> void:
 		[Vector3( 8.26, 2.05, -6.7), -90.0],
 		[Vector3(-8.26, 2.05,  6.5),  90.0],
 		[Vector3( 8.26, 2.05,  6.5), -90.0],
-		[Vector3( 4.60, 1.55,  8.26), 180.0],
 	]:
 		Moonlit.stained_glass(self, wspec[0], wspec[1])
 
@@ -351,12 +350,8 @@ func _build_wall_island_shelves_and_tables() -> void:
 
 
 func _build_door_cigarette_table_and_mochi() -> void:
-	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.72)
-
-	# Little Wooden Table right by the South Exit Door (holds Pack of Cigarettes for the Evil Wizard + Crystal Shop ledger!)
-	var dtable := _make_static_box(Vector3(0.76, 0.74, 0.56), DOOR_TABLE_POS + Vector3(0.0, 0.37, 0.0), dark_wood)
-	dtable.collision_layer = 1 | 4
-	dtable.set_meta("potion_shop_table", true)
+	# The wizard keeps his dedicated table, independent of Vesper's counter.
+	_make_static_box(Vector3(.76,.74,.56), DOOR_TABLE_POS + Vector3(0,.37,0), null)
 
 	_cig_pack_node = AssetHelper.instantiate_glb("res://assets/models/potions/cigarette_pack.glb", Vector3(1.45, 1.45, 1.45))
 	_cig_pack_node.name = "WizardCigarettePack"
@@ -364,18 +359,6 @@ func _build_door_cigarette_table_and_mochi() -> void:
 	_cig_pack_node.rotation_degrees.y = 24.0
 	_cig_pack_node.visible = GameState.has_wizard_cigarettes()
 	add_child(_cig_pack_node)
-
-	var tlbl := Label3D.new()
-	tlbl.text = "💎 CRYSTAL SHOP [E / T]"
-	tlbl.position = DOOR_TABLE_POS + Vector3(0.0, 1.06, -0.05)
-	tlbl.rotation_degrees.y = 180.0
-	tlbl.font_size = 18
-	tlbl.pixel_size = 0.0032
-	tlbl.modulate = Color(0.72, 0.90, 1.0)
-	tlbl.outline_modulate = Color(0.10, 0.06, 0.16)
-	tlbl.outline_size = 5
-	tlbl.shaded = false
-	add_child(tlbl)
 
 	# MOCHI THE CAT — cute pet sitting cleanly on the South oak Alchemist Worktable (Y=0.88, ZERO clipping!)
 	_mochi_body = StaticBody3D.new()
@@ -1388,12 +1371,12 @@ func _process(delta: float) -> void:
 			exit_to_hallway_requested.emit()
 		return
 
-	# 1b. Crystal Shop / Cigarette Table by Door
-	if col and col.has_meta("potion_shop_table"):
+	if col and col.has_meta("cave_shop"):
 		_prompt_panel.visible = true
-		_hud_prompt.text = "Alchemist's Crystal Shop"
-		_hud_sub.text = "[E / T] Open Shop" + ("  •  Cigarettes Ready ★" if GameState.has_wizard_cigarettes() else "")
+		_hud_prompt.text = "Vesper's Remedies"
+		_hud_sub.text = "[E / LMB] Browse crystal upgrades"
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			$CaveShop.greet()
 			_open_shop()
 		return
 

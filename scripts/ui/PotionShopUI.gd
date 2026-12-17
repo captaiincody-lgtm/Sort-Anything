@@ -44,7 +44,7 @@ func _build_ui() -> void:
 	v.add_child(header)
 
 	var title := Label.new()
-	title.text = "✦ Alchemist's Crystal Apothecary ✦"
+	title.text = "Vesper's Remedies"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	CuteUI.apply_display_font(title, 22, Color(0.32, 0.18, 0.52))
 	header.add_child(title)

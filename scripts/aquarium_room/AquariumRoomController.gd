@@ -205,7 +205,7 @@ func _build_grand_mermaid_gallery_hall() -> void:
 	_make_static_box(Vector3(22.4, 0.24, 22.4), Vector3(0.0, -0.12, 0.0), floor_mat)
 	_make_static_box(Vector3(22.4, 0.24, 22.4), Vector3(0.0, 10.72, 0.0), ceil_mat)
 	_make_static_box(Vector3(22.4, 10.8, 0.24), Vector3(0.0, 5.35, -11.0), wall_mat) # North back wall
-	_make_static_box(Vector3(22.4, 10.8, 0.24), Vector3(0.0, 5.35,  11.0), wall_mat) # South entrance wall
+	CaveShop.install(self, CaveShop.Kind.REEF, Vector3(3.95,0,10.88), 22.4, 10.75, wall_mat)
 	_make_static_box(Vector3(0.24, 10.8, 22.4), Vector3(-11.0, 5.35, 0.0), wall_mat) # West exhibit wall
 	_make_static_box(Vector3(0.24, 10.8, 22.4), Vector3( 11.0, 5.35, 0.0), wall_mat) # East exhibit wall
 
@@ -352,22 +352,6 @@ func _build_grand_mermaid_gallery_hall() -> void:
 	door.add_child(dcol)
 	DoorDesign.mount(door, "aquarium_gallery", "BACK TO THE HALLWAY", "", Color("37deed"))
 	add_child(door)
-
-	# Doubloon Bait & Dive Shop Counter tucked neatly beside the South-East entrance!
-	var wood_mat := AssetHelper.make_pixel_material("res://assets/textures/props/wood_warm.png", 0.65)
-	var shop_c := _make_static_box(Vector3(2.1, 0.98, 0.84), Vector3(3.45, 0.49, 9.75), wood_mat, 0.0, 1 | 4)
-	shop_c.set_meta("aquarium_shop", true)
-	var slbl := Label3D.new()
-	slbl.text = "🪙 DOUBLOON BAIT & DIVE SHOP\n[E / T] Buy Species Fish Pellets & Dive Gear"
-	slbl.position = Vector3(3.45, 1.56, 9.75)
-	slbl.rotation_degrees.y = 180.0
-	slbl.font_size = 20
-	slbl.pixel_size = 0.0038
-	slbl.modulate = Color(1.0, 0.90, 0.44)
-	slbl.outline_modulate = Color(0.06, 0.14, 0.22)
-	slbl.outline_size = 6
-	slbl.shaded = false
-	add_child(slbl)
 
 
 func _bubble_material(surface: float) -> ShaderMaterial:
@@ -1990,11 +1974,12 @@ func _process(delta: float) -> void:
 			exit_to_hallway_requested.emit()
 		return
 
-	if col and col.has_meta("aquarium_shop"):
+	if col and col.has_meta("cave_shop"):
 		_prompt_panel.visible = true
-		_hud_prompt.text = "Doubloon Bait & Dive Shop"
-		_hud_sub.text = "[E / T] Buy Species Fish Pellets & Dive Gear"
+		_hud_prompt.text = "Captain Clink's Dive Shop"
+		_hud_sub.text = "[E / LMB] Browse pellets and dive gear"
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			$CaveShop.greet()
 			_open_shop()
 		return
 

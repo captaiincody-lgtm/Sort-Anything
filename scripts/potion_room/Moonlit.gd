@@ -37,7 +37,6 @@ static func furnish(parent: Node3D) -> void:
 		put(parent, "truss", Vector3(0, 0, z))
 	for s in [-1., 1.]:
 		put(parent, "panels", Vector3(8.295*s, 0, 0), -90*s)
-	put(parent, "panels", Vector3(0, 0, 8.295), 180)
 	put(parent, "panels", Vector3(0, 0, -8.295))
 	put(parent, "reredos", Vector3(0, 0, -8.294))
 	for x in [-6., -2., 2., 6.]:

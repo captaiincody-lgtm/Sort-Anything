@@ -10,6 +10,8 @@ signal shop_closed()
 var _root: Control
 var _coins_lbl: Label
 var _operator_lbl: Label
+var _title: Label
+var _close: Button
 var _grid: GridContainer
 var _buttons: Dictionary = {}
 var _status_labels: Dictionary = {}
@@ -57,6 +59,7 @@ func _build_ui() -> void:
 	CuteUI.apply_display_font(title, 23, CuteUI.INK_ACCENT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
+	_title = title
 
 	var coin_pill := PanelContainer.new()
 	coin_pill.add_theme_stylebox_override("panel", CuteUI.make_pill_box(Color(1.0, 0.94, 0.98), Color(1.0, 0.24, 0.62), 16, 2, 12, 4))
@@ -172,11 +175,16 @@ func _build_ui() -> void:
 	close_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	close_btn.pressed.connect(close_shop)
 	vbox.add_child(close_btn)
+	_close = close_btn
 
 
-func open_shop() -> void:
+func open_shop(at_counter := false) -> void:
 	visible = true
-	if _operator_lbl:
+	_title.text = "Patch's Sweet Shop" if at_counter else "Sorting Hotline - 555-SORT"
+	_close.text = "Leave Shop  [T / Esc]" if at_counter else "Hang Up Phone  [T / Esc]"
+	if at_counter:
+		_operator_lbl.text = "Patch   /   I take Sugar Cubes, Alice. Tried taking chocolate once. Ate the profits."
+	else:
 		_operator_lbl.text = "\"Hiya Alice! Thanks for calling 555-SORT! Spend your Sugar Cubes on cozy upgrades! ♥\""
 	refresh()
 

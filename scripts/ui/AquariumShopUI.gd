@@ -45,7 +45,7 @@ func _build_ui() -> void:
 	v.add_child(header)
 
 	var title := Label.new()
-	title.text = "✦ Aquarium Bait & Dive Shop ✦"
+	title.text = "Captain Clink's Dive Shop"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	CuteUI.apply_display_font(title, 22, Color(0.08, 0.36, 0.48))
 	header.add_child(title)

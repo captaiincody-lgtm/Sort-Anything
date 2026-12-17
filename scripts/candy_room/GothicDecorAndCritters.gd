@@ -75,7 +75,7 @@ func _build_spiderwebs() -> void:
 
 func _build_crt_tv() -> void:
 	# Placed neatly on a teen bedroom TV stand on the South-East corner (clear of bed & candy piles!)
-	var stand_pos := Vector3(5.45, 0.0, 5.25)
+	var stand_pos := Vector3(5.83, 0.0, 5.54)
 	var tv_root := StaticBody3D.new()
 	tv_root.collision_layer = 1 | 4
 	tv_root.position = stand_pos

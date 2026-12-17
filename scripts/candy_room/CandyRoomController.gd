@@ -51,7 +51,7 @@ var _stuffed_goose_node: Node3D = null
 var _on_porch: bool = false
 var _porch_photo_overlay: CanvasLayer = null
 
-const CAT_TREE_POS := Vector3(4.15, 0.0, 5.25)
+const CAT_TREE_POS := Vector3(6.468, 0.0, 4.37)
 const STUFFED_GOOSE_POS := Vector3(-4.65, 0.0, 5.25)
 
 
@@ -198,7 +198,7 @@ func _build_gothic_bedroom_architecture() -> void:
 
 	# North & South walls
 	_make_static_box(Vector3(14.8, 4.6, 0.2), Vector3(0.0, 2.2, -6.8), wall_mat)
-	_make_static_box(Vector3(14.8, 4.6, 0.2), Vector3(0.0, 2.2, 6.8), wall_mat)
+	CaveShop.install(self, CaveShop.Kind.CANDY, Vector3(3.84,0,6.7), 14.8, 4.5, wall_mat)
 
 	# West wall (x = -7.3) with Delivery Window cutout AND real physical Mouse-Hole cutouts at z = -2.5 (Pip) & z = 3.6 (Cheddar)!
 	_make_static_box(Vector3(0.2, 4.6, 4.27), Vector3(-7.3, 2.2, -4.765), wall_short_mat) # z = -6.90 .. -2.63
@@ -376,7 +376,7 @@ func _build_teen_bedroom_furniture_and_posters() -> void:
 		["poster_mothman", Vector3(7.12, 2.25, 2.65), Vector3(0.0, -90.0, 1.8), Vector2(0.98, 1.32)],
 		["poster_neon", Vector3(-7.12, 2.40, -3.55), Vector3(0.0, 90.0, -2.2), Vector2(1.02, 1.36)],
 		["poster_horror", Vector3(-7.12, 2.32, 3.15), Vector3(0.0, 90.0, 3.2), Vector2(1.00, 1.34)],
-		["poster_skull", Vector3(3.15, 2.35, 6.62), Vector3(0.0, 180.0, -2.0), Vector2(1.05, 1.40)],
+		["poster_skull", Vector3(-4.98, 2.35, 6.62), Vector3(0.0, 180.0, -2.0), Vector2(1.05, 1.40)],
 	]
 	for p in posters:
 		Hallows.frame(self,p[1],p[2],p[3])
@@ -663,9 +663,11 @@ func _open_binder() -> void:
 	_binder_ui.open_binder()
 
 
-func _open_shop(via_cell_phone: bool = false) -> void:
+func _open_shop(via_cell_phone: bool = false, at_counter := false) -> void:
 	_ui_open = true
-	if via_cell_phone:
+	if at_counter:
+		$CaveShop.greet()
+	elif via_cell_phone:
 		# [T] = Alice pulls out her cell phone (same unlock chime in every room)
 		_on_cell_phone = true
 		CellPhoneHUD.play_unlock()
@@ -679,7 +681,7 @@ func _open_shop(via_cell_phone: bool = false) -> void:
 	_player.pulse_hand("pickup")
 	_player.input_locked = true
 	_player.set_mouse_captured(false)
-	_shop_ui.open_shop()
+	_shop_ui.open_shop(at_counter)
 
 
 func _open_pause() -> void:
@@ -1044,6 +1046,12 @@ func _handle_aim_and_interactions() -> void:
 			_player.pulse_hand("pat")
 			pet.pet_and_calm()
 			_pet_bag_lock_cd = 0.80
+		return
+
+	if collider and collider.has_meta("cave_shop"):
+		_hud.set_prompt("Patch's Sweet Shop", "[E / LMB] Browse upgrades", Color("ffbf76"))
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
+			_open_shop(false, true)
 		return
 
 	# 6. Wall Telephone (Sorting Hotline 555-SORT)!
