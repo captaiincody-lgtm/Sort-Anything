@@ -121,8 +121,8 @@ func _setup_environment() -> void:
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color(0.11, 0.07, 0.06)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(1.0, 0.86, 0.68)
-	e.ambient_light_energy = 0.48
+	e.ambient_light_color = Color(0.795, 0.814, 1.0)
+	e.ambient_light_energy = 0.395
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.environment = e
 	add_child(env)
@@ -138,6 +138,9 @@ func _make_static_box(size: Vector3, pos: Vector3, mat: Material, rot_y: float =
 	bs.size = size
 	col.shape = bs
 	sb.add_child(col)
+	if mat == null:
+		add_child(sb)
+		return sb
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = size
@@ -149,10 +152,10 @@ func _make_static_box(size: Vector3, pos: Vector3, mat: Material, rot_y: float =
 
 
 func _build_cozy_library_architecture() -> void:
-	var floor_mat := AssetHelper.make_pixel_material("res://assets/textures/props/wood_warm.png", 0.72, Vector3(9.0, 9.0, 1.0))
-	var wall_mat := AssetHelper.make_pixel_material("res://assets/textures/props/potion_wall.png", 0.82, Vector3(8.0, 2.0, 1.0))
-	var oak_mat := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.72, Vector3(6.0, 6.0, 1.0))
-
+	var floor_mat := Moonlit.surface(0)
+	var wall_mat := Moonlit.surface(1)
+	var oak_mat := Moonlit.surface(2)
+	Moonlit.furnish(self)
 	_make_static_box(Vector3(17.2, 0.2, 17.2), Vector3(0.0, -0.1, 0.0), floor_mat)
 	_make_static_box(Vector3(17.2, 0.2, 17.2), Vector3(0.0, 4.9, 0.0), oak_mat)
 	_make_static_box(Vector3(17.2, 5.0, 0.2), Vector3(0.0, 2.4, -8.4), wall_mat)
@@ -160,60 +163,18 @@ func _build_cozy_library_architecture() -> void:
 	_make_static_box(Vector3(0.2, 5.0, 17.2), Vector3(-8.4, 2.4, 0.0), wall_mat)
 	_make_static_box(Vector3(0.2, 5.0, 17.2), Vector3( 8.4, 2.4, 0.0), wall_mat)
 
-	for bz in [-6.0, -3.0, 0.0, 3.0, 6.0]:
-		var beam := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(16.8, 0.24, 0.26)
-		bm.material = oak_mat
-		beam.mesh = bm
-		beam.position = Vector3(0.0, 4.68, bz)
-		add_child(beam)
-
-	var rug_mat := StandardMaterial3D.new()
-	rug_mat.albedo_color = Color(0.46, 0.10, 0.16)
-	rug_mat.roughness = 0.94
-	var trim_mat := StandardMaterial3D.new()
-	trim_mat.albedo_color = Color(0.84, 0.64, 0.24)
-	trim_mat.roughness = 0.70
-	for rx in [-5.6, 0.0, 5.6]:
-		var rlen := 13.6 if rx == 0.0 else 11.0
-		var rwid := 2.4 if rx == 0.0 else 1.6
-		var rug := MeshInstance3D.new()
-		var pm := PlaneMesh.new()
-		pm.size = Vector2(rwid, rlen)
-		pm.material = rug_mat
-		rug.mesh = pm
-		rug.position = Vector3(rx, 0.012, 0.4)
-		add_child(rug)
-		for side in [-1.0, 1.0]:
-			var strip := MeshInstance3D.new()
-			var sm := PlaneMesh.new()
-			sm.size = Vector2(0.09, rlen - 0.2)
-			sm.material = trim_mat
-			strip.mesh = sm
-			strip.position = Vector3(rx + side * (rwid * 0.45), 0.014, 0.4)
-			add_child(strip)
 
 	_candle_lights.clear()
 	for lx in [-4.8, 0.0, 4.8]:
 		for lz in [-4.5, 0.5, 5.2]:
-			var chand := AssetHelper.instantiate_glb("res://assets/models/potions/candelabra.glb", Vector3(1.10, 1.10, 1.10))
-			chand.position = Vector3(lx, 4.78, lz)
-			add_child(chand)
+			Moonlit.put(self, "lamp", Vector3(lx, 4.78, lz))
 			var ol := OmniLight3D.new()
 			ol.position = Vector3(lx, 3.72, lz)
 			ol.light_color = Color(1.0, 0.80, 0.50) if (int(absf(lx + lz)) % 2 == 0) else Color(1.0, 0.74, 0.42)
-			ol.light_energy = 1.08
-			ol.omni_range = 11.2
+			ol.light_energy = 1.22
+			ol.omni_range = 6.12
 			add_child(ol)
 			_candle_lights.append(ol)
-
-	for hx in [-6.0, -2.0, 2.0, 6.0]:
-		for hz in [-3.0, 0.0, 3.0]:
-			var herb := AssetHelper.instantiate_glb("res://assets/models/potions/hanging_herbs.glb", Vector3(1.25, 1.25, 1.25))
-			herb.position = Vector3(hx, 4.56, hz)
-			herb.rotation_degrees.y = fmod(absf(hx * 37.0 + hz * 53.0), 360.0)
-			add_child(herb)
 
 	var hearth := StaticBody3D.new()
 	hearth.name = "AlchemistHearth"
@@ -226,8 +187,18 @@ func _build_cozy_library_architecture() -> void:
 	hcol.shape = hbox
 	hcol.position = Vector3(0.0, 1.1, 0.0)
 	hearth.add_child(hcol)
-	hearth.add_child(AssetHelper.instantiate_glb("res://assets/models/potions/hearth_fireplace.glb", Vector3.ONE))
+	Moonlit.put(hearth, "mantel")
+	Moonlit.put(hearth, "flames", Vector3.ZERO, 0., 2)
 	add_child(hearth)
+
+	var chair := _make_static_box(Vector3(1.13,.84,.914), Vector3(-2.434,.42,7.493), null, deg_to_rad(199.))
+	Moonlit.put(chair, "chair", Vector3(0,-.42,0))
+	var back := CollisionShape3D.new()
+	var cushion := BoxShape3D.new()
+	cushion.size = Vector3(1.08, .96, .245)
+	back.position = Vector3(0, .893, -.326)
+	back.shape = cushion
+	chair.add_child(back)
 
 	_hearth_light = OmniLight3D.new()
 	_hearth_light.position = Vector3(-4.6, 0.85, 7.15)
@@ -263,10 +234,7 @@ func _build_cozy_library_architecture() -> void:
 		[Vector3( 8.26, 2.05,  6.5), -90.0],
 		[Vector3( 4.60, 1.55,  8.26), 180.0],
 	]:
-		var win := AssetHelper.instantiate_glb("res://assets/models/potions/stained_window.glb", Vector3(1.05, 1.05, 1.05))
-		win.position = wspec[0]
-		win.rotation_degrees.y = float(wspec[1])
-		add_child(win)
+		Moonlit.stained_glass(self, wspec[0], wspec[1])
 
 	# Exit Hallway Door on South Wall
 	var door := StaticBody3D.new()
@@ -309,11 +277,8 @@ func _place_apothecary_shelf(pos: Vector3, rot_y_deg: float, is_island: bool = f
 		tcol.position = Vector3(0.0, ty, 0.0)
 		sb.add_child(tcol)
 
-	sb.add_child(AssetHelper.instantiate_glb("res://assets/models/potions/apothecary_shelf.glb", Vector3.ONE))
-	var books := AssetHelper.instantiate_glb("res://assets/models/potions/book_stack.glb", Vector3(1.15, 1.15, 1.15))
-	books.position = Vector3(-0.72 if is_island else 0.68, 2.51, 0.0)
-	books.rotation_degrees.y = 18.0 if is_island else -22.0
-	sb.add_child(books)
+	Moonlit.put(sb, "shelf")
+	Moonlit.put(sb, "stock%d" % (_shelf_slots_by_bay.size() % 3), Vector3(0, 2.626, 0))
 	add_child(sb)
 
 	var basis := Basis(Vector3.UP, deg_to_rad(rot_y_deg))
@@ -344,7 +309,9 @@ func _place_alchemist_worktable(pos: Vector3, rot_y_deg: float, reserve_cat_spot
 	tcol.position = Vector3(0.0, 0.44, 0.0)
 	tb.add_child(tcol)
 
-	tb.add_child(AssetHelper.instantiate_glb("res://assets/models/potions/alchemist_worktable.glb", Vector3.ONE))
+	Moonlit.put(tb, "worktable")
+	if not reserve_cat_spot:
+		Moonlit.put(tb, "quill")
 	add_child(tb)
 
 	var tl := OmniLight3D.new()
@@ -517,7 +484,6 @@ func _spawn_mixed_and_empty_vials() -> void:
 
 func _build_giant_collector_vials() -> void:
 	_giant_vials.clear()
-	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.65)
 	var spots := [
 		[Vector3(-5.6, 0.0, -6.6),   18.0],
 		[Vector3(-4.0, 0.0, -7.2),   10.0],
@@ -531,7 +497,8 @@ func _build_giant_collector_vials() -> void:
 	for i in range(PotionCatalog.POTIONS.size()):
 		var sp: Vector3 = spots[i][0]
 		var ry: float = spots[i][1]
-		_make_static_box(Vector3(0.92, 0.82, 0.92), Vector3(sp.x, 0.41, sp.z), dark_wood, deg_to_rad(ry))
+		var base := _make_static_box(Vector3(.92, .82, .92), Vector3(sp.x,.41,sp.z), null, deg_to_rad(ry))
+		Moonlit.put(base, "pedestal", Vector3(0,-.41,0))
 		var gv := GiantCollectorVial.new()
 		gv.setup(i, Vector3(sp.x, 0.82, sp.z), ry, DOSES_PER_GIANT_VIAL)
 		add_child(gv)
@@ -539,9 +506,9 @@ func _build_giant_collector_vials() -> void:
 
 	var banner := Label3D.new()
 	banner.text = "✦ GRAND ALCHEMIST VESSELS — POUR PURIFIED POTIONS HERE ✦"
-	banner.position = Vector3(0.0, 3.15, -8.20)
+	banner.position = Vector3(0.0, 3.194, -7.979)
 	banner.font_size = 24
-	banner.pixel_size = 0.0046
+	banner.pixel_size = 0.007
 	banner.modulate = Color(1.0, 0.90, 0.68)
 	banner.outline_modulate = Color(0.16, 0.08, 0.04)
 	banner.outline_size = 6
@@ -1349,7 +1316,7 @@ func _process(delta: float) -> void:
 	for i in range(_candle_lights.size()):
 		var cl := _candle_lights[i]
 		if cl:
-			cl.light_energy = (0.74 if i >= 9 else 1.08) + sin(t * 1.4 + float(i) * 1.7) * 0.10
+			cl.light_energy = (0.74 if i >= 9 else 1.22) + sin(t * 1.4 + float(i) * 1.7) * 0.10
 
 	# Update Mochi & Evil Wizard timer
 	if not _is_paused:

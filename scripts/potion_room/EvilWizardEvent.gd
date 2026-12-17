@@ -17,7 +17,7 @@ signal wizard_left(peaceful: bool)
 enum Phase { IDLE, ENTERING, CASTING_TORNADO, WALK_TO_CIGS, SMOKING, LEAVING }
 
 var phase: Phase = Phase.IDLE
-var _wiz_node: Node3D = null
+var _wiz_node: WizardPuppet = null
 var _tornado_node: Node3D = null
 var _smoke_particles: CPUParticles3D = null
 var _cig_prop: MeshInstance3D = null
@@ -29,6 +29,7 @@ var _caught_angles: Array[float] = []
 var _caught_radii: Array[float] = []
 var _caught_heights: Array[float] = []
 var _timer: float = 0.0
+var _facing := 0.0
 var _smoked_peacefully: bool = false
 var _rng := RandomNumberGenerator.new()
 
@@ -38,7 +39,8 @@ func setup(vials_ref: Array[PotionVial], door_table_pos: Vector3) -> void:
 	_door_table_pos = door_table_pos
 	_rng.randomize()
 
-	_wiz_node = AssetHelper.instantiate_glb("res://assets/models/potions/evil_wizard.glb", Vector3(1.08, 1.08, 1.08))
+	_wiz_node = WizardPuppet.new()
+	_wiz_node.scale = Vector3.ONE * 1.08
 	_wiz_node.visible = false
 	add_child(_wiz_node)
 
@@ -47,22 +49,34 @@ func setup(vials_ref: Array[PotionVial], door_table_pos: Vector3) -> void:
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.006
 	cm.bottom_radius = 0.006
-	cm.height = 0.085
+	cm.height = 0.131
 	var cmat := StandardMaterial3D.new()
 	cmat.albedo_color = Color(0.96, 0.94, 0.90)
 	cmat.emission_enabled = true
 	cmat.emission = Color(1.0, 0.36, 0.08)
-	cmat.emission_energy_multiplier = 1.6
+	cmat.emission_energy_multiplier = .28
 	cm.material = cmat
 	_cig_prop.mesh = cm
-	_cig_prop.position = Vector3(-0.22, 1.24, -0.26)
+	_cig_prop.position = _wiz_node.ember_pose()
 	_cig_prop.rotation_degrees = Vector3(82.0, 0.0, 14.0)
 	_cig_prop.visible = false
 	_wiz_node.add_child(_cig_prop)
+	var tip := MeshInstance3D.new()
+	var coal := SphereMesh.new()
+	coal.radius = .008
+	coal.height = .016
+	var ember := StandardMaterial3D.new()
+	ember.emission_enabled = true
+	ember.emission = Color("ff4812")
+	ember.emission_energy_multiplier = 4.0
+	coal.material = ember
+	tip.mesh = coal
+	tip.position.y = -.068
+	_cig_prop.add_child(tip)
 
 	# Rising cigarette smoke particles
 	_smoke_particles = CPUParticles3D.new()
-	_smoke_particles.position = Vector3(-0.22, 1.28, -0.30)
+	_smoke_particles.position = _wiz_node.ember_pose() + Vector3(0,0,-.061)
 	_smoke_particles.amount = 14
 	_smoke_particles.lifetime = 1.6
 	_smoke_particles.direction = Vector3(0.0, 1.0, 0.0)
@@ -71,9 +85,18 @@ func setup(vials_ref: Array[PotionVial], door_table_pos: Vector3) -> void:
 	_smoke_particles.initial_velocity_min = 0.16
 	_smoke_particles.initial_velocity_max = 0.36
 	var sm := SphereMesh.new()
-	sm.radius = 0.028
+	sm.radius = 0.026
+	sm.height = .054
+	sm.radial_segments = 7
+	sm.rings = 4
+	_smoke_particles.scale_amount_min = .43
+	_smoke_particles.scale_amount_max = 1.4
+	var fade := Gradient.new()
+	fade.colors = PackedColorArray([Color.WHITE,Color(1,1,1,0)])
+	_smoke_particles.color_ramp = fade
 	var smat := StandardMaterial3D.new()
 	smat.albedo_color = Color(0.84, 0.84, 0.90, 0.42)
+	smat.vertex_color_use_as_albedo = true
 	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.material = smat
@@ -81,26 +104,8 @@ func setup(vials_ref: Array[PotionVial], door_table_pos: Vector3) -> void:
 	_smoke_particles.emitting = false
 	_wiz_node.add_child(_smoke_particles)
 
-	# Arcane violet swirling tornado funnel mesh!
-	_tornado_node = Node3D.new()
-	_tornado_node.position = Vector3(0.0, 0.0, 0.0)
+	_tornado_node = SpellSpiral.new()
 	_tornado_node.visible = false
-	for ri in range(6):
-		var ring := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = 0.45 + float(ri) * 0.32
-		tm.outer_radius = 0.56 + float(ri) * 0.36
-		var tmat := StandardMaterial3D.new()
-		tmat.albedo_color = Color(0.68, 0.24, 1.0, 0.34 - float(ri) * 0.035)
-		tmat.emission_enabled = true
-		tmat.emission = Color(0.76, 0.28, 1.0)
-		tmat.emission_energy_multiplier = 2.0
-		tmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		tmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		tm.material = tmat
-		ring.mesh = tm
-		ring.position = Vector3(0.0, 0.35 + float(ri) * 0.52, 0.0)
-		_tornado_node.add_child(ring)
 	add_child(_tornado_node)
 
 
@@ -112,6 +117,7 @@ func trigger_visit() -> void:
 	if phase != Phase.IDLE:
 		return
 	_smoked_peacefully = GameState.has_wizard_cigarettes()
+	_wiz_node.reset_pose()
 	_wiz_node.visible = true
 	_cig_prop.visible = false
 	_smoke_particles.emitting = false
@@ -126,6 +132,12 @@ func trigger_visit() -> void:
 	else:
 		_wiz_node.position = Vector3(0.0, 0.0, 0.0)
 		_wiz_node.rotation_degrees.y = 0.0
+		var cam := get_viewport().get_camera_3d()
+		_facing = 0.
+		if cam:
+			var offset := to_local(cam.global_position)
+			_facing = atan2(-offset.x, -offset.z)
+		_wiz_node.rotation.y = _facing - .68
 		SoundManager.play_sfx("wizard_laugh", 1.0, -2.5)
 		phase = Phase.ENTERING
 		_timer = 1.25
@@ -211,7 +223,8 @@ func _process(delta: float) -> void:
 	match phase:
 		Phase.ENTERING:
 			_timer -= delta
-			_wiz_node.rotation.y += delta * 2.4
+			_wiz_node.pose(delta, 1.)
+			_wiz_node.rotation.y = _facing - .68*smoothstep(0.,1.25,_timer)
 			_wiz_node.position.y = absf(sin(_timer * 8.0)) * 0.14
 			if _timer <= 0.0:
 				_wiz_node.position.y = 0.0
@@ -219,8 +232,10 @@ func _process(delta: float) -> void:
 
 		Phase.CASTING_TORNADO:
 			_timer -= delta
-			_wiz_node.rotation.y += delta * 5.2
-			_tornado_node.rotation.y += delta * 7.5
+			var energy := smoothstep(0., .39, 3.8-_timer)*smoothstep(0., .32, _timer)
+			_wiz_node.pose(delta, .77, energy)
+			_wiz_node.rotation.y = _facing + sin(_timer*3.)*.32*energy
+			_tornado_node.rotation.y += delta * 3.46
 			for i in range(_caught_vials.size()):
 				var v := _caught_vials[i]
 				if not is_instance_valid(v) or v.is_held:
@@ -237,6 +252,7 @@ func _process(delta: float) -> void:
 				_timer = 1.2
 
 		Phase.WALK_TO_CIGS:
+			_wiz_node.pose(delta, 0., 0., 1.)
 			var tgt := Vector3(_door_table_pos.x - 0.55, 0.0, _door_table_pos.z - 0.15)
 			var to_t := tgt - _wiz_node.position
 			to_t.y = 0.0
@@ -249,11 +265,16 @@ func _process(delta: float) -> void:
 				_timer = 4.6
 			else:
 				var dir := to_t.normalized()
-				_wiz_node.position += dir * 1.45 * delta
+				_wiz_node.position += dir * minf(1.45 * delta, to_t.length())
 				_wiz_node.rotation.y = lerp_angle(_wiz_node.rotation.y, atan2(-dir.x, -dir.z), clampf(delta * 8.0, 0.0, 1.0))
 
 		Phase.SMOKING:
 			_timer -= delta
+			var elapsed := 4.6 - _timer
+			var drag := smoothstep(.28,1.12,elapsed) * (1.-smoothstep(2.37,3.19,elapsed))
+			_wiz_node.pose(delta, 0., 0., 0., drag, true)
+			_cig_prop.position = _wiz_node.ember_pose()
+			_smoke_particles.position = _cig_prop.position + Vector3(0,.012,-.061)
 			_wiz_node.position.y = sin(_timer * 2.2) * 0.018
 			if _timer <= 0.0:
 				_cig_prop.visible = false
@@ -263,6 +284,7 @@ func _process(delta: float) -> void:
 
 		Phase.LEAVING:
 			_timer -= delta
+			_wiz_node.pose(delta, .43)
 			_wiz_node.scale = Vector3.ONE * clampf(_timer, 0.02, 1.08)
 			_wiz_node.rotation.y += delta * 6.0
 			if _timer <= 0.0:
