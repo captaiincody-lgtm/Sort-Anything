@@ -50,7 +50,8 @@ var _peek_timer: float = -1.0
 var _peek_side: float = 1.0
 
 # Post-completion horror event: loud lightning flash + silhouette in window (~0.5s) -> climb out onto porch -> 2nd creepy Polaroid on the left!
-var _window_shadow: Node3D = null
+const Visitor := preload("res://scripts/shared/VeiledVisitor.gd")
+var _window_shadow: Visitor
 var _window_shadow_timer: float = -1.0
 var _horror_triggered: bool = false
 var window_climb_unlocked: bool = false
@@ -521,7 +522,7 @@ func _build_post_completion_porch_secret() -> void:
 	add_child(porch_col_body)
 
 	# Shadow Silhouette standing just outside the window glass — revealed for ~0.5s on post-completion lightning!
-	_window_shadow = AssetHelper.instantiate_glb("res://assets/models/props/shadow_entity.glb", Vector3(1.06, 1.06, 1.06))
+	_window_shadow = Visitor.new()
 	_window_shadow.name = "WindowLightningSilhouette"
 	_window_shadow.position = Vector3(0.0, -0.90, -1.02)
 	_window_shadow.rotation.y = 0.0 # Faces +Z straight into the bedroom window!
@@ -599,13 +600,14 @@ func trigger_post_completion_lightning_apparition() -> bool:
 	SoundManager.play_sfx("thunder_rumble", 0.84, 2.0)
 	# Reveal silhouette in the window for ~0.50 seconds, then vanish into the dark!
 	if _window_shadow:
-		_window_shadow.visible = true
+		_window_shadow.appear("porch",-1.)
 		_window_shadow_timer = 0.50
 	return true
 
 
 func _step_lightning(delta: float) -> void:
 	if _window_shadow_timer > 0.0:
+		_window_shadow.pose(delta)
 		_window_shadow_timer -= delta
 		if _window_shadow_timer <= 0.0 and _window_shadow:
 			_window_shadow.visible = false

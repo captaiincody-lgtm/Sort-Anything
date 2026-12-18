@@ -105,6 +105,7 @@ var _coffee_sips: int = 0
 var _closet_door_s_pivot: Node3D
 var _closet_door_n_pivot: Node3D
 var _closet_open: bool = false
+var _wardrobe := preload("res://scripts/bedroom/Wardrobe.gd").new()
 var _mirror_viewport: SubViewport
 var _mirror_cam: Camera3D
 var _floor_puzzle_node: StaticBody3D
@@ -833,8 +834,6 @@ func _build_wall_light_switches(plate_pos: Vector3) -> void:
 func _build_closet_and_working_mirror() -> void:
 	"""Builds Alice's Closet (shut by default, hinged door revealing hanging outfits!) right next to a
 	real-time WORKING FULL-BODY MIRROR on the East wall where Alice blinks & smiles back at herself!"""
-	var dark_wood := AssetHelper.make_pixel_material("res://assets/textures/props/dark_wood.png", 0.68)
-
 	# --- 1. NATIVE SCREEN-SPACE WORKING FULL-BODY GOTHIC MIRROR (1:1 screen resolution — ZERO blur even up close!) ---
 	var mirror_pos := Vector3(3.43, 1.05, 0.72)
 	var m_frame := AssetHelper.instantiate_glb("res://assets/models/props/goth_mirror_frame.glb", Vector3.ONE)
@@ -884,52 +883,10 @@ void fragment() {
 	mirror_glass.layers = 4 # Layer 3 only -> invisible to MirrorCamera (zero occlusion & zero feedback)!
 	add_child(mirror_glass)
 
-	# --- 2. ALICE'S INTERACTIVE CLOSET (East-South corner, z = 2.08, TWIN DOUBLE DOORS opening OUTWARD!) ---
-	_make_static_box(Vector3(0.72, 2.46, 0.08), Vector3(3.14, 1.23, 1.46), dark_wood) # North side
-	_make_static_box(Vector3(0.72, 2.46, 0.08), Vector3(3.14, 1.23, 2.70), dark_wood) # South side
-	_make_static_box(Vector3(0.72, 0.10, 1.32), Vector3(3.14, 2.44, 2.08), dark_wood) # Top cap
-
-	var rod := MeshInstance3D.new()
-	var rcyl := CylinderMesh.new()
-	rcyl.top_radius = 0.016
-	rcyl.bottom_radius = 0.016
-	rcyl.height = 1.18
-	var rmat := StandardMaterial3D.new()
-	rmat.albedo_color = Color(0.82, 0.84, 0.90)
-	rmat.metallic = 0.85
-	rmat.roughness = 0.25
-	rcyl.material = rmat
-	rod.mesh = rcyl
-	rod.position = Vector3(3.29, 1.98, 2.08)
-	rod.rotation_degrees.x = 90.0
-	add_child(rod)
-
-	var cl_light := OmniLight3D.new()
-	cl_light.position = Vector3(3.12, 2.22, 2.08)
-	cl_light.light_color = Color(1.0, 0.84, 0.94)
-	cl_light.light_energy = 0.85
-	cl_light.omni_range = 2.4
-	add_child(cl_light)
-
-	# 5 Detailed Sculpted Hanging 3D Outfits recessed cleanly behind the closed twin closet doors (x=2.76)!
-	var outfit_order := ["pajamas", "casual_goth", "halloween", "potion_witch", "mermaid_diver"]
-	for i in range(outfit_order.size()):
-		var oid: String = outfit_order[i]
-		var oz := 1.62 + float(i) * 0.23
-		var h_body := StaticBody3D.new()
-		h_body.name = "ClosetOutfit_%s" % oid
-		h_body.collision_layer = 4
-		h_body.position = Vector3(3.29, 1.98, oz)
-		h_body.rotation_degrees.y = -88.0
-		h_body.set_meta("closet_outfit", oid)
-		var hcol := CollisionShape3D.new()
-		var hbox := BoxShape3D.new()
-		hbox.size = Vector3(0.22, 0.92, 0.18)
-		hcol.shape = hbox
-		hcol.position = Vector3(0.0, -0.46, 0.0)
-		h_body.add_child(hcol)
-		h_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/hanger_%s.glb" % oid, Vector3(0.82, 0.86, 0.82)))
-		add_child(h_body)
+	_wardrobe.name = "Wardrobe"
+	_wardrobe.position = Vector3(3.12,0,2.08)
+	_wardrobe.rotation_degrees.y = -90.
+	add_child(_wardrobe)
 
 	# TWIN DOUBLE CLOSET DOORS (hinged at South z=2.66 & North z=1.50; closed flush in center z=2.08, BOTH swing OUTWARD into bedroom -X!)
 	_closet_door_s_pivot = Node3D.new()
@@ -944,23 +901,8 @@ void fragment() {
 	_closet_door_n_pivot.rotation_degrees.y = -90.0 # Closed: local +X -> +Z (z=1.50..2.08); Open: -192 deg -> swings OUTWARD (-X)!
 	add_child(_closet_door_n_pivot)
 
-	for pair in [[_closet_door_s_pivot, "ClosetDoorSouth"], [_closet_door_n_pivot, "ClosetDoorNorth"]]:
-		var piv: Node3D = pair[0]
-		var dname: String = pair[1]
-		var door_body := StaticBody3D.new()
-		door_body.name = dname
-		door_body.collision_layer = 1 | 4
-		door_body.set_meta("closet_door", true)
-		var dcol := CollisionShape3D.new()
-		var dbox := BoxShape3D.new()
-		dbox.size = Vector3(0.58, 2.36, 0.08)
-		dcol.shape = dbox
-		dcol.position = Vector3(0.29, 1.18, 0.0)
-		door_body.add_child(dcol)
-		door_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/closet_door_half.glb", Vector3.ONE))
-		var face := "hinge_south" if piv == _closet_door_s_pivot else "hinge_north"
-		door_body.add_child(AssetHelper.instantiate_glb(AliceRoom.MODEL_ROOT + face + ".glb"))
-		piv.add_child(door_body)
+	_wardrobe.door(_closet_door_n_pivot,false)
+	_wardrobe.door(_closet_door_s_pivot,true)
 
 
 func _build_floor_and_wall_puzzle() -> void:
@@ -2113,6 +2055,7 @@ func _process(delta: float) -> void:
 
 	var t := Time.get_ticks_msec() * 0.003
 
+	_wardrobe.advance(delta,_closet_open)
 	# Smoothly swing BOTH double Closet Doors OUTWARD into the bedroom (-X) when opened!
 	if _closet_door_s_pivot:
 		var target_s := 192.0 if _closet_open else 90.0
@@ -2336,8 +2279,9 @@ func _process(delta: float) -> void:
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
 			_closet_open = not _closet_open
 			SoundManager.play_sfx("closet_creak", 1.05 if _closet_open else 0.90, -3.0)
-	elif col.has_meta("closet_outfit"):
+	elif _closet_open and col.has_meta("closet_outfit"):
 		var oid: String = str(col.get_meta("closet_outfit"))
+		_wardrobe.focus = oid
 		var def: Dictionary = GameState.OUTFIT_DEFS.get(oid, {})
 		var oname: String = str(def.get("name", oid))
 		var unlocked := GameState.is_outfit_unlocked(oid)
