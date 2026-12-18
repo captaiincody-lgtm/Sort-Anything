@@ -1,6 +1,8 @@
 class_name CandyRoomController
 extends Node3D
 
+const Finishes := preload("res://scripts/shared/BedroomFinishes.gd")
+
 ## Lived-In Gothic Teenager's Halloween Bedroom Candy Sorting Room!
 ##  - Cozy teen bedroom: bed with quilt & plushies, nightstand lamp, skateboard, toys, vinyls,
 ##    6 edgy teen band/horror wall posters, fairy string lights, detailed coffered plank ceiling!
@@ -288,8 +290,11 @@ func _build_teen_bedroom_furniture_and_posters() -> void:
 	hcol_hb.shape = hbox_hb
 	hcol_hb.position = Vector3(0.0, 0.92, -1.08)
 	hw_bed.add_child(hcol_hb)
-	hw_bed.add_child(AssetHelper.instantiate_glb("res://assets/models/props/goth_bed.glb", Vector3.ONE))
-	Hallows.put(hw_bed,"bed",Vector3.ZERO)
+	# Keep all bedding in bed-local space so the dolls face the foot of the bed.
+	for part in ["all_hallows", "harvest_quilt", "velvet"]:
+		hw_bed.add_child(Finishes.piece(part))
+	hw_bed.add_child(Finishes.piece("cinder", Vector3(-.395, .829, -.153), 15.0))
+	hw_bed.add_child(Finishes.piece("bramble", Vector3(.401, .829, -.107), -16.0))
 	add_child(hw_bed)
 
 	# SUBTLE UNDER-BED HORROR SECRET (Halloween Room): same crimson "HELP" message + EVEN MORE messy scribbled tally marks!
@@ -331,29 +336,6 @@ func _build_teen_bedroom_furniture_and_posters() -> void:
 	hw_under_light.light_energy = 0.24
 	hw_under_light.omni_range = 1.65
 	add_child(hw_under_light)
-
-	# Soft, lived-in Blender-sculpted pillows resting snugly on the rounded mattress!
-	var hw_pillows := [
-		["res://assets/models/props/pillow_hotpink.glb",  Vector3(6.66, 0.91, 0.30), Vector3(14.0, -82.0, 0.0)],
-		["res://assets/models/props/pillow_charcoal.glb", Vector3(6.64, 0.91, 1.00), Vector3(16.0, -98.0, 0.0)],
-		["res://assets/models/props/pillow_backrest.glb", Vector3(6.24, 1.00, 1.24), Vector3(0.0, -86.0, -54.0)],
-	]
-	for hp in hw_pillows:
-		var pm := AssetHelper.instantiate_glb(str(hp[0]), Vector3.ONE)
-		pm.position = hp[1]
-		pm.rotation_degrees = hp[2]
-		add_child(pm)
-
-	# Two sculpted Blender edgy-cute teen plushies (spiked pink bunny + horned goth kitty!) on the bed!
-	var bunny := AssetHelper.instantiate_glb("res://assets/models/props/edgy_plush_bunny.glb", Vector3(1.15, 1.15, 1.15))
-	bunny.position = Vector3(6.02, 0.86, 1.06)
-	bunny.rotation_degrees.y = -68.0
-	add_child(bunny)
-
-	var kitty := AssetHelper.instantiate_glb("res://assets/models/props/edgy_plush_kitty.glb", Vector3(1.12, 1.12, 1.12))
-	kitty.position = Vector3(6.08, 0.86, 0.26)
-	kitty.rotation_degrees.y = -112.0
-	add_child(kitty)
 
 	_make_static_box(Vector3(.68,.62,.68),Vector3(6.55,.31,-.95),null)
 	Hallows.put(self,"nightstand",Vector3(6.55,0,-.95),-90)

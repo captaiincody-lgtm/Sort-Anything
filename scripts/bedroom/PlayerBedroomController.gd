@@ -14,6 +14,7 @@ extends Node3D
 
 signal exit_to_hallway_requested()
 
+const Finishes := preload("res://scripts/shared/BedroomFinishes.gd")
 const VINYL_TRACKS: Array[Dictionary] = [
 	{
 		"id": "vinyl_punk_sk8r",
@@ -99,6 +100,7 @@ var _shade: StandardMaterial3D
 var _lamp_bulb_mat: StandardMaterial3D
 var _bedroom_env: Environment
 var _pillow_fluff_nodes: Array[Dictionary] = []
+var _iced_coffee: Node3D
 var _coffee_sips: int = 0
 
 # Closet (double outward-swinging doors!) + Working Full-Body Mirror + Floor/Wall Puzzle + Randomized Laundry
@@ -331,7 +333,7 @@ func _build_ceiling_fan_and_dream_catcher() -> void:
 	fan_root.add_child(_fan_blades)
 
 	# Dream Catcher dangling gracefully right from the center of the ceiling fan!
-	_dream_catcher = AssetHelper.instantiate_glb("res://assets/models/props/dream_catcher.glb", Vector3(1.15, 1.15, 1.15))
+	_dream_catcher = Finishes.dream_catcher()
 	_dream_catcher.name = "DreamCatcher"
 	_dream_catcher.position = Vector3(0.0, -0.54, 0.0)
 	fan_root.add_child(_dream_catcher)
@@ -624,7 +626,9 @@ func _build_personal_bedroom_furniture() -> void:
 	mcol.shape = mcyl
 	mcol.position = Vector3(0.0, 0.09, 0.0)
 	mug_body.add_child(mcol)
-	mug_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/desk_mug.glb", Vector3(1.05, 1.05, 1.05)))
+	mug_body.add_child(Finishes.piece("familiar"))
+	_iced_coffee = Finishes.piece("caramel")
+	mug_body.add_child(_iced_coffee)
 	add_child(mug_body)
 
 	# Hot-Pink & Matte-Black Cat-Ear Gamer-Girl Racing Chair (local -Z faces forward toward desk!)
@@ -677,7 +681,7 @@ func _build_personal_bedroom_furniture() -> void:
 	gcol.shape = gbox
 	gcol.position = Vector3(0.0, 0.56, 0.0)
 	guitar_body.add_child(gcol)
-	_guitar_node = AssetHelper.instantiate_glb("res://assets/models/props/bedroom_guitar.glb", Vector3(1.16, 1.16, 1.16))
+	_guitar_node = Finishes.piece("night_chord")
 	guitar_body.add_child(_guitar_node)
 	add_child(guitar_body)
 
@@ -836,7 +840,7 @@ func _build_closet_and_working_mirror() -> void:
 	real-time WORKING FULL-BODY MIRROR on the East wall where Alice blinks & smiles back at herself!"""
 	# --- 1. NATIVE SCREEN-SPACE WORKING FULL-BODY GOTHIC MIRROR (1:1 screen resolution — ZERO blur even up close!) ---
 	var mirror_pos := Vector3(3.43, 1.05, 0.72)
-	var m_frame := AssetHelper.instantiate_glb("res://assets/models/props/goth_mirror_frame.glb", Vector3.ONE)
+	var m_frame := Finishes.piece("briar_glass")
 	m_frame.name = "FullBodyMirrorFrame"
 	m_frame.position = mirror_pos
 	m_frame.rotation_degrees.y = -90.0
@@ -977,9 +981,9 @@ func _spawn_random_floor_laundry() -> void:
 	add_child(_laundry_root)
 
 	var items := [
-		["res://assets/models/props/laundry_shirt.glb", "Tossed Band Tee"],
-		["res://assets/models/props/laundry_pants.glb", "Tossed Plaid Jeans"],
-		["res://assets/models/props/laundry_socks.glb", "Striped Knee Socks"],
+		["band_tee", "Tossed Band Tee"],
+		["plaid", "Tossed Plaid Jeans"],
+		["stockings", "Striped Knee Socks"],
 	]
 	var spots: Array[Vector3] = [
 		Vector3(-1.12, 0.0, -1.05),
@@ -1003,7 +1007,7 @@ func _spawn_random_floor_laundry() -> void:
 		lcol.shape = lbox
 		lcol.position = Vector3(0.0, 0.08, 0.0)
 		lb.add_child(lcol)
-		var node := AssetHelper.instantiate_glb(str(item_def[0]), Vector3(1.05, 1.05, 1.05))
+		var node := Finishes.piece(str(item_def[0]))
 		lb.add_child(node)
 		_laundry_root.add_child(lb)
 
@@ -2088,6 +2092,7 @@ func _process(delta: float) -> void:
 		_dream_catcher.rotation.y += delta * (0.25 if _fan_speed_idx == 0 else 0.65)
 		_dream_catcher.rotation.z = sin(t * 0.9) * sway_amp
 		_dream_catcher.rotation.x = cos(t * 0.7) * sway_amp * 0.7
+		Finishes.sway(_dream_catcher, t, sway_amp)
 
 	# Animate spinning gamer chair & guitar strum vibration!
 	if _chair_spin_vel > 0.01 and _gamer_chair:
@@ -2214,6 +2219,7 @@ func _process(delta: float) -> void:
 		_hud_sub.text = "[E] Take a Sip"
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
 			_coffee_sips += 1
+			_iced_coffee.position.y = -.026 * mini(_coffee_sips, 3)
 			SoundManager.play_sfx("coffee_sip", randf_range(0.95, 1.08), -3.5)
 			var lines := [
 				"Mmm... iced caramel coffee with way too much sugar.",
