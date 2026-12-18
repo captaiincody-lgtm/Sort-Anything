@@ -1,0 +1,388 @@
+extends CanvasLayer
+## One counter layout for the three keepers. Purchases always go through GameState.
+signal shop_closed()
+
+const GOODS := preload("res://assets/textures/merchants/goods.svg")
+const KEEPERS := ["Patch","Vesper","Captain Clink"]
+const TITLES := ["Patch's Sweet Shop","Vesper's Remedies","Captain Clink's Dive Shop"]
+const CURRENCY := ["Sugar Cubes","Crystals","Doubloons"]
+const GREET := [
+	"I tried taking chocolate as payment once. Ate the profits.",
+	"Gloves for the spills, a monocle for the shelves. What troubles you, Alice?",
+	"Three pellets to a pack. Toss one with right click and watch who comes to supper."
+]
+const STOCK := [
+	["finger_pull","hand_scoop","helper_rats","rat_speed","tidy_aura","comfy_socks",
+	"rat_buckets","lucky_shot","selective_grab","pet_distraction","spider_helpers"],
+	["cigarettes","pour_gloves","crystal_sight","alchemist_boots","steady_tray","crystal_bonus"],
+	["wide_net","swim_fins","net_basket"]
+]
+const DEPARTMENTS := [["Sorting","Helpers"],["Apothecary"],["Fish pellets","Dive gear"]]
+const HINTS := {
+	"finger_pull":"Hold LMB to collect a mix of different sweets.",
+	"hand_scoop":"Scoop a whole pile of matching sweets at once.",
+	"helper_rats":"Unlock a helper slot, then pat a rat with E to recruit it.",
+	"rat_speed":"Feed the crew cheddar for faster trips and bigger loads.",
+	"tidy_aura":"Pull dropped sweets into nearby matching piles.",
+	"comfy_socks":"Move faster between the piles, jars and window.",
+	"rat_buckets":"Give each rat a tiny pumpkin bucket for extra sweets.",
+	"lucky_shot":"A lucky pick sends a sweet straight to its jar.",
+	"selective_grab":"Pull matching sweets with LMB, up to half a scoop.",
+	"pet_distraction":"Keep Mochi and Barnaby busy and your piles intact.",
+	"spider_helpers":"Let spiders bundle matching sweets for easy picking.",
+	"cigarettes":"Leave a pack by the door to send the wizard away in peace.",
+	"pour_gloves":"Pour potions and swap hands faster.",
+	"crystal_sight":"Spot matching vials from farther away.",
+	"alchemist_boots":"Move faster between the library shelves.",
+	"steady_tray":"Reach farther for vials on the shelves and floor.",
+	"crystal_bonus":"Earn extra crystals for every purified pour into a giant vessel.",
+	"wide_net":"Widen the catch radius to scoop up darting fish.",
+	"swim_fins":"Swim faster through the main tank.",
+	"net_basket":"Carry more fish between visits to the exhibits."
+}
+const PALETTES := [
+	["31142a","60203c","ff9467","ffd887","fff0da","a8314d"],
+	["1f1736","463169","c6a6ff","ffe09e","f6edff","694294"],
+	["0d2338","134761","79e4d8","ffd287","e2f6f4","116174"]
+]
+var kind: int
+var _base: Color
+var _mid: Color
+var _accent: Color
+var _gold: Color
+var _paper: Color
+var _ink: Color
+var _title: Label
+var _balance: Label
+var _dialogue: Label
+var _portrait: TextureRect
+var _close: Button
+var _tabs: Array[Button] = []
+var _shelf: Control
+var _cards := {}
+var _toss: Tween
+
+
+class Arcade extends Control:
+	var kind: int
+	var gold: Color
+	var accent: Color
+	var sky: Color
+
+	func _draw() -> void:
+		var c := Vector2(140,142)
+		draw_circle(c,136,gold)
+		draw_circle(c,132,sky)
+		draw_rect(Rect2(4,142,272,142),sky)
+		for side in [-1,1]:
+			draw_line(Vector2(6 if side<0 else 274,142),Vector2(6 if side<0 else 274,284),gold,4)
+		for i in 24:
+			var v := Vector2.from_angle(PI+i*PI/24.)
+			var w := Vector2.from_angle(PI+(i+1)*PI/24.)
+			draw_colored_polygon(PackedVector2Array([c,c+v*128,c+w*128]),accent*Color(1,1,1,.065 if i%2==0 else .18))
+			if i%2: draw_circle(c+v*123,2.4,gold)
+		for i in 8:
+			var p := Vector2(29 if i%2==0 else 251,120+19*i)
+			var r := 8. if i%3==0 else 4.
+			if kind==2:
+				draw_arc(p,r,0,TAU,18,accent,1.6,true)
+				draw_circle(p+Vector2(2,-2),1.3,Color.WHITE)
+			else:
+				draw_colored_polygon(PackedVector2Array([p+Vector2(0,-r),p+Vector2(3,0),p+Vector2(0,r),p+Vector2(-3,0)]),gold)
+		if kind==1:
+			draw_circle(Vector2(75,77),24,gold)
+			draw_circle(Vector2(84,69),22,sky)
+		if kind==0:
+			for i in 9:
+				draw_rect(Rect2(9+i*29,241,29,23),accent if i%2==0 else gold)
+				draw_circle(Vector2(23+i*29,264),14.6,accent if i%2==0 else gold)
+
+
+func _ready() -> void:
+	layer = 25
+	visible = false
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var colors: Array = PALETTES[kind]
+	_base = Color(colors[0])
+	_mid = Color(colors[1])
+	_accent = Color(colors[2])
+	_gold = Color(colors[3])
+	_paper = Color(colors[4])
+	_ink = Color(colors[5])
+	_build()
+	GameState.upgrades_changed.connect(refresh)
+	match kind:
+		0: GameState.coins_changed.connect(_money_changed)
+		1: GameState.potion_crystals_changed.connect(_money_changed)
+		2: GameState.doubloons_changed.connect(_money_changed)
+
+
+func _money_changed(_amount: int) -> void:
+	refresh()
+
+
+func _box(fill: Color, border: Color, radius: int, width := 2) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.border_color = border
+	box.set_border_width_all(width)
+	box.set_corner_radius_all(radius)
+	return box
+
+
+func _put(parent: Node, node: Control, rect: Rect2) -> void:
+	parent.add_child(node)
+	node.position = rect.position
+	node.size = rect.size
+
+
+func _panel(parent: Node, rect: Rect2, fill: Color, edge: Color, r := 14) -> Panel:
+	var p := Panel.new()
+	p.add_theme_stylebox_override("panel", _box(fill,edge,r))
+	_put(parent,p,rect)
+	return p
+
+
+func _label(parent: Node, rect: Rect2, caption: String, points: int, color: Color, bold := false, center := false) -> Label:
+	var l := Label.new()
+	if bold: CuteUI.apply_display_font(l,points,color)
+	else: CuteUI.apply_body_font(l,points,color)
+	l.text = caption
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if center: l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_put(parent,l,rect)
+	return l
+
+
+func _button(parent: Node, rect: Rect2, caption: String) -> Button:
+	var b := Button.new()
+	b.text = caption
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.add_theme_font_override("font",CuteUI.get_body_font())
+	b.add_theme_font_size_override("font_size",16)
+	b.add_theme_stylebox_override("normal",_box(_ink,_ink,10))
+	b.add_theme_stylebox_override("hover",_box(_mid,_gold,10))
+	b.add_theme_stylebox_override("pressed",_box(_base,_accent,10))
+	b.add_theme_stylebox_override("focus",_box(Color.TRANSPARENT,_gold,10,3))
+	b.add_theme_stylebox_override("disabled",_box(_paper.darkened(.11),_paper.darkened(.22),10))
+	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
+		b.add_theme_color_override(state,Color.WHITE)
+	b.add_theme_color_override("font_disabled_color",_base.lightened(.14))
+	_put(parent,b,rect)
+	return b
+
+
+func _texture(parent: Node, rect: Rect2, tex: Texture2D) -> TextureRect:
+	var image := TextureRect.new()
+	image.texture = tex
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_put(parent,image,rect)
+	return image
+
+
+func _badge(index: int) -> AtlasTexture:
+	var tex := AtlasTexture.new()
+	tex.atlas = GOODS
+	tex.region = Rect2((index%6)*128,floori(index/6.)*128,128,128)
+	tex.filter_clip = true
+	return tex
+
+
+func _build() -> void:
+	var dim := ColorRect.new()
+	dim.color = Color(.04,.019,.09,.63)
+	add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var board := _panel(dim,Rect2(0,0,1156,636),_base,_gold,24)
+	board.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
+	_panel(board,Rect2(9,9,1138,618),Color.TRANSPARENT,_mid,18)
+	_title = _label(board,Rect2(35,23,627,53),TITLES[kind],31,_paper,true)
+	_panel(board,Rect2(677,24,258,52),_mid,_ink,26)
+	_texture(board,Rect2(692,29,42,42),_badge(20+kind))
+	_balance = _label(board,Rect2(736,25,193,49),"",18,_gold,false,true)
+	_close = _button(board,Rect2(952,26,174,47),"Leave   [T / Esc]")
+	_close.pressed.connect(close_shop)
+	_panel(board,Rect2(30,93,1096,2),_gold,_gold,0)
+	var alcove := Arcade.new()
+	alcove.kind = kind
+	alcove.gold = _gold
+	alcove.accent = _accent
+	alcove.sky = _mid
+	_put(board,alcove,Rect2(26,109,280,285))
+	var keeper: String = CaveShop.IDS[kind]
+	_portrait = _texture(alcove,Rect2(10,24,260,260),load("res://assets/textures/merchants/"+keeper+".png"))
+	_portrait.pivot_offset = Vector2(130,260)
+	_panel(board,Rect2(28,377,276,48),_mid,_gold,12)
+	_label(board,Rect2(28,377,276,48),KEEPERS[kind],21,_gold,true,true)
+	_dialogue = _label(board,Rect2(40,436,255,110),"",18,_paper,false,true)
+	_dialogue.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label(board,Rect2(30,566,272,32),["MIDNIGHT SWEETS","MOONLIT APOTHECARY","THE TIDE GALLERY"][kind],14,_accent,false,true)
+	var sections: Array = DEPARTMENTS[kind]
+	for i in sections.size():
+		if sections.size()==1:
+			_label(board,Rect2(331,110,350,42),"Tools & curiosities",20,_accent,true)
+			break
+		var tab := _button(board,Rect2(329+i*178,111,166,40),sections[i])
+		tab.pressed.connect(_select.bind(i))
+		_tabs.append(tab)
+	_label(board,Rect2(698,114,421,34),["Prices in Sugar Cubes","Prices in Crystals","Prices in Doubloons"][kind],16,_paper).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_shelf = Control.new()
+	_put(board,_shelf,Rect2(328,167,798,438))
+
+
+func open_shop(at_counter := false) -> void:
+	visible = true
+	_title.text = "Sorting Hotline  555-SORT" if kind==0 and not at_counter else TITLES[kind]
+	_close.text = "Hang up   [T / Esc]" if kind==0 and not at_counter else "Leave   [T / Esc]"
+	_select(0)
+
+
+func close_shop() -> void:
+	visible = false
+	shop_closed.emit()
+
+
+func _select(page: int) -> void:
+	_dialogue.text = GREET[kind]
+	if page==1:
+		_dialogue.text = "Pat a rat with E after you hire it. They insist on a proper introduction." if kind==0 else "A wider net for the quick ones. A bigger basket for the long swim home."
+	for i in _tabs.size():
+		var tab := _tabs[i]
+		tab.add_theme_stylebox_override("normal",_box(_accent if page==i else _mid,_accent if page==i else _mid,12))
+		tab.add_theme_color_override("font_color",_base if page==i else _paper)
+		tab.add_theme_color_override("font_focus_color",_base if page==i else _paper)
+		tab.add_theme_stylebox_override("hover",_box(_mid,_accent if page==i else _gold,12))
+	for node in _shelf.get_children():
+		_shelf.remove_child(node)
+		node.queue_free()
+	_cards.clear()
+	if kind==2 and page==0:
+		for i in AquariumCatalog.FISH_SPECIES.size():
+			_pellet(i,AquariumCatalog.FISH_SPECIES[i])
+	else:
+		var keys: Array = STOCK[kind]
+		if kind==0:
+			keys = ["finger_pull","hand_scoop","tidy_aura","comfy_socks","lucky_shot","selective_grab"] if page==0 else ["helper_rats","rat_speed","rat_buckets","spider_helpers","pet_distraction"]
+		for i in keys.size(): _upgrade(i,keys[i])
+		if kind==0 and page==1:
+			_label(_shelf,Rect2(430,309,333,104),"The rats work the floor.\nThe spiders take the ceiling.",17,_accent,false,true)
+	refresh()
+
+
+func _pellet(i: int, sp: Dictionary) -> void:
+	var key: String = sp.id
+	var card := _panel(_shelf,Rect2((i%2)*405,floori(i/2.)*89,393,80),_paper,_accent)
+	_texture(card,Rect2(9,4,78,72),load("res://assets/textures/merchants/"+key+".png"))
+	_label(card,Rect2(95,10,201,27),sp.name,15,_base,true)
+	var stock := _label(card,Rect2(95,38,201,29),"",14,_ink)
+	var buy := _button(card,Rect2(298,17,83,46),"")
+	buy.pressed.connect(_buy.bind(key))
+	_cards[key] = {"buy":buy,"state":stock,"pellet":sp}
+
+
+func _definition(key: String) -> Dictionary:
+	match kind:
+		0: return GameState.UPGRADE_DEFS[key]
+		1: return GameState.POTION_UPGRADE_DEFS[key]
+	return GameState.AQUARIUM_UPGRADE_DEFS[key]
+
+
+func _upgrade(i: int, key: String) -> void:
+	var info := _definition(key)
+	var wide := kind==2
+	var rect := Rect2(0,i*149,798,137) if wide else Rect2((i%2)*405,floori(i/2.)*149,393,137)
+	var card := _panel(_shelf,rect,_paper,_accent)
+	var icon_id: int = [0,11,17][kind] + STOCK[kind].find(key)
+	var offset := 113 if wide else 81
+	var icon_rect := Rect2(15,23,89,89) if wide else Rect2(9,12,65,65)
+	_texture(card,icon_rect,_badge(icon_id))
+	_label(card,Rect2(offset,10,rect.size.x-offset-6,26),info.name,16,_base,true)
+	var desc := _label(card,Rect2(offset,39,rect.size.x-offset-12,40),"",15,_base.lightened(.13))
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.size = Vector2(480 if wide else rect.size.x-offset-12,40)
+	desc.text = HINTS[key]
+	var stock := _label(card,Rect2(offset if wide else 15,86,254,39),"",14,_ink)
+	var buy := _button(card,Rect2(621,42,154,52) if wide else Rect2(rect.size.x-117,85,104,40),"")
+	buy.pressed.connect(_buy.bind(key))
+	_cards[key] = {"buy":buy,"state":stock}
+
+
+func _wallet() -> int:
+	return [GameState.sugar_coins,GameState.potion_crystals,GameState.aquarium_doubloons][kind]
+
+
+func _level(key: String) -> int:
+	var upgrades: Dictionary = [GameState.upgrades,GameState.potion_upgrades,GameState.aquarium_upgrades][kind]
+	return int(upgrades.get(key,0))
+
+
+func _cost(key: String) -> int:
+	match kind:
+		0: return GameState.get_upgrade_cost(key)
+		1: return GameState.get_potion_upgrade_cost(key)
+	return GameState.get_aquarium_upgrade_cost(key)
+
+
+func refresh() -> void:
+	if not visible: return
+	var cash := _wallet()
+	_balance.text = "%d %s" % [cash,CURRENCY[kind]]
+	for key in _cards:
+		var entry: Dictionary = _cards[key]
+		var buy: Button = entry.buy
+		var stock: Label = entry.state
+		var cost: int
+		if entry.has("pellet"):
+			cost = entry.pellet.pellet_cost
+			stock.text = "Pack of 3    /    %d held" % GameState.get_pellet_count(key)
+		else:
+			var info := _definition(key)
+			var level := _level(key)
+			var labels: Array = info.values_label
+			if key == "selective_grab":
+				labels = labels.duplicate()
+				labels[-1] = "Half a scoop"
+			cost = _cost(key)
+			stock.text = "Lv %d/%d    %s" % [level,info.max,labels[level]]
+			if cost >= 0: stock.text += "  \u2192  "+str(labels[level+1])
+
+			if int(info.max)==1: stock.text = "Permanent upgrade" if cost>=0 else "Already equipped"
+		buy.text = "Buy  %d" % cost if cost>=0 else "Owned"
+		buy.disabled = cost<0 or cash<cost
+		buy.tooltip_text = ""
+		if cost>=0:
+			buy.tooltip_text = "Buy for %d %s" % [cost,CURRENCY[kind]] if cash>=cost else "Need %d more %s" % [cost-cash,CURRENCY[kind]]
+
+
+func _buy(key: String) -> void:
+	var entry: Dictionary = _cards[key]
+	if entry.buy.disabled: return
+	var bought := false
+	var reply := ""
+	if entry.has("pellet"):
+		bought = GameState.buy_fish_pellet(key,entry.pellet.pellet_cost,3)
+		reply = "Three %s pellets, ready to toss. Use the wheel to pick your bait." % entry.pellet.name
+	else:
+		match kind:
+			0: bought = GameState.buy_upgrade(key)
+			1: bought = GameState.buy_potion_upgrade(key)
+			2: bought = GameState.buy_aquarium_upgrade(key)
+		reply = "%s is yours, Alice." % _definition(key).name
+		match key:
+			"helper_rats": reply = "One more spot on the crew! Pat a rat with E to recruit it."
+			"rat_buckets": reply = "Each rat can carry %d sweets now. Mind the tails!" % GameState.get_rat_bucket_capacity()
+			"spider_helpers": reply = "Look up! Each web can hold %d sweets." % GameState.get_spider_bundle_size()
+			"selective_grab": reply = "Hold LMB near a pile to pull up to %d matching sweets." % GameState.get_selective_grab_limit()
+			"cigarettes": reply = "I've left the pack on the table. Let's hope he takes the hint."
+			"net_basket": reply = "Room for %d fish. Don't forget to come up for air." % GameState.get_aquarium_basket_cap()
+	if bought:
+		_dialogue.text = reply
+		SoundManager.play_sfx("upgrade_buy",1.0,-3.0)
+		if _toss: _toss.kill()
+		_toss = create_tween()
+		_toss.tween_property(_portrait,"rotation",-.073,.09)
+		_toss.tween_property(_portrait,"rotation",0.,.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		refresh()

@@ -78,7 +78,8 @@ var _drip_sfx_cd: float = 0.0
 var _was_in_water: bool = false
 var _bubble_sfx_cd: float = 2.6
 var _ladder_zones: Array[Dictionary] = []
-var _pearl_nodes: Array[Node3D] = []
+const Gallery := preload("res://scripts/aquarium_room/TideGallery.gd")
+var _gallery: Gallery
 
 var _fish_shader: Shader = null
 var _fish_multi_shader: Shader = null
@@ -190,22 +191,8 @@ func _make_caustic_sand_mat(strength: float = 0.48) -> Material:
 
 
 func _build_grand_mermaid_gallery_hall() -> void:
-	# Sea-marble polished gallery floor (completely open & airy across the middle!)
-	var floor_mat := StandardMaterial3D.new()
-	floor_mat.albedo_color = Color(0.16, 0.25, 0.33)
-	floor_mat.roughness = 0.30
-	floor_mat.metallic = 0.08
-
-	var inlay_mat := StandardMaterial3D.new()
-	inlay_mat.albedo_color = Color(0.24, 0.44, 0.54)
-	inlay_mat.roughness = 0.24
-	inlay_mat.metallic = 0.18
-
-	var gold_trim := StandardMaterial3D.new()
-	gold_trim.albedo_color = Color(0.92, 0.76, 0.44)
-	gold_trim.roughness = 0.26
-	gold_trim.metallic = 0.78
-
+	var floor_mat := ShaderMaterial.new()
+	floor_mat.shader = preload("res://assets/shaders/tide_tiles.gdshader")
 	var wall_mat := StandardMaterial3D.new()
 	wall_mat.albedo_color = Color(0.09, 0.19, 0.29)
 	wall_mat.roughness = 0.68
@@ -222,57 +209,8 @@ func _build_grand_mermaid_gallery_hall() -> void:
 	_make_static_box(Vector3(0.24, 10.8, 22.4), Vector3(-11.0, 5.35, 0.0), wall_mat) # West exhibit wall
 	_make_static_box(Vector3(0.24, 10.8, 22.4), Vector3( 11.0, 5.35, 0.0), wall_mat) # East exhibit wall
 
-	# Flush sea-pearl & gold compass floor inlay in the wide-open central promenade (0 height step -> completely unobstructed walking!)
-	var center_disc := MeshInstance3D.new()
-	var cd_cyl := CylinderMesh.new()
-	cd_cyl.top_radius = 3.2
-	cd_cyl.bottom_radius = 3.2
-	cd_cyl.height = 0.012
-	cd_cyl.material = inlay_mat
-	center_disc.mesh = cd_cyl
-	center_disc.position = Vector3(0.0, 0.006, 2.8)
-	add_child(center_disc)
-
-	var center_ring := MeshInstance3D.new()
-	var cr_tor := TorusMesh.new()
-	cr_tor.inner_radius = 3.14
-	cr_tor.outer_radius = 3.28
-	cr_tor.material = gold_trim
-	center_ring.mesh = cr_tor
-	center_ring.position = Vector3(0.0, 0.008, 2.8)
-	add_child(center_ring)
-
-	# Glowing sunlit ocean skylights across the high 10.6m ceiling + vaulted ribs
-	var sky_mat := StandardMaterial3D.new()
-	sky_mat.albedo_color = Color(0.52, 0.92, 1.0)
-	sky_mat.emission_enabled = true
-	sky_mat.emission = Color(0.38, 0.84, 0.98)
-	sky_mat.emission_energy_multiplier = 1.6
-	for sz in [-7.2, -1.5, 4.5]:
-		var beam := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(21.6, 0.28, 0.42)
-		bm.material = inlay_mat
-		beam.mesh = bm
-		beam.position = Vector3(0.0, 10.45, sz)
-		add_child(beam)
-
-	for sx in [-4.8, 0.0, 4.8]:
-		for sz in [-1.5, 4.5]:
-			var sp := MeshInstance3D.new()
-			var spm := BoxMesh.new()
-			spm.size = Vector3(3.2, 0.06, 3.6)
-			spm.material = sky_mat
-			sp.mesh = spm
-			sp.position = Vector3(sx, 10.56, sz)
-			add_child(sp)
-
-			var ol := OmniLight3D.new()
-			ol.position = Vector3(sx, 9.6, sz)
-			ol.light_color = Color(0.72, 0.95, 1.0)
-			ol.light_energy = 2.1
-			ol.omni_range = 16.5
-			add_child(ol)
+	_gallery = Gallery.new()
+	add_child(_gallery)
 
 	# --- MERMAID-THEMED GALLERY DECORATIONS (framing the perimeter so the middle stays wide open!) ---
 	# 1. Twin Sculpted Mermaid Statues flanking the grand view of the 2.5-story tank & entrance colonnade!
@@ -309,50 +247,11 @@ func _build_grand_mermaid_gallery_hall() -> void:
 		pl.omni_range = 4.8
 		add_child(pl)
 
-	# 2. Giant Mother-of-Pearl Clamshells with levitating pearls tucked neatly into corners & alcoves!
-	for cspec in [
-		[Vector3(-9.5, 0.0, 9.4), 135.0],
-		[Vector3( 9.5, 0.0, 9.4), -135.0],
-	]:
-		var clam := AssetHelper.instantiate_glb("res://assets/models/aquarium/giant_pearl_clam.glb", Vector3(1.15, 1.15, 1.15))
-		clam.position = cspec[0]
-		clam.rotation_degrees.y = float(cspec[1])
-		add_child(clam)
-		_pearl_nodes.append(clam)
-		_spawn_bubble_emitter((cspec[0] as Vector3) + Vector3(0.0, 0.35, 0.0), 10, 0.14, 1.4)
-
-	# 3. Golden Seashell Wall Sconces casting warm-aqua mermaid ambiance around the gallery walls!
-	var sconce_spots := [
-		[Vector3(-10.85, 3.35, -1.6),  90.0],
-		[Vector3(-10.85, 3.35,  3.6),  90.0],
-		[Vector3(-10.85, 3.35,  8.6),  90.0],
-		[Vector3( 10.85, 3.35, -1.6), -90.0],
-		[Vector3( 10.85, 3.35,  3.6), -90.0],
-		[Vector3( 10.85, 3.35,  8.6), -90.0],
-		[Vector3(-3.4,   3.35, 10.85), 180.0],
-		[Vector3( 3.4,   3.35, 10.85), 180.0],
-	]
-	for ss in sconce_spots:
-		var sc := AssetHelper.instantiate_glb("res://assets/models/aquarium/seashell_sconce.glb", Vector3(1.25, 1.25, 1.25))
-		sc.position = ss[0]
-		sc.rotation_degrees.y = float(ss[1])
-		add_child(sc)
-		var sl := OmniLight3D.new()
-		sl.position = (ss[0] as Vector3) + Vector3(0.0, 0.18, 0.0).rotated(Vector3.UP, deg_to_rad(float(ss[1]))) + Vector3(0.0, 0.0, 0.25).rotated(Vector3.UP, deg_to_rad(float(ss[1])))
-		sl.light_color = Color(1.0, 0.88, 0.78)
-		sl.light_energy = 0.95
-		sl.omni_range = 6.2
-		add_child(sl)
-
-	# 4. Mermaid-Tail & Starfish Medallion Crests crowning the 2.5-story Main Aquarium & South Entrance!
-	var north_crest := AssetHelper.instantiate_glb("res://assets/models/aquarium/mermaid_arch_relief.glb", Vector3(1.65, 1.65, 1.65))
-	north_crest.position = Vector3(0.0, 9.35, -4.18)
-	add_child(north_crest)
-
-	var south_crest := AssetHelper.instantiate_glb("res://assets/models/aquarium/mermaid_arch_relief.glb", Vector3(1.25, 1.25, 1.25))
-	south_crest.position = Vector3(0.0, 4.15, 10.84)
-	south_crest.rotation_degrees.y = 180.0
-	add_child(south_crest)
+	# Keep the corner shells clear of the last display cases.
+	for side in [-1,1]:
+		var at := Vector3(side*8.64,0,9.72)
+		_gallery.oyster(at,-135.0*side)
+		_spawn_bubble_emitter(at+Vector3.UP*.66,10,.14,1.4)
 
 	# Exit Hallway Door on South Wall
 	var door := StaticBody3D.new()
@@ -403,65 +302,10 @@ func _spawn_bubble_emitter(pos: Vector3, amt: int = 28, radius: float = 0.18, li
 
 
 func _build_ladder_visual_and_zone(center_x: float, rung_z: float, y_bottom: float, y_top: float, climb_fwd: Vector3, label_text: String, zone_z_offset: float) -> void:
-	var rail_mat := StandardMaterial3D.new()
-	rail_mat.albedo_color = Color(0.92, 0.78, 0.44)
-	rail_mat.metallic = 0.82
-	rail_mat.roughness = 0.24
-
-	var glow_rung_mat := StandardMaterial3D.new()
-	glow_rung_mat.albedo_color = Color(0.68, 0.96, 1.0)
-	glow_rung_mat.metallic = 0.45
-	glow_rung_mat.roughness = 0.20
-	glow_rung_mat.emission_enabled = true
-	glow_rung_mat.emission = Color(0.32, 0.88, 1.0)
-	glow_rung_mat.emission_energy_multiplier = 0.85
-
-	var h := y_top - y_bottom
 	var ladder_root := Node3D.new()
 	ladder_root.position = Vector3(center_x, y_bottom, rung_z)
 	add_child(ladder_root)
-
-	# Twin vertical brass rails + top curved grab loops!
-	for sx in [-0.30, 0.30]:
-		var rail := MeshInstance3D.new()
-		var rc := CylinderMesh.new()
-		rc.top_radius = 0.028
-		rc.bottom_radius = 0.028
-		rc.height = h + 0.55
-		rc.material = rail_mat
-		rail.mesh = rc
-		rail.position = Vector3(sx, (h + 0.55) * 0.5, 0.0)
-		ladder_root.add_child(rail)
-
-	# Illuminated anti-slip rungs every 0.30m!
-	var n_rungs := int(floor(h / 0.30))
-	for ri in range(1, n_rungs + 1):
-		var ry := float(ri) * 0.30
-		var rung := MeshInstance3D.new()
-		var rgc := CylinderMesh.new()
-		rgc.top_radius = 0.020
-		rgc.bottom_radius = 0.020
-		rgc.height = 0.60
-		rgc.material = glow_rung_mat if (ri % 3 == 0) else rail_mat
-		rung.mesh = rgc
-		rung.rotation_degrees.z = 90.0
-		rung.position = Vector3(0.0, ry, 0.0)
-		ladder_root.add_child(rung)
-
-	if label_text != "":
-		var ll := Label3D.new()
-		ll.text = label_text
-		ll.position = Vector3(0.0, 2.05, zone_z_offset * 0.65)
-		if zone_z_offset < 0.0:
-			ll.rotation_degrees.y = 180.0
-		ll.font_size = 19
-		ll.pixel_size = 0.0038
-		ll.modulate = Color(0.80, 0.98, 1.0)
-		ll.outline_modulate = Color(0.04, 0.12, 0.20)
-		ll.outline_size = 6
-		ll.shaded = false
-		ladder_root.add_child(ll)
-
+	_gallery.ladder(ladder_root, y_top-y_bottom, climb_fwd, label_text)
 	_ladder_zones.append({
 		"x": center_x,
 		"z": rung_z + zone_z_offset,
@@ -476,7 +320,7 @@ func _build_ladder_visual_and_zone(center_x: float, rung_z: float, y_bottom: flo
 func _build_giant_back_wall_aquarium_and_ladders() -> void:
 	"""Builds the monumental 2.5-Story (~8.16m tall x 15.2m wide x 6.2m deep) Main Aquarium along the North back wall,
 	with clear subtly-blue wavy water, caustic sandbed, 2 exterior climbable ladders to the top diving catwalks,
-	AND 2 interior lit exit ladders inside the tank!"""
+	AND 3 interior exit ladders inside the tank!"""
 	var cx := (TANK_MIN_X + TANK_MAX_X) * 0.5 # 0.0
 	var cz := (TANK_MIN_Z + TANK_MAX_Z) * 0.5 # -7.35
 	var tw := TANK_MAX_X - TANK_MIN_X         # 15.20m
@@ -571,26 +415,25 @@ func _build_giant_back_wall_aquarium_and_ladders() -> void:
 	_make_static_box(Vector3(1.90, 0.12, 0.85), Vector3(TANK_MIN_X + 0.85, th + 0.06, -6.2), gold_frame)
 
 	# 2 Exterior Climbable Ladders (East x=+8.38 & West x=-8.38, South face z=-3.55) to climb 2.5 stories onto the top catwalks!
-	_build_ladder_visual_and_zone(TANK_MAX_X + 0.78, TANK_MAX_Z + 0.68, 0.0, th + 0.12, Vector3(0, 0, -1), "↑ CLIMB TO TOP\nDIVING DECK", 0.44)
-	_build_ladder_visual_and_zone(TANK_MIN_X - 0.78, TANK_MAX_Z + 0.68, 0.0, th + 0.12, Vector3(0, 0, -1), "↑ CLIMB TO TOP\nDIVING DECK", 0.44)
+	_build_ladder_visual_and_zone(TANK_MAX_X + 0.78, TANK_MAX_Z + 0.68, 0.0, th + 0.12, Vector3(0, 0, -1), "CLIMB TO\nDIVE DECK", 0.44)
+	_build_ladder_visual_and_zone(TANK_MIN_X - 0.78, TANK_MAX_Z + 0.68, 0.0, th + 0.12, Vector3(0, 0, -1), "CLIMB TO\nDIVE DECK", 0.44)
 
 	# 2 Interior Illuminated Exit Ladders INSIDE the tank (East & West side walls at z=-5.15) so Alice climbs right out onto the catwalks!
-	_build_ladder_visual_and_zone(TANK_MAX_X - 0.14, -5.15, TANK_FLOOR_Y, th + 0.18, Vector3(1, 0, 0), "↑ EXIT LADDER", -0.02)
+	_build_ladder_visual_and_zone(TANK_MAX_X - 0.14, -5.15, TANK_FLOOR_Y, th + 0.18, Vector3(1, 0, 0), "CLIMB\nOUT", -0.02)
 	# Adjust interior East/West ladder trigger zones inward along X so swimming up against the rungs catches smoothly!
 	_ladder_zones[_ladder_zones.size() - 1]["x"] = TANK_MAX_X - 0.52
 	_ladder_zones[_ladder_zones.size() - 1]["z"] = -5.15
 	_ladder_zones[_ladder_zones.size() - 1]["half_x"] = 0.68
 	_ladder_zones[_ladder_zones.size() - 1]["half_z"] = 0.78
 
-	_build_ladder_visual_and_zone(TANK_MIN_X + 0.14, -5.15, TANK_FLOOR_Y, th + 0.18, Vector3(-1, 0, 0), "↑ EXIT LADDER", -0.02)
+	_build_ladder_visual_and_zone(TANK_MIN_X + 0.14, -5.15, TANK_FLOOR_Y, th + 0.18, Vector3(-1, 0, 0), "CLIMB\nOUT", -0.02)
 	_ladder_zones[_ladder_zones.size() - 1]["x"] = TANK_MIN_X + 0.52
 	_ladder_zones[_ladder_zones.size() - 1]["z"] = -5.15
 	_ladder_zones[_ladder_zones.size() - 1]["half_x"] = 0.68
 	_ladder_zones[_ladder_zones.size() - 1]["half_z"] = 0.78
 
-	# Rotate interior ladders to face inward (-X on East wall, +X on West wall)
-	# (Note: _build_ladder_visual_and_zone placed rungs along X; let's also add a center-front underwater exit ladder at x=+5.6, z=TANK_MAX_Z-0.14!)
-	_build_ladder_visual_and_zone(5.40, TANK_MAX_Z - 0.14, TANK_FLOOR_Y, th + 0.18, Vector3(0, 0, 1), "↑ CLIMB OUT\n[Space / W]", -0.44)
+	# Front exit faces into the tank.
+	_build_ladder_visual_and_zone(5.40, TANK_MAX_Z - 0.14, TANK_FLOOR_Y, th + 0.18, Vector3(0, 0, 1), "CLIMB\nOUT", -0.44)
 
 	var garden := preload("res://scripts/aquarium_room/Grotto.gd").new()
 	garden.name = "PearlGrotto"
@@ -610,16 +453,6 @@ func _build_ten_crystal_exhibit_aquariums() -> void:
 	"""10 Illuminated Crystal-Clear Subtly-Blue Wall Exhibit Aquariums (5 West wall, 5 East wall)
 	with wavy 3D water surface, caustic sandbed, mini coral & kelp decor, hood lighting, and rising micro-bubbles!"""
 	_exhibit_tanks.clear()
-	var cab_mat := StandardMaterial3D.new()
-	cab_mat.albedo_color = Color(0.11, 0.20, 0.29)
-	cab_mat.roughness = 0.45
-	cab_mat.metallic = 0.22
-
-	var gold_trim := StandardMaterial3D.new()
-	gold_trim.albedo_color = Color(0.90, 0.76, 0.44)
-	gold_trim.roughness = 0.26
-	gold_trim.metallic = 0.76
-
 	var ex_glass := StandardMaterial3D.new()
 	ex_glass.albedo_color = Color(0.11, 0.36, 0.53, 0.063)
 	ex_glass.roughness = 0.04
@@ -651,30 +484,7 @@ func _build_ten_crystal_exhibit_aquariums() -> void:
 		col.position = Vector3(0.0, 1.075, 0.0)
 		tank_root.add_child(col)
 
-		# Sea-marble & gold trim cabinet stand + illuminated top hood
-		var stand := MeshInstance3D.new()
-		var sm := BoxMesh.new()
-		sm.size = Vector3(1.92, 0.88, 0.90)
-		sm.material = cab_mat
-		stand.mesh = sm
-		stand.position = Vector3(0.0, 0.44, 0.0)
-		tank_root.add_child(stand)
-
-		var trim_bar := MeshInstance3D.new()
-		var tbm := BoxMesh.new()
-		tbm.size = Vector3(1.96, 0.05, 0.94)
-		tbm.material = gold_trim
-		trim_bar.mesh = tbm
-		trim_bar.position = Vector3(0.0, 0.89, 0.0)
-		tank_root.add_child(trim_bar)
-
-		var hood := MeshInstance3D.new()
-		var hbm := BoxMesh.new()
-		hbm.size = Vector3(1.94, 0.10, 0.92)
-		hbm.material = cab_mat
-		hood.mesh = hbm
-		hood.position = Vector3(0.0, 2.12, 0.0)
-		tank_root.add_child(hood)
+		_gallery.place(tank_root,"exhibit")
 
 		# Caustic sandbed floor inside exhibit tank
 		var esand := MeshInstance3D.new()
@@ -743,13 +553,13 @@ func _build_ten_crystal_exhibit_aquariums() -> void:
 
 		# Species nameplate above hood (starts unclaimed until first fish is deposited!)
 		var lbl := Label3D.new()
-		lbl.text = "Empty Exhibit\nDeposit any fish!"
-		lbl.position = Vector3(0.0, 2.40, 0.42)
-		lbl.font_size = 20
-		lbl.pixel_size = 0.0036
-		lbl.modulate = Color(0.82, 0.94, 1.0)
-		lbl.outline_modulate = Color(0.04, 0.10, 0.16)
-		lbl.outline_size = 6
+		lbl.text = "Open exhibit\nDeposit any fish"
+		lbl.position = Vector3(0,2.322,.561)
+		lbl.font = CuteUI.get_body_font()
+		lbl.font_size = 42
+		lbl.pixel_size = .00208
+		lbl.modulate = Color("fff1bc")
+		lbl.outline_size = 0
 		lbl.shaded = false
 		tank_root.add_child(lbl)
 
@@ -870,7 +680,10 @@ func _apply_fish_body_shader_only(node: Node, smat: ShaderMaterial) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		if "Eyes" not in String(mi.name):
-			mi.material_override = smat
+			# Replace the pixel materials directly. A second override layer leaves
+			# stale material handles when a populated cabinet is unloaded.
+			for surface in mi.mesh.get_surface_count():
+				mi.set_surface_override_material(surface, smat)
 	for c in node.get_children():
 		_apply_fish_body_shader_only(c, smat)
 

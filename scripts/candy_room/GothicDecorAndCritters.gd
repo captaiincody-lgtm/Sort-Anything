@@ -331,6 +331,9 @@ func _build_bedroom_rats() -> void:
 		bmat.emission = RAT_BANDANA_COLORS[i % RAT_BANDANA_COLORS.size()]
 		bmat.emission_energy_multiplier = 0.45
 		if bandana:
+			# Assignment colors fully replace the imported surface materials.
+			for surface in bandana.mesh.get_surface_count():
+				bandana.set_surface_override_material(surface, null)
 			bandana.material_override = bmat
 			bandana.visible = false
 
