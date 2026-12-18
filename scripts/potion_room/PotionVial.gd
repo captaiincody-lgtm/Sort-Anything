@@ -5,7 +5,7 @@ extends RigidBody3D
 ##  - Seamless continuous sloshing liquid shader (ZERO segmented cylinder bands!)
 ##  - Cork lid permanently sealed on every vial (never spills!)
 ##  - RigidBody3D with gravity & tipping: frozen when resting neatly on shelves (0 physics overhead
-##    even with 1,000+ vials!), wakes up with realistic tumbling & sloshing when knocked by Mochi
+##    even with 1,000+ vials!), wakes up with realistic tumbling & sloshing when knocked by Cheshire
 ##    or launched by the Evil Wizard's tornado!
 
 const MAX_LAYERS := 6

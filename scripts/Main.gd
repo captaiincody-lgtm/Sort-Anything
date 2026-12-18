@@ -43,6 +43,10 @@ func _load_aquarium_room() -> void:
 	_transition_to("res://scenes/AquariumRoom.tscn", "aquarium_room", false)
 
 
+func _load_button_room() -> void:
+	_transition_to("res://scenes/ButtonRoom.tscn", "button_room", false)
+
+
 func _transition_to(scene_path: String, mode: String, with_start_menu: bool) -> void:
 	if _transitioning:
 		return
@@ -74,10 +78,12 @@ func _transition_to(scene_path: String, mode: String, with_start_menu: bool) -> 
 					_load_potion_room()
 				elif room_id == "aquarium_gallery":
 					_load_aquarium_room()
+				elif room_id == "button_tin":
+					_load_button_room()
 				else:
 					_load_candy_room()
 			)
-		elif mode == "candy_room" or mode == "potion_room" or mode == "aquarium_room":
+		elif mode == "candy_room" or mode == "potion_room" or mode == "aquarium_room" or mode == "button_room":
 			_current_scene.connect("exit_to_hallway_requested", _load_hallway)
 
 	var tw2 := create_tween()

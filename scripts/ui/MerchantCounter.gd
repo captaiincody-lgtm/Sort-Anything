@@ -3,21 +3,24 @@ extends CanvasLayer
 signal shop_closed()
 
 const GOODS := preload("res://assets/textures/merchants/goods.svg")
-const KEEPERS := ["Patch","Vesper","Captain Clink"]
-const TITLES := ["Patch's Sweet Shop","Vesper's Remedies","Captain Clink's Dive Shop"]
-const CURRENCY := ["Sugar Cubes","Crystals","Doubloons"]
+const KEEPERS := ["Patch","Vesper","Captain Clink","Grandma White"]
+const TITLES := ["Patch's Sweet Shop","Vesper's Remedies","Captain Clink's Dive Shop","Grandma White's Notions"]
+const CURRENCY := ["Sugar Cubes","Crystals","Doubloons","Thimbles"]
+const PORTRAITS := ["patch","vesper","clink","grandma_white"]
 const GREET := [
 	"I tried taking chocolate as payment once. Ate the profits.",
 	"Gloves for the spills, a monocle for the shelves. What troubles you, Alice?",
-	"Three pellets to a pack. Toss one with right click and watch who comes to supper."
+	"Three pellets to a pack. Toss one with right click and watch who comes to supper.",
+	"Come in, dearie, mind the buttons. A thimble for every one you put away."
 ]
 const STOCK := [
 	["finger_pull","hand_scoop","helper_rats","rat_speed","tidy_aura","comfy_socks",
 	"rat_buckets","lucky_shot","selective_grab","pet_distraction","spider_helpers"],
 	["cigarettes","pour_gloves","crystal_sight","alchemist_boots","steady_tray","crystal_bonus"],
-	["wide_net","swim_fins","net_basket"]
+	["wide_net","swim_fins","net_basket"],
+	["nimble_fingers","apron_pocket","teacup_scoop","spectacles","pocket_watch"]
 ]
-const DEPARTMENTS := [["Sorting","Helpers"],["Apothecary"],["Fish pellets","Dive gear"]]
+const DEPARTMENTS := [["Sorting","Helpers"],["Apothecary"],["Fish pellets","Dive gear"],["Notions"]]
 const HINTS := {
 	"finger_pull":"Hold LMB to collect a mix of different sweets.",
 	"hand_scoop":"Scoop a whole pile of matching sweets at once.",
@@ -38,12 +41,18 @@ const HINTS := {
 	"crystal_bonus":"Earn extra crystals for every purified pour into a giant vessel.",
 	"wide_net":"Widen the catch radius to scoop up darting fish.",
 	"swim_fins":"Swim faster through the main tank.",
-	"net_basket":"Carry more fish between visits to the exhibits."
+	"net_basket":"Carry more fish between visits to the exhibits.",
+	"nimble_fingers":"Click a button and its matching neighbours come along too.",
+	"apron_pocket":"Deeper pockets carry more buttons between the heaps and the hutch.",
+	"teacup_scoop":"R scoops a handful of the kind you're looking at.",
+	"spectacles":"Q makes every button of a kind glow, for longer.",
+	"pocket_watch":"Wind it up and the White Rabbit hops buttons into their jars."
 }
 const PALETTES := [
 	["31142a","60203c","ff9467","ffd887","fff0da","a8314d"],
 	["1f1736","463169","c6a6ff","ffe09e","f6edff","694294"],
-	["0d2338","134761","79e4d8","ffd287","e2f6f4","116174"]
+	["0d2338","134761","79e4d8","ffd287","e2f6f4","116174"],
+	["2e1a2c","5a3a6e","f7a8c4","ffe08a","fff4e8","8f4a6e"]
 ]
 var kind: int
 var _base: Color
@@ -84,7 +93,11 @@ class Arcade extends Control:
 		for i in 8:
 			var p := Vector2(29 if i%2==0 else 251,120+19*i)
 			var r := 8. if i%3==0 else 4.
-			if kind==2:
+			if kind==3:
+				draw_circle(p,r*.9,accent)
+				for h in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
+					draw_circle(p+h*r*.25,r*.12,sky)
+			elif kind==2:
 				draw_arc(p,r,0,TAU,18,accent,1.6,true)
 				draw_circle(p+Vector2(2,-2),1.3,Color.WHITE)
 			else:
@@ -115,6 +128,7 @@ func _ready() -> void:
 		0: GameState.coins_changed.connect(_money_changed)
 		1: GameState.potion_crystals_changed.connect(_money_changed)
 		2: GameState.doubloons_changed.connect(_money_changed)
+		3: GameState.thimbles_changed.connect(_money_changed)
 
 
 func _money_changed(_amount: int) -> void:
@@ -212,14 +226,14 @@ func _build() -> void:
 	alcove.accent = _accent
 	alcove.sky = _mid
 	_put(board,alcove,Rect2(26,109,280,285))
-	var keeper: String = CaveShop.IDS[kind]
+	var keeper: String = PORTRAITS[kind]
 	_portrait = _texture(alcove,Rect2(10,24,260,260),load("res://assets/textures/merchants/"+keeper+".png"))
 	_portrait.pivot_offset = Vector2(130,260)
 	_panel(board,Rect2(28,377,276,48),_mid,_gold,12)
 	_label(board,Rect2(28,377,276,48),KEEPERS[kind],21,_gold,true,true)
 	_dialogue = _label(board,Rect2(40,436,255,110),"",18,_paper,false,true)
 	_dialogue.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_label(board,Rect2(30,566,272,32),["MIDNIGHT SWEETS","MOONLIT APOTHECARY","THE TIDE GALLERY"][kind],14,_accent,false,true)
+	_label(board,Rect2(30,566,272,32),["MIDNIGHT SWEETS","MOONLIT APOTHECARY","THE TIDE GALLERY","THE BUTTON PARLOUR"][kind],14,_accent,false,true)
 	var sections: Array = DEPARTMENTS[kind]
 	for i in sections.size():
 		if sections.size()==1:
@@ -228,7 +242,7 @@ func _build() -> void:
 		var tab := _button(board,Rect2(329+i*178,111,166,40),sections[i])
 		tab.pressed.connect(_select.bind(i))
 		_tabs.append(tab)
-	_label(board,Rect2(698,114,421,34),["Prices in Sugar Cubes","Prices in Crystals","Prices in Doubloons"][kind],16,_paper).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_label(board,Rect2(698,114,421,34),["Prices in Sugar Cubes","Prices in Crystals","Prices in Doubloons","Prices in Thimbles"][kind],16,_paper).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_shelf = Control.new()
 	_put(board,_shelf,Rect2(328,167,798,438))
 
@@ -287,6 +301,7 @@ func _definition(key: String) -> Dictionary:
 	match kind:
 		0: return GameState.UPGRADE_DEFS[key]
 		1: return GameState.POTION_UPGRADE_DEFS[key]
+		3: return GameState.BUTTON_UPGRADE_DEFS[key]
 	return GameState.AQUARIUM_UPGRADE_DEFS[key]
 
 
@@ -295,7 +310,7 @@ func _upgrade(i: int, key: String) -> void:
 	var wide := kind==2
 	var rect := Rect2(0,i*149,798,137) if wide else Rect2((i%2)*405,floori(i/2.)*149,393,137)
 	var card := _panel(_shelf,rect,_paper,_accent)
-	var icon_id: int = [0,11,17][kind] + STOCK[kind].find(key)
+	var icon_id: int = [0,11,17,24][kind] + STOCK[kind].find(key)
 	var offset := 113 if wide else 81
 	var icon_rect := Rect2(15,23,89,89) if wide else Rect2(9,12,65,65)
 	_texture(card,icon_rect,_badge(icon_id))
@@ -311,11 +326,11 @@ func _upgrade(i: int, key: String) -> void:
 
 
 func _wallet() -> int:
-	return [GameState.sugar_coins,GameState.potion_crystals,GameState.aquarium_doubloons][kind]
+	return [GameState.sugar_coins,GameState.potion_crystals,GameState.aquarium_doubloons,GameState.button_thimbles][kind]
 
 
 func _level(key: String) -> int:
-	var upgrades: Dictionary = [GameState.upgrades,GameState.potion_upgrades,GameState.aquarium_upgrades][kind]
+	var upgrades: Dictionary = [GameState.upgrades,GameState.potion_upgrades,GameState.aquarium_upgrades,GameState.button_upgrades][kind]
 	return int(upgrades.get(key,0))
 
 
@@ -323,6 +338,7 @@ func _cost(key: String) -> int:
 	match kind:
 		0: return GameState.get_upgrade_cost(key)
 		1: return GameState.get_potion_upgrade_cost(key)
+		3: return GameState.get_button_upgrade_cost(key)
 	return GameState.get_aquarium_upgrade_cost(key)
 
 
@@ -370,6 +386,7 @@ func _buy(key: String) -> void:
 			0: bought = GameState.buy_upgrade(key)
 			1: bought = GameState.buy_potion_upgrade(key)
 			2: bought = GameState.buy_aquarium_upgrade(key)
+			3: bought = GameState.buy_button_upgrade(key)
 		reply = "%s is yours, Alice." % _definition(key).name
 		match key:
 			"helper_rats": reply = "One more spot on the crew! Pat a rat with E to recruit it."
@@ -378,6 +395,11 @@ func _buy(key: String) -> void:
 			"selective_grab": reply = "Hold LMB near a pile to pull up to %d matching sweets." % GameState.get_selective_grab_limit()
 			"cigarettes": reply = "I've left the pack on the table. Let's hope he takes the hint."
 			"net_basket": reply = "Room for %d fish. Don't forget to come up for air." % GameState.get_aquarium_basket_cap()
+			"nimble_fingers": reply = "Quick fingers! Up to %d matching buttons come along with every pick." % GameState.get_button_pull_count()
+			"apron_pocket": reply = "There. Room for %d buttons in those pockets now." % GameState.get_button_hand_capacity()
+			"teacup_scoop": reply = "Mind you don't drink from it. %d buttons to a scoop." % GameState.get_button_scoop_cap()
+			"spectacles": reply = "My old reading glasses. Press Q and look for the glow, dearie."
+			"pocket_watch": reply = "He's always late, but he does hurry. Watch him go!"
 	if bought:
 		_dialogue.text = reply
 		SoundManager.play_sfx("upgrade_buy",1.0,-3.0)

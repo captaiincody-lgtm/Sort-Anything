@@ -78,6 +78,16 @@ The 500 fish (50 per species) are drawn with one `MultiMesh` per species (`asset
 
 Her new voice sounds (sneezes, sigh, yawn, giggle) are synthesized by `python3 art_pipeline/generate_alice_voice.py`.
 
+## Grandma White's button parlour (Door 4)
+
+`ButtonRoom.tscn` is a quaint living room with a mad tea party laid out down the middle. Grandma White rocks in her chair behind her sewing table, stitching away, and looks up to chat when Alice comes near; her White Rabbit sits on the table in a plaid waistcoat, twitching his ears and checking his pocket watch (`[E]` to pat him). `[E]` at her table (or `[T]` anywhere) opens her shop, which takes **Thimbles**: one for every button jarred, plus 50 for each full jar. Upgrades are Nimble Fingers (pull matching neighbours along), Apron Pockets (carry more), Teacup Scoop (`R`), Grandma's Spectacles (`Q` makes every loose button of a kind glow) and the Rabbit's Pocket Watch (he hops buttons into jars that already have their kind).
+
+There are **18,650 buttons**: 25 kinds × 746 (`ButtonCatalog.gd`), in many colours, shapes (round with 2 or 4 holes, domes, hearts, card suits, stars, flowers, squares, hexagons, teardrops, rosettes, toggles, ovals) and sizes. Each kind is one `MultiMesh` with meshes built in `ButtonShapes.gd`; `ButtonManager.gd` keeps them in a grid for aiming and pick-ups. They sit in eight heaps on the rugs, scattered across the floor, on the tea table and cushions, and in six blue cookie tins (`[E]` tips one out). The first kind poured into one of the hutch's 25 jam jars claims it. Saving keeps the jar contents and which tins are poured.
+
+The Wonderland nods: flamingo figurines on the mantel and a flamingo lamp, flamingo croquet mallets (and a hedgehog) in the umbrella stand, a card-soldier plush on the sofa, the Dormouse asleep in a teapot, the Hatter's hat (10/6) on the head chair, a Cheshire grin over the fireplace, a "We're all mad here" sampler, half-painted roses, the Caterpillar on a mushroom, a teacup chandelier, a clock stuck at tea-time and a very small door. The slice of cake marked **EAT ME** can be eaten as often as you like: it makes Alice 2.4× taller, too big to stand under the ceiling (or to leave through the door), so she crawls until she drinks the **DRINK ME** bottle or her shrink elixir `[1]`. A sip of DRINK ME at normal size shrinks her; the cake grows her back.
+
+Models: `art_pipeline/parlour.py` (Blender 5, vertex-coloured, writes `assets/models/parlour/`). Music and sound effects: `art_pipeline/generate_parlour_audio.py`. Tests: `res://tests/button_room.tscn`. (The potion room's cat is now called Cheshire.)
+
 ## Colorblind support
 
 Pause menu → **Color Vision**: pick a type with ◀ ▶ and set **Filter Strength** (0–200%, 100% recommended). It's saved with the game and applies everywhere, including the UI.

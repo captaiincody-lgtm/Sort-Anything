@@ -29,6 +29,11 @@ var current_outfit: String = "pajamas"
 var posture_mode: String = "normal" # "normal", "bed_sit", "bed_lay", "tummy_puzzle", "chair_scoot"
 var is_prone: bool = false
 var is_shrunk: bool = false
+## Eat-Me cake: Alice grows so big she has to crawl (the parlour ceiling is far too low).
+var is_giant: bool = false
+const GIANT_SCALE := 2.4
+## Rooms can supply their own little models for what Alice holds (e.g. buttons): type_idx -> Node3D.
+var held_visual_factory: Callable = Callable()
 var is_underwater: bool = false
 var is_on_ladder: bool = false
 ## Rooms set this while a held tool (the aquarium net) owns the first-person view: no swinging arms.
@@ -643,9 +648,13 @@ func update_held_candy_visual(type_idx: int, count: int, is_scooped: bool = fals
 				break
 
 	for i in range(vis_types.size()):
-		var info := CandyCatalog.get_by_index(vis_types[i])
-		var mpath := CandyCatalog.get_model_path(info["id"])
-		var cnode := AssetHelper.instantiate_glb(mpath, Vector3(0.75, 0.75, 0.75))
+		var cnode: Node3D
+		if held_visual_factory.is_valid():
+			cnode = held_visual_factory.call(vis_types[i])
+		else:
+			var info := CandyCatalog.get_by_index(vis_types[i])
+			var mpath := CandyCatalog.get_model_path(info["id"])
+			cnode = AssetHelper.instantiate_glb(mpath, Vector3(0.75, 0.75, 0.75))
 		_disable_shadows_recursive(cnode)
 		if vis_types.size() == 1:
 			cnode.position = Vector3(0.0, 0.015, 0.0)
@@ -824,8 +833,52 @@ func _get_shrunk_target_scale() -> float:
 	return clampf(0.198 / maxf(1.0, standing_eye_y), 0.08, 0.18)
 
 
+func grow_giant() -> bool:
+	"""Eat Me: tiny -> normal, normal -> giant (forced to crawl under a low ceiling)."""
+	if is_giant:
+		return false
+	if is_shrunk:
+		toggle_shrink_potion()
+		return true
+	is_giant = true
+	is_prone = true
+	SoundManager.play_sfx("giant_grow", 1.0, -2.0)
+	_tween_body_scale(GIANT_SCALE)
+	if _shrink_hud_lbl:
+		_shrink_hud_lbl.text = "[1] Shrink Back to Size"
+	return true
+
+
+func return_to_normal_size() -> bool:
+	"""Drink Me / the shrink elixir while giant: back to Alice-sized."""
+	if not is_giant:
+		return false
+	is_giant = false
+	SoundManager.play_sfx("shrink_sip", 1.05, -4.0)
+	SoundManager.play_sfx("shrink_down", 1.15, -4.0)
+	_tween_body_scale(1.0)
+	if _shrink_hud_lbl:
+		_shrink_hud_lbl.text = "[1] Shrink Elixir"
+	return true
+
+
+func _tween_body_scale(target_s: float) -> void:
+	if _shrink_tween != null and _shrink_tween.is_valid():
+		_shrink_tween.kill()
+	_shrink_tween = create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_shrink_tween.tween_method(func(v: float):
+		_shrink_scale = v
+		scale = Vector3.ONE * v
+		if camera:
+			camera.near = lerpf(0.006, 0.03, clampf(inverse_lerp(_tiny_scale, 1.0, v), 0.0, 1.0))
+	, _shrink_scale, target_s, 0.7 if target_s > 1.0 else 0.52)
+
+
 func toggle_shrink_potion() -> void:
 	"""Sips Alice's permanent Shrinking Elixir to smoothly change between mouse-hole size and full height."""
+	if is_giant:
+		return_to_normal_size()
+		return
 	if is_shrunk:
 		if not _has_headroom(_standing_height):
 			SoundManager.play_sfx("door_knock", 0.92, -7.0)
@@ -853,7 +906,7 @@ func toggle_shrink_potion() -> void:
 			camera.near = lerpf(0.006, 0.03, clampf(inverse_lerp(_tiny_scale, 1.0, v), 0.0, 1.0))
 	, _shrink_scale, target_s, 0.52)
 	if _shrink_hud_lbl:
-		_shrink_hud_lbl.text = "[1] Grow Back" if is_shrunk else "[1] Shrink Elixir"
+		_shrink_hud_lbl.text = "[1] Grow Back" if is_shrunk else ("[1] Shrink Back to Size" if is_giant else "[1] Shrink Elixir")
 
 
 func _has_headroom(needed_height: float) -> bool:
@@ -931,7 +984,7 @@ func _physics_process(delta: float) -> void:
 	if _shrink_msg_timer > 0.0:
 		_shrink_msg_timer -= delta
 		if _shrink_msg_timer <= 0.0 and _shrink_hud_lbl:
-			_shrink_hud_lbl.text = "[1] Grow Back" if is_shrunk else "[1] Shrink Elixir"
+			_shrink_hud_lbl.text = "[1] Grow Back" if is_shrunk else ("[1] Shrink Back to Size" if is_giant else "[1] Shrink Elixir")
 
 	if title_screen_mode:
 		if Input.get_mouse_mode() != Input.MOUSE_MODE_VISIBLE:
@@ -1073,7 +1126,7 @@ func _physics_process(delta: float) -> void:
 
 		var speed := (3.1 if scooting_chair else base_walk_speed * GameState.get_walk_speed_mult()) * scale_move_mult
 		if is_prone:
-			speed = 1.42 * scale_move_mult
+			speed = 1.42 * scale_move_mult * (1.75 if is_giant else 1.0)
 		elif not scooting_chair and Input.is_action_pressed("sprint") and not is_crouching:
 			speed *= sprint_multiplier
 		elif is_crouching:

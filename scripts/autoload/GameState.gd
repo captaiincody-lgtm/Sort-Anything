@@ -16,6 +16,8 @@ signal badges_changed()
 signal badge_unlocked(badge_info: Dictionary)
 signal outfit_changed(outfit_id: String)
 signal shrink_potion_unlocked_changed(unlocked: bool)
+signal thimbles_changed(new_thimbles: int)
+signal button_progress_updated(sorted_count: int, total_count: int)
 
 const SAVE_PATH := "user://sort_anything_save.json"
 
@@ -65,6 +67,10 @@ const BADGE_DEFS: Array[Dictionary] = [
 	{"id": "first_vessel", "room": "Potion Pantry", "icon": "⚗️", "name": "Grand Distiller", "desc": "Fill one of the 8 Giant Collector Vessels to 100%.", "secret": false},
 	{"id": "five_flasks", "room": "Potion Pantry", "icon": "🔮", "name": "Five-Flask Virtuoso", "desc": "Purify potions across all 5 distinct apothecary vial shapes.", "secret": false},
 	{"id": "potion_complete", "room": "Potion Pantry", "icon": "🌙", "name": "Master Apothecary", "desc": "Complete the Potion Pantry (all 8 Giant Vessels filled!).", "secret": false},
+	{"id": "first_button", "room": "Button Parlour", "icon": "🧵", "name": "Button Up", "desc": "Pop your first button into one of Grandma White's jars.", "secret": false},
+	{"id": "button_jar", "room": "Button Parlour", "icon": "🫙", "name": "A Jar Full of Buttons", "desc": "Fill one of Grandma's button jars to the brim (746 buttons).", "secret": false},
+	{"id": "button_complete", "room": "Button Parlour", "icon": "🎩", "name": "Curiouser and Curiouser", "desc": "Sort all 18,650 buttons in Grandma White's parlour.", "secret": false},
+	{"id": "eat_me", "room": "Secret", "icon": "🍰", "name": "Eat Me", "desc": "Eat the little cake on the tea table and see what happens.", "secret": true},
 	{"id": "kitty_puzzler", "room": "Bedroom", "icon": "🧩", "name": "Goth Kitty Puzzler", "desc": "Finish Alice's Goth Hello Kitty floor puzzle.", "secret": false},
 	{"id": "under_the_bed", "room": "Secret", "icon": "👁", "name": "Under the Bed...", "desc": "Crawl beneath Alice's bed and uncover the Polaroid hidden there.", "secret": true},
 	{"id": "window_watcher", "room": "Secret", "icon": "⚡", "name": "Outside the Window", "desc": "Follow the lightning silhouette out the Halloween window and recover the second Polaroid.", "secret": true},
@@ -89,6 +95,29 @@ var sugar_coins: int = 0
 var moon_drops: int = 0
 var potion_crystals: int = 0
 var aquarium_doubloons: int = 0
+var button_thimbles: int = 0
+var button_sorted: int = 0
+var button_total: int = 18650
+var button_room_state: Dictionary = {}
+var button_upgrades: Dictionary = {
+	"nimble_fingers": 0, # LMB also gathers matching buttons nearby
+	"apron_pocket": 0,   # how many buttons Alice can carry
+	"teacup_scoop": 0,   # R scoops a handful of the aimed kind
+	"spectacles": 0,     # Q makes the aimed / held kind glow for longer
+	"pocket_watch": 0,   # the White Rabbit hops loose buttons into their jars
+}
+const BUTTON_UPGRADE_DEFS: Dictionary = {
+	"nimble_fingers": {"name": "Nimble Fingers", "max": 4, "costs": [60, 240, 700, 1600],
+		"values_label": ["2 more", "5 more", "10 more", "18 more", "30 more"]},
+	"apron_pocket": {"name": "Apron Pockets", "max": 4, "costs": [80, 300, 800, 1800],
+		"values_label": ["60 buttons", "120 buttons", "250 buttons", "500 buttons", "1000 buttons"]},
+	"teacup_scoop": {"name": "Teacup Scoop", "max": 4, "costs": [100, 380, 950, 2100],
+		"values_label": ["12 a scoop", "30 a scoop", "60 a scoop", "120 a scoop", "200 a scoop"]},
+	"spectacles": {"name": "Grandma's Spectacles", "max": 3, "costs": [50, 200, 600],
+		"values_label": ["4s glow", "8s glow", "14s glow", "22s glow"]},
+	"pocket_watch": {"name": "The Rabbit's Pocket Watch", "max": 4, "costs": [300, 900, 2000, 4000],
+		"values_label": ["Asleep", "1 every 3s", "1 every 1.5s", "1 every 0.7s", "1 every 0.3s"]},
+}
 var halloween_sorted: int = 0
 var halloween_total: int = 10000
 var halloween_sets_completed: int = 0
@@ -599,6 +628,8 @@ func complete_room(room_id: String) -> String:
 			unlocked_name = str(def.get("name", oid))
 	if room_id == "halloween":
 		unlock_badge("halloween_complete")
+	elif room_id == "button_tin":
+		unlock_badge("button_complete")
 	elif room_id == "potion_pantry":
 		unlock_badge("potion_complete")
 		if not shrink_potion_unlocked:
@@ -657,6 +688,65 @@ func get_potion_reach() -> float:
 
 func get_potion_crystal_mult() -> float:
 	return 1.0 + float(int(potion_upgrades.get("crystal_bonus", 0))) * 0.20
+
+
+func add_thimbles(amount: int) -> void:
+	button_thimbles = maxi(0, button_thimbles + amount)
+	thimbles_changed.emit(button_thimbles)
+
+
+func get_button_upgrade_cost(key: String) -> int:
+	if not BUTTON_UPGRADE_DEFS.has(key):
+		return -1
+	var def: Dictionary = BUTTON_UPGRADE_DEFS[key]
+	var lvl: int = int(button_upgrades.get(key, 0))
+	if lvl >= int(def["max"]):
+		return -1
+	return int((def["costs"] as Array)[lvl])
+
+
+func buy_button_upgrade(key: String) -> bool:
+	var cost := get_button_upgrade_cost(key)
+	if cost < 0 or button_thimbles < cost:
+		return false
+	button_thimbles -= cost
+	button_upgrades[key] = int(button_upgrades.get(key, 0)) + 1
+	thimbles_changed.emit(button_thimbles)
+	upgrades_changed.emit()
+	save_game()
+	return true
+
+
+func _button_lvl(key: String) -> int:
+	return int(button_upgrades.get(key, 0))
+
+
+func get_button_pull_count() -> int:
+	return [2, 5, 10, 18, 30][clampi(_button_lvl("nimble_fingers"), 0, 4)]
+
+
+func get_button_pull_radius() -> float:
+	return 0.45 + 0.1 * _button_lvl("nimble_fingers")
+
+
+func get_button_hand_capacity() -> int:
+	return [60, 120, 250, 500, 1000][clampi(_button_lvl("apron_pocket"), 0, 4)]
+
+
+func get_button_scoop_cap() -> int:
+	return [12, 30, 60, 120, 200][clampi(_button_lvl("teacup_scoop"), 0, 4)]
+
+
+func get_button_scoop_radius() -> float:
+	return 0.42 + 0.09 * _button_lvl("teacup_scoop")
+
+
+func get_button_spectacles_time() -> float:
+	return [4.0, 8.0, 14.0, 22.0][clampi(_button_lvl("spectacles"), 0, 3)]
+
+
+func get_button_rabbit_interval() -> float:
+	return [0.0, 3.0, 1.5, 0.7, 0.3][clampi(_button_lvl("pocket_watch"), 0, 4)]
 
 
 func add_doubloons(amount: int) -> void:
@@ -814,6 +904,10 @@ func check_progress_badges() -> void:
 		unlock_badge("five_flasks")
 	if completed_rooms.has("potion_pantry"):
 		unlock_badge("potion_complete")
+	if button_sorted >= 1:
+		unlock_badge("first_button")
+	if completed_rooms.has("button_tin"):
+		unlock_badge("button_complete")
 	if kitty_puzzle_completed:
 		unlock_badge("kitty_puzzler")
 	if discovered_underbed_secret or discovered_photos.has("underbed_polaroid"):
@@ -856,6 +950,10 @@ func save_game() -> void:
 		"moon_drops": moon_drops,
 		"potion_crystals": potion_crystals,
 		"aquarium_doubloons": aquarium_doubloons,
+		"button_thimbles": button_thimbles,
+		"button_sorted": button_sorted,
+		"button_upgrades": button_upgrades,
+		"button_room_state": button_room_state,
 		"halloween_sorted": halloween_sorted,
 		"halloween_sets_completed": halloween_sets_completed,
 		"potions_purified": potions_purified,
@@ -1013,6 +1111,14 @@ func load_game() -> void:
 	aquarium_room_state = ars if typeof(ars) == TYPE_DICTIONARY else {}
 	var prs = parsed.get("potion_room_state", {})
 	potion_room_state = prs if typeof(prs) == TYPE_DICTIONARY else {}
+	button_thimbles = int(parsed.get("button_thimbles", 0))
+	button_sorted = int(parsed.get("button_sorted", 0))
+	var bu = parsed.get("button_upgrades", {})
+	if typeof(bu) == TYPE_DICTIONARY:
+		for k in button_upgrades.keys():
+			button_upgrades[k] = clampi(int(bu.get(k, 0)), 0, int(BUTTON_UPGRADE_DEFS[k]["max"]))
+	var brs = parsed.get("button_room_state", {})
+	button_room_state = brs if typeof(brs) == TYPE_DICTIONARY else {}
 	check_progress_badges()
 
 
@@ -1025,6 +1131,11 @@ func reset_all_progress() -> void:
 	moon_drops = 0
 	potion_crystals = 0
 	aquarium_doubloons = 0
+	button_thimbles = 0
+	button_sorted = 0
+	button_room_state = {}
+	for k in button_upgrades.keys():
+		button_upgrades[k] = 0
 	halloween_sorted = 0
 	halloween_sets_completed = 0
 	potions_purified = 0
@@ -1060,6 +1171,7 @@ func reset_all_progress() -> void:
 	moon_drops_changed.emit(0)
 	potion_crystals_changed.emit(0)
 	doubloons_changed.emit(0)
+	thimbles_changed.emit(0)
 	shrink_potion_unlocked_changed.emit(false)
 	upgrades_changed.emit()
 	progress_updated.emit(0, halloween_total)

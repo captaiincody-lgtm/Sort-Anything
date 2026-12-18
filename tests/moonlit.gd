@@ -40,7 +40,7 @@ func _ready() -> void:
 	check(room._worktable_slots.size()==16 and room._giant_vials.size()==8, "Lost sorting stations")
 	check(room._vials.size()==1056, "Unexpected vial count")
 	for spot in room._worktable_slots:
-		check(spot.distance_to(room._mochi_body.position) > .48, "Blocked cat position")
+		check(spot.distance_to(room._cheshire_body.position) > .48, "Blocked cat position")
 	var old = GameState.potion_upgrades.duplicate(true)
 	var held: PotionVial = room._vials[0]
 	held.is_held = true

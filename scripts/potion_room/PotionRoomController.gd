@@ -9,7 +9,7 @@ extends Node3D
 ##      [E] Pick up into Left hand / Pour Right → Left   |   [RMB] Place Right hand / Return
 ##      [Z] Undo   |   [T] Crystal Apothecary Shop   |   [Tab] Binder   |   [Esc] Pause
 ##  - Seamless sloshing liquid shader inside every vial + gravity/tipping physics!
-##  - Cute table-pet Mochi the Cat (pet [E] for purrs & hearts; occasionally bats a vial off the table!)
+##  - Cute table-pet Cheshire the Cat (pet [E] for purrs & hearts; occasionally bats a vial off the table!)
 ##  - Evil Wizard chaos event (summons a potion-scrambling tornado — unless you bought the Pack of Cigarettes!)
 
 signal exit_to_hallway_requested()
@@ -47,16 +47,16 @@ var _hearth_light: OmniLight3D = null
 var _candle_lights: Array[OmniLight3D] = []
 var _cig_pack_node: Node3D = null
 
-# Mochi the Cat (table companion!)
-var _mochi_body: StaticBody3D = null
-var _mochi_hearts: CPUParticles3D = null
-var _mochi_purr_cd: float = 18.0
-var _mochi_bat_cd: float = 34.0
-var _mochi_motion: PetMotion
-var _mochi_home: Transform3D
-var _mochi_target: PotionVial
-var _mochi_bat_t := 0.0
-var _mochi_reach: Transform3D
+# Cheshire the Cat (table companion!)
+var _cheshire_body: StaticBody3D = null
+var _cheshire_hearts: CPUParticles3D = null
+var _cheshire_purr_cd: float = 18.0
+var _cheshire_bat_cd: float = 34.0
+var _cheshire_motion: PetMotion
+var _cheshire_home: Transform3D
+var _cheshire_target: PotionVial
+var _cheshire_bat_t := 0.0
+var _cheshire_reach: Transform3D
 
 # Two-Hand Vial Holding + Real-Time Sloshing Viewmodels!
 var _right_vial: PotionVial = null
@@ -93,7 +93,7 @@ func _ready() -> void:
 	_setup_environment()
 	_build_cozy_library_architecture()
 	_build_wall_island_shelves_and_tables()
-	_build_door_cigarette_table_and_mochi()
+	_build_door_cigarette_table_and_cheshire()
 	_spawn_mixed_and_empty_vials()
 	_build_giant_collector_vials()
 	_restore_saved_state()
@@ -324,7 +324,7 @@ func _place_alchemist_worktable(pos: Vector3, rot_y_deg: float, reserve_cat_spot
 	var basis := Basis(Vector3.UP, deg_to_rad(rot_y_deg))
 	for sx in [-0.72, -0.44, -0.16, 0.16, 0.44]:
 		for sz in [-0.20, 0.20]:
-			# Keep right-hand side of front table completely clear for Mochi the Cat (ZERO clipping!)
+			# Keep right-hand side of front table completely clear for Cheshire the Cat (ZERO clipping!)
 			if reserve_cat_spot and sx > 0.05:
 				continue
 			_worktable_slots.append(pos + basis * Vector3(sx, 0.88, sz))
@@ -344,12 +344,12 @@ func _build_wall_island_shelves_and_tables() -> void:
 		_place_apothecary_shelf(Vector3(-3.65, 0.0, sz),  90.0, true)
 		_place_apothecary_shelf(Vector3( 3.65, 0.0, sz), -90.0, true)
 
-	# 2 Cozy Central Oak Alchemist Worktables (South table has Mochi the Cat!)
+	# 2 Cozy Central Oak Alchemist Worktables (South table has Cheshire the Cat!)
 	_place_alchemist_worktable(Vector3(0.0, 0.0, -2.2), 0.0, false)
 	_place_alchemist_worktable(Vector3(0.0, 0.0,  2.0), 180.0, true)
 
 
-func _build_door_cigarette_table_and_mochi() -> void:
+func _build_door_cigarette_table_and_cheshire() -> void:
 	# The wizard keeps his dedicated table, independent of Vesper's counter.
 	_make_static_box(Vector3(.76,.74,.56), DOOR_TABLE_POS + Vector3(0,.37,0), null)
 
@@ -361,26 +361,26 @@ func _build_door_cigarette_table_and_mochi() -> void:
 	add_child(_cig_pack_node)
 
 	# MOCHI THE CAT — cute pet sitting cleanly on the South oak Alchemist Worktable (Y=0.88, ZERO clipping!)
-	_mochi_body = StaticBody3D.new()
-	_mochi_body.name = "MochiPotionCat"
-	_mochi_body.collision_layer = 4
-	_mochi_body.position = Vector3(-0.56, 0.88, 2.0) # On South table (rot 180, so local +X is world -X!)
-	_mochi_body.rotation_degrees.y = 32.0
-	_mochi_body.set_meta("mochi_cat", true)
+	_cheshire_body = StaticBody3D.new()
+	_cheshire_body.name = "CheshirePotionCat"
+	_cheshire_body.collision_layer = 4
+	_cheshire_body.position = Vector3(-0.56, 0.88, 2.0) # On South table (rot 180, so local +X is world -X!)
+	_cheshire_body.rotation_degrees.y = 32.0
+	_cheshire_body.set_meta("cheshire_cat", true)
 	var mcol := CollisionShape3D.new()
 	var mbox := BoxShape3D.new()
 	mbox.size = Vector3(0.46, 0.44, 0.56)
 	mcol.shape = mbox
 	mcol.position = Vector3(0.0, 0.22, 0.0)
-	_mochi_body.add_child(mcol)
+	_cheshire_body.add_child(mcol)
 	var cat_mesh := AssetHelper.instantiate_glb("res://assets/models/pets/chaos_cat.glb", Vector3(0.72, 0.72, 0.72))
-	_mochi_body.add_child(cat_mesh)
+	_cheshire_body.add_child(cat_mesh)
 
-	_mochi_motion = PetMotion.new(cat_mesh, false)
-	_mochi_home = _mochi_body.transform
-	_mochi_hearts = PetMotion.hearts(0.72)
-	_mochi_body.add_child(_mochi_hearts)
-	add_child(_mochi_body)
+	_cheshire_motion = PetMotion.new(cat_mesh, false)
+	_cheshire_home = _cheshire_body.transform
+	_cheshire_hearts = PetMotion.hearts(0.72)
+	_cheshire_body.add_child(_cheshire_hearts)
+	add_child(_cheshire_body)
 
 
 func _spawn_mixed_and_empty_vials() -> void:
@@ -454,7 +454,7 @@ func _spawn_mixed_and_empty_vials() -> void:
 		add_child(v)
 		_vials.append(v)
 
-	# Empty work flasks + a few colorful table vials near Mochi!
+	# Empty work flasks + a few colorful table vials near Cheshire!
 	for e_i in range(mini(EMPTY_WORK_VIALS, _worktable_slots.size())):
 		var v := PotionVial.new()
 		var init_l: Array[int] = []
@@ -1215,71 +1215,71 @@ func _dump_into_giant_vessel(gv: GiantCollectorVial) -> void:
 	_save_room_state()
 
 
-func _update_mochi(delta: float) -> void:
-	if _mochi_body == null:
+func _update_cheshire(delta: float) -> void:
+	if _cheshire_body == null:
 		return
 	var walk_speed := 0.0
-	if _mochi_bat_t > 0.0:
-		walk_speed = _step_mochi_swipe(delta)
-	_mochi_motion.pose(delta, walk_speed)
+	if _cheshire_bat_t > 0.0:
+		walk_speed = _step_cheshire_swipe(delta)
+	_cheshire_motion.pose(delta, walk_speed)
 	# Occasional soft cozy purr when player is nearby
-	_mochi_purr_cd -= delta
-	if _mochi_purr_cd <= 0.0:
-		_mochi_purr_cd = randf_range(22.0, 42.0)
-		if _player and _player.global_position.distance_to(_mochi_body.global_position) < 6.5:
+	_cheshire_purr_cd -= delta
+	if _cheshire_purr_cd <= 0.0:
+		_cheshire_purr_cd = randf_range(22.0, 42.0)
+		if _player and _player.global_position.distance_to(_cheshire_body.global_position) < 6.5:
 			SoundManager.play_cat_purr(-11.5)
 
 	# Occasionally bat a nearby vial right off the table under gravity!
-	_mochi_bat_cd -= delta
-	if _mochi_bat_cd <= 0.0:
-		_mochi_bat_cd = randf_range(38.0, 62.0)
+	_cheshire_bat_cd -= delta
+	if _cheshire_bat_cd <= 0.0:
+		_cheshire_bat_cd = randf_range(38.0, 62.0)
 		var best_v: PotionVial = null
 		var best_d := 1.45
 		for v in _vials:
 			if is_instance_valid(v) and not v.is_held and v.freeze and v.global_position.y > 0.78 and v.global_position.y < 1.10:
-				var d := v.global_position.distance_to(_mochi_body.global_position)
+				var d := v.global_position.distance_to(_cheshire_body.global_position)
 				if d < best_d:
 					best_d = d
 					best_v = v
 		if best_v != null:
 			# Face the nearest reachable vial and pad over before striking.
-			_mochi_target = best_v
-			var flat := best_v.position - _mochi_home.origin
+			_cheshire_target = best_v
+			var flat := best_v.position - _cheshire_home.origin
 			flat.y = 0.0
 			var yaw := atan2(flat.x, flat.z) - 0.10
-			var reach := _mochi_home.origin + flat.normalized() * maxf(0.0, flat.length() - 0.34)
+			var reach := _cheshire_home.origin + flat.normalized() * maxf(0.0, flat.length() - 0.34)
 			# Keep both pairs of paws on the south worktable.
 			reach.x = clampf(reach.x, -0.86, 0.86)
 			reach.z = clampf(reach.z, 1.75, 2.25)
-			_mochi_reach = Transform3D(Basis(Vector3.UP, yaw), reach)
-			_mochi_bat_t = 0.001
+			_cheshire_reach = Transform3D(Basis(Vector3.UP, yaw), reach)
+			_cheshire_bat_t = 0.001
 
 
-func _step_mochi_swipe(delta: float) -> float:
+func _step_cheshire_swipe(delta: float) -> float:
 	const WINDUP := 0.52
 	const CONTACT := WINDUP + PetMotion.SWIPE_CONTACT
-	var before := _mochi_bat_t
-	_mochi_bat_t += delta
-	var t := _mochi_bat_t
+	var before := _cheshire_bat_t
+	_cheshire_bat_t += delta
+	var t := _cheshire_bat_t
 	var blend := smoothstep(0.0, WINDUP, t) * (1.0 - smoothstep(1.28, 2.04, t))
-	var previous := _mochi_body.position
-	_mochi_body.transform = _mochi_home.interpolate_with(_mochi_reach, blend)
+	var previous := _cheshire_body.position
+	_cheshire_body.transform = _cheshire_home.interpolate_with(_cheshire_reach, blend)
 	if before < WINDUP and t >= WINDUP:
-		_mochi_motion.swipe()
+		_cheshire_motion.swipe()
 	if before < CONTACT and t >= CONTACT:
 		# The player can pick the vial up during the wind-up.
-		var v := _mochi_target
-		if is_instance_valid(v) and v.freeze and not v.is_held and v.global_position.distance_to(_mochi_body.global_position) < 0.48:
-			var push := v.global_position - _mochi_body.global_position
+		var v := _cheshire_target
+		if is_instance_valid(v) and v.freeze and not v.is_held and v.global_position.distance_to(_cheshire_body.global_position) < 0.48:
+			var push := v.global_position - _cheshire_body.global_position
 			push.y = 0.0
 			v.knock_over(push.normalized() * 1.15 + Vector3.UP * 0.35)
 			SoundManager.play_sfx("cat_meow", randf_range(1.05, 1.20), -8.0)
-			_show_toast("Mochi mischievously batted a %s off the worktable!" % v.shape_name, 2.4)
+			_show_toast("Cheshire mischievously batted a %s off the worktable!" % v.shape_name, 2.4)
 	if t >= 2.04:
-		_mochi_bat_t = 0.0
-		_mochi_target = null
-		_mochi_body.transform = _mochi_home
-	return previous.distance_to(_mochi_body.position) / maxf(delta, 0.0001)
+		_cheshire_bat_t = 0.0
+		_cheshire_target = null
+		_cheshire_body.transform = _cheshire_home
+	return previous.distance_to(_cheshire_body.position) / maxf(delta, 0.0001)
 
 
 func _process(delta: float) -> void:
@@ -1301,9 +1301,9 @@ func _process(delta: float) -> void:
 		if cl:
 			cl.light_energy = (0.74 if i >= 9 else 1.22) + sin(t * 1.4 + float(i) * 1.7) * 0.10
 
-	# Update Mochi & Evil Wizard timer
+	# Update Cheshire & Evil Wizard timer
 	if not _is_paused:
-		_update_mochi(delta)
+		_update_cheshire(delta)
 		if not _ui_open and _wizard_event and not _wizard_event.is_active():
 			_wizard_timer -= delta
 			if _wizard_timer <= 0.0:
@@ -1380,18 +1380,18 @@ func _process(delta: float) -> void:
 			_open_shop()
 		return
 
-	# 1c. Pet Mochi the Cat on the Worktable!
-	if col and col.has_meta("mochi_cat"):
+	# 1c. Pet Cheshire the Cat on the Worktable!
+	if col and col.has_meta("cheshire_cat"):
 		_prompt_panel.visible = true
-		_hud_prompt.text = "♥ Mochi ♥"
-		_hud_sub.text = "[E] Pet Mochi"
+		_hud_prompt.text = "♥ Cheshire ♥"
+		_hud_sub.text = "[E] Pet Cheshire"
 		if Input.is_action_just_pressed("interact"):
-			_mochi_motion.pat()
+			_cheshire_motion.pat()
 			SoundManager.play_cat_purr(-3.5)
-			if _mochi_hearts:
-				_mochi_hearts.restart()
-				_mochi_hearts.emitting = true
-			_show_toast("♥ Mochi purrs warmly against your hand! ♥", 2.0)
+			if _cheshire_hearts:
+				_cheshire_hearts.restart()
+				_cheshire_hearts.emitting = true
+			_show_toast("♥ Cheshire purrs warmly against your hand! ♥", 2.0)
 		return
 
 	# 2. Aiming at a Shelf/Table/Floor Potion Vial!

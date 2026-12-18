@@ -2,7 +2,7 @@ class_name HallwayController
 extends Node3D
 
 ## First-Person Mode-Selection Hallway Hub!
-## Doors 1-3 are playable. Doors 4-6 preview upcoming rooms.
+## Doors 1-4 are playable. Doors 5-6 preview upcoming rooms.
 ## North end: archway into Alice's Living Room & Kitchen (see HouseInterior.gd)
 
 signal enter_room_requested(room_id: String)
@@ -50,8 +50,8 @@ const DOOR_DEFS: Array[Dictionary] = [
 	{
 		"id": "button_tin",
 		"title": "DOOR 4: GRANDMA'S BUTTON TIN",
-		"subtitle": "Coming Soon — Vintage Buttons & Spools!",
-		"playable": false,
+		"subtitle": "18,650 Buttons & a Tea Party in Grandma White's Parlour!",
+		"playable": true,
 		"side": 1,
 		"z": -6.0,
 		"accent": Color(1.0, 0.45, 0.68),
@@ -185,6 +185,8 @@ func _build_doors() -> void:
 				progress = "%d / %d DOSES" % [GameState.potions_purified, GameState.potions_total]
 			"aquarium_gallery":
 				progress = "%d / %d FISH" % [GameState.aquarium_sorted, GameState.aquarium_total]
+			"button_tin":
+				progress = "%d / %d BUTTONS" % [GameState.button_sorted, GameState.button_total]
 		var title := str(d["title"]).replace("DOOR ", "#")
 		DoorDesign.mount(door_root, d["id"], title, progress, accent)
 		add_child(door_root)
@@ -482,6 +484,8 @@ func _process(delta: float) -> void:
 			_hud_sub.text = "[E] or [Left-Click] Enter the Potion Pantry (Un-Mix & Purify Potions!)"
 		elif aimed_door["id"] == "aquarium_gallery":
 			_hud_sub.text = "[E] or [Left-Click] Dive In and Fill the Fish Tanks"
+		elif aimed_door["id"] == "button_tin":
+			_hud_sub.text = "[E] or [Left-Click] Visit Grandma White's Button Parlour"
 		elif aimed_door["playable"]:
 			_hud_sub.text = "[E] or [Left-Click] Step Inside to Sort 10,000 Halloween Candies!"
 		else:

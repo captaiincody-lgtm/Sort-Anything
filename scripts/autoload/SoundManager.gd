@@ -47,6 +47,7 @@ func _load_music() -> void:
 		"hallway": "res://assets/audio/bgm_hallway_cozy.ogg",
 		"halloween": "res://assets/audio/bgm_halloween_upbeat.ogg",
 		"potion_pantry": "res://assets/audio/bgm_potion_pantry.ogg",
+		"parlour": "res://assets/audio/bgm_parlour_waltz.ogg",
 		"vinyl_punk_sk8r": "res://assets/audio/vinyl_punk_sk8r.ogg",
 		"vinyl_metal_crypt": "res://assets/audio/vinyl_metal_crypt.ogg",
 		"vinyl_emo_anthem": "res://assets/audio/vinyl_emo_anthem.ogg",
@@ -176,6 +177,9 @@ func _load_streams() -> void:
 		"net_swoosh", "fish_catch", "pellet_plop",
 		"diving_board_boing", "diving_board_creak", "dive_splash_big",
 		"ladder_rung_0", "ladder_rung_1", "ladder_rung_2",
+		"button_click_0", "button_click_1", "button_click_2",
+		"button_plink_0", "button_plink_1", "button_plink_2",
+		"button_rattle", "tin_pour", "giant_grow", "clock_chime",
 		"wizard_laugh", "wizard_tornado", "wizard_smoke_sigh",
 		"shrink_sip", "shrink_down", "grow_up",
 	]
