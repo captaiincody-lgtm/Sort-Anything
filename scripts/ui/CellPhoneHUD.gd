@@ -16,7 +16,7 @@ var can_afford_fn: Callable = Callable()
 var accent: Color = Color(1.0, 0.24, 0.62)
 
 var _wrap: Control
-var _card: PanelContainer
+const Ribbon := preload("res://scripts/ui/RibbonHUD.gd")
 var _dot: Panel
 var _is_out: bool = false
 var _wiggle_tween: Tween
@@ -46,55 +46,44 @@ func _build() -> void:
 	_wrap = Control.new()
 	_wrap.anchor_left = 1.0
 	_wrap.anchor_right = 1.0
-	_wrap.offset_left = -66
-	_wrap.offset_right = -12
-	_wrap.offset_top = 10
-	_wrap.offset_bottom = 72
-	_wrap.pivot_offset = Vector2(27, 31)
+	_wrap.offset_left = -177
+	_wrap.offset_right = -18
+	_wrap.offset_top = 16
+	_wrap.offset_bottom = 60
+	_wrap.pivot_offset = Vector2(80,22)
 	_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_wrap)
-
-	_card = PanelContainer.new()
-	_card.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(1.0, 0.96, 0.98, 0.86)
-	sb.border_color = accent
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(14)
-	sb.content_margin_left = 5; sb.content_margin_right = 5
-	sb.content_margin_top = 4; sb.content_margin_bottom = 4
-	sb.shadow_color = Color(0.28, 0.14, 0.30, 0.14)
-	sb.shadow_size = 3
-	sb.shadow_offset = Vector2(0, 2)
-	_card.add_theme_stylebox_override("panel", sb)
-	_wrap.add_child(_card)
-
-	var v := VBoxContainer.new()
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 1)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_card.add_child(v)
-
-	var tex := TextureRect.new()
-	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tex.custom_minimum_size = Vector2(32, 32)
-	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if ResourceLoader.exists("res://assets/textures/ui/icon_cell_phone.png"):
-		tex.texture = load("res://assets/textures/ui/icon_cell_phone.png")
-	v.add_child(tex)
-
-	var key_lbl := Label.new()
-	key_lbl.text = "T"
-	key_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	key_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	CuteUI.apply_display_font(key_lbl, 12, Color(0.92, 0.12, 0.52))
-	v.add_child(key_lbl)
-
+	var card := PanelContainer.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wrap.add_child(card)
+	card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	card.add_theme_stylebox_override("panel", Ribbon.panel_style(accent,10,7))
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation",7)
+	card.add_child(row)
+	var phone := TextureRect.new()
+	phone.texture = preload("res://assets/textures/ui/icon_cell_phone.png")
+	phone.custom_minimum_size = Vector2(24,28)
+	phone.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	phone.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	phone.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	row.add_child(phone)
+	var key := Ribbon.label(row,15,Ribbon.Art.INK,true)
+	key.text = "T"
+	key.add_theme_stylebox_override("normal",Ribbon.Art.box(accent.lightened(.25),accent,6,1,7,2))
+	Ribbon.label(row,16,Ribbon.Art.MILK,true).text = "Shop"
+	var binder := Ribbon.label(root,14,Ribbon.Art.MILK)
+	binder.text = "[Tab]  Binder"
+	binder.add_theme_stylebox_override("normal",Ribbon.panel_style(Color("ae91ac"),12,5))
+	binder.anchor_left = 1.
+	binder.anchor_right = 1.
+	binder.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	binder.offset_right = -18
+	binder.offset_top = 69
 	_dot = Panel.new()
-	_dot.position = Vector2(42, -2)
+	_dot.position = Vector2(150, -3)
 	_dot.size = Vector2(12, 12)
 	_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var dsb := StyleBoxFlat.new()
@@ -120,7 +109,7 @@ func is_out() -> bool:
 func pull_out() -> void:
 	_is_out = true
 	play_unlock()
-	_wiggle()
+	wiggle()
 
 
 func put_away() -> void:
@@ -131,14 +120,14 @@ func put_away() -> void:
 	refresh_badge()
 
 
-func _wiggle() -> void:
+func wiggle() -> void:
 	if _wiggle_tween != null and _wiggle_tween.is_valid():
 		_wiggle_tween.kill()
 	_wrap.rotation = 0.0
 	_wrap.scale = Vector2.ONE
 	_wiggle_tween = create_tween()
-	_wiggle_tween.tween_property(_wrap, "scale", Vector2(1.18, 1.18), 0.07)
-	_wiggle_tween.parallel().tween_property(_wrap, "rotation", 0.16, 0.07)
-	_wiggle_tween.tween_property(_wrap, "rotation", -0.12, 0.08)
+	_wiggle_tween.tween_property(_wrap, "scale", Vector2(1.07, 1.07), 0.07)
+	_wiggle_tween.parallel().tween_property(_wrap, "rotation", 0.07, 0.07)
+	_wiggle_tween.tween_property(_wrap, "rotation", -0.055, 0.08)
 	_wiggle_tween.tween_property(_wrap, "rotation", 0.0, 0.08)
 	_wiggle_tween.parallel().tween_property(_wrap, "scale", Vector2.ONE, 0.12)

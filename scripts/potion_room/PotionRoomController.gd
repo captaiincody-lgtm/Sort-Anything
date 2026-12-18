@@ -33,10 +33,9 @@ var _hud_prompt: Label
 var _hud_sub: Label
 var _hand_status_panel: PanelContainer
 var _hand_status_lbl: Label
-var _progress_lbl: Label
-var _crystals_lbl: Label
 var _toast_panel: PanelContainer
-var _toast_label: Label
+const Ribbon := preload("res://scripts/ui/RibbonHUD.gd")
+var _ribbon := Ribbon.new()
 var _toast_timer: float = 0.0
 
 var _vials: Array[PotionVial] = []
@@ -716,10 +715,10 @@ func _refresh_held_viewmodels() -> void:
 			_hand_status_panel.visible = true
 			var r_txt := "Empty" if _right_vial == null else "%s [%s]" % [_right_vial.shape_name, _right_vial.format_dose_pips()]
 			var l_txt := "Empty" if _left_vial == null else "%s [%s]" % [_left_vial.shape_name, _left_vial.format_dose_pips()]
-			var swap_hint := "  •  [Scroll] Swap Hands" if (_right_vial != null or _left_vial != null) else ""
+			var swap_hint := "    [Scroll] Swap" if (_right_vial != null or _left_vial != null) else ""
 			var pour_lr := "  •  [E] Pour R→L" if (_right_vial != null and _left_vial != null) else ""
 			var undo_h := "  •  [Z] Undo" if not _undo_stack.is_empty() else ""
-			_hand_status_lbl.text = "LEFT: %s   |   RIGHT (Pour): %s%s%s%s" % [l_txt, r_txt, swap_hint, pour_lr, undo_h]
+			_hand_status_lbl.text = "Left  %s     |     Right (pour)  %s%s%s%s" % [l_txt, r_txt, swap_hint, pour_lr, undo_h]
 
 
 func _refresh_valid_pour_hints() -> void:
@@ -755,134 +754,13 @@ func _setup_ui() -> void:
 	_hud_layer = CanvasLayer.new()
 	_hud_layer.layer = 10
 	add_child(_hud_layer)
-	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud_layer.add_child(root)
-
-	root.add_child(CuteUI.make_cute_crosshair())
-
-	var tl := PanelContainer.new()
-	tl.position = Vector2(14, 14)
-	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tsb := StyleBoxFlat.new()
-	tsb.bg_color = Color(0.18, 0.11, 0.08, 0.84)
-	tsb.border_color = Color(0.60, 0.82, 1.0, 0.90)
-	tsb.set_border_width_all(2)
-	tsb.set_corner_radius_all(12)
-	tsb.content_margin_left = 10; tsb.content_margin_right = 12
-	tsb.content_margin_top = 5; tsb.content_margin_bottom = 5
-	tl.add_theme_stylebox_override("panel", tsb)
-	root.add_child(tl)
-
-	var tlh := HBoxContainer.new()
-	tlh.add_theme_constant_override("separation", 10)
-	tlh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tl.add_child(tlh)
-
-	if ResourceLoader.exists("res://assets/textures/ui/icon_crystal.png"):
-		var ico := TextureRect.new()
-		ico.texture = load("res://assets/textures/ui/icon_crystal.png")
-		ico.custom_minimum_size = Vector2(22, 22)
-		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tlh.add_child(ico)
-
-	_crystals_lbl = Label.new()
-	_crystals_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	CuteUI.apply_display_font(_crystals_lbl, 14, Color(0.76, 0.92, 1.0))
-	tlh.add_child(_crystals_lbl)
-
-	_progress_lbl = Label.new()
-	_progress_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	CuteUI.apply_body_font(_progress_lbl, 13, Color(1.0, 0.86, 0.58))
-	tlh.add_child(_progress_lbl)
-
-	var prompt_center := CenterContainer.new()
-	prompt_center.anchor_left = 0.0; prompt_center.anchor_right = 1.0
-	prompt_center.anchor_top = 0.5; prompt_center.anchor_bottom = 0.5
-	prompt_center.offset_top = 24; prompt_center.offset_bottom = 84
-	prompt_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(prompt_center)
-
-	_prompt_panel = PanelContainer.new()
-	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var psb := StyleBoxFlat.new()
-	psb.bg_color = Color(0.18, 0.11, 0.08, 0.88)
-	psb.border_color = Color(0.94, 0.72, 0.34)
-	psb.set_border_width_all(2); psb.set_corner_radius_all(12)
-	psb.content_margin_left = 12; psb.content_margin_right = 12
-	psb.content_margin_top = 4; psb.content_margin_bottom = 4
-	_prompt_panel.add_theme_stylebox_override("panel", psb)
-	_prompt_panel.visible = false
-	prompt_center.add_child(_prompt_panel)
-
-	var pv := VBoxContainer.new()
-	pv.alignment = BoxContainer.ALIGNMENT_CENTER
-	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_prompt_panel.add_child(pv)
-
-	_hud_prompt = Label.new()
-	_hud_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hud_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	CuteUI.apply_display_font(_hud_prompt, 13, Color(1.0, 0.96, 0.88))
-	pv.add_child(_hud_prompt)
-
-	_hud_sub = Label.new()
-	_hud_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hud_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	CuteUI.apply_body_font(_hud_sub, 11, Color(1.0, 0.86, 0.62))
-	pv.add_child(_hud_sub)
-
-	var hand_center := CenterContainer.new()
-	hand_center.anchor_left = 0.0; hand_center.anchor_right = 1.0
-	hand_center.anchor_top = 1.0; hand_center.anchor_bottom = 1.0
-	hand_center.offset_top = -46; hand_center.offset_bottom = -12
-	hand_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(hand_center)
-
-	_hand_status_panel = PanelContainer.new()
-	_hand_status_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var hsb := StyleBoxFlat.new()
-	hsb.bg_color = Color(0.16, 0.10, 0.08, 0.88)
-	hsb.border_color = Color(0.96, 0.72, 0.34, 0.92)
-	hsb.set_border_width_all(2); hsb.set_corner_radius_all(12)
-	hsb.content_margin_left = 14; hsb.content_margin_right = 14
-	hsb.content_margin_top = 4; hsb.content_margin_bottom = 4
-	_hand_status_panel.add_theme_stylebox_override("panel", hsb)
-	_hand_status_panel.visible = false
-	hand_center.add_child(_hand_status_panel)
-
-	_hand_status_lbl = Label.new()
-	_hand_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hand_status_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	CuteUI.apply_body_font(_hand_status_lbl, 12, Color(1.0, 0.94, 0.84))
-	_hand_status_panel.add_child(_hand_status_lbl)
-
-	var toast_center := CenterContainer.new()
-	toast_center.anchor_left = 0.0; toast_center.anchor_right = 1.0
-	toast_center.offset_top = 12; toast_center.offset_bottom = 48
-	toast_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(toast_center)
-
-	_toast_panel = PanelContainer.new()
-	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tosb := StyleBoxFlat.new()
-	tosb.bg_color = Color(0.22, 0.13, 0.09, 0.92)
-	tosb.border_color = Color(1.0, 0.76, 0.36)
-	tosb.set_border_width_all(2); tosb.set_corner_radius_all(14)
-	tosb.content_margin_left = 12; tosb.content_margin_right = 12
-	tosb.content_margin_top = 4; tosb.content_margin_bottom = 4
-	_toast_panel.add_theme_stylebox_override("panel", tosb)
-	_toast_panel.visible = false
-	toast_center.add_child(_toast_panel)
-
-	_toast_label = Label.new()
-	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	CuteUI.apply_body_font(_toast_label, 12, Color(1.0, 0.95, 0.86))
-	_toast_panel.add_child(_toast_label)
+	_ribbon.mount(_hud_layer,"potions")
+	_prompt_panel = _ribbon.prompt
+	_hud_prompt = _ribbon.main
+	_hud_sub = _ribbon.sub
+	_toast_panel = _ribbon.toast
+	_hand_status_panel = _ribbon.hand
+	_hand_status_lbl = Ribbon.label(_ribbon.tray,15,Ribbon.Art.MILK)
 
 	_binder_ui = TrinketBinderUI.new()
 	_binder_ui.binder_closed.connect(_close_modals)
@@ -915,8 +793,7 @@ func _setup_ui() -> void:
 
 
 func _show_toast(msg: String, dur: float = 2.8) -> void:
-	_toast_label.text = "✦ %s ✦" % msg
-	_toast_panel.visible = true
+	_ribbon.notify(msg)
 	_toast_timer = dur
 
 
@@ -952,10 +829,8 @@ func _update_hud_counters() -> void:
 	GameState.potion_progress_updated.emit(total_filled, total_target)
 	GameState.check_progress_badges()
 
-	if _crystals_lbl:
-		_crystals_lbl.text = "%d Crystals" % GameState.potion_crystals
-	if _progress_lbl:
-		_progress_lbl.text = "•  Vessels: %d/8 (%d/%d doses)  •  [T] Shop  •  [Tab] Binder" % [vessels_done, total_filled, total_target]
+	_ribbon.balance(GameState.potion_crystals)
+	_ribbon.progress(total_filled,total_target,vessels_done,_giant_vials.size(),"vessels")
 
 	if total_filled >= total_target and total_target > 0 and not _room_completed_triggered:
 		_room_completed_triggered = true

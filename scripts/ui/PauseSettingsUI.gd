@@ -11,6 +11,10 @@ signal resume_requested()
 signal return_hallway_requested()
 signal reset_room_requested()
 
+const Art := preload("res://scripts/ui/RibbonArt.gd")
+var _heading: Label
+var _resume: Button
+var _guide: VBoxContainer
 var show_room_actions: bool = true
 
 var _pixel_check: CheckButton
@@ -30,6 +34,9 @@ func _ready() -> void:
 	layer = 30
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_ui()
+	for button in find_children("*","BaseButton",true,false):
+		button.add_theme_color_override("font_focus_color",Art.INK)
+		button.add_theme_color_override("font_disabled_color",Color("76637b"))
 	visible = false
 
 
@@ -40,7 +47,7 @@ func _build_ui() -> void:
 
 	var dim := ColorRect.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.24, 0.10, 0.28, 0.56)
+	dim.color = Color("190e25c7")
 	root.add_child(dim)
 
 	var panel := PanelContainer.new()
@@ -52,18 +59,17 @@ func _build_ui() -> void:
 	panel.offset_right = 445
 	panel.offset_top = -322
 	panel.offset_bottom = 322
-	panel.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(CuteUI.CREAM_BG, CuteUI.LAVENDER_BORDER, 30, 5, 9, 24, 20))
+	panel.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(Color("fff1e4"), Art.PINK, 30, 4, 7, 26, 20))
 	root.add_child(panel)
 
 	var outer_v := VBoxContainer.new()
 	outer_v.add_theme_constant_override("separation", 14)
 	panel.add_child(outer_v)
 
-	var title := Label.new()
-	title.text = "✦  Sort Anything! — Paused  ✦"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	CuteUI.apply_display_font(title, 28, CuteUI.INK_ACCENT)
-	outer_v.add_child(title)
+	_heading = Label.new()
+	_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	CuteUI.apply_display_font(_heading,30,Art.PLUM)
+	outer_v.add_child(_heading)
 
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 18)
@@ -73,27 +79,27 @@ func _build_ui() -> void:
 	# --- LEFT COLUMN: Cozy Settings & Navigation ---
 	var left_v := VBoxContainer.new()
 	left_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_v.add_theme_constant_override("separation", 9)
+	left_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	left_v.add_theme_constant_override("separation", 12)
 	cols.add_child(left_v)
 
-	var resume_btn := Button.new()
-	resume_btn.text = "♥  Resume Game  [Esc]"
-	resume_btn.custom_minimum_size = Vector2(0, 44)
-	CuteUI.style_jelly_button(resume_btn, Color(0.64, 0.96, 0.80), CuteUI.MINT_BORDER, 18, true, 20)
-	resume_btn.pressed.connect(func():
+	_resume = Button.new()
+	_resume.custom_minimum_size = Vector2(0, 44)
+	CuteUI.style_jelly_button(_resume, Art.TEAL, Color("459c97"), 18, true, 20)
+	_resume.pressed.connect(func():
 		get_tree().paused = false
 		resume_requested.emit()
 	)
-	left_v.add_child(resume_btn)
+	left_v.add_child(_resume)
 
 	_pixel_check = CheckButton.new()
-	_pixel_check.text = "Retro Pixel-Art Camera Shader"
+	_pixel_check.text = "Retro pixel filter"
 	CuteUI.style_cozy_check(_pixel_check, 14)
 	_pixel_check.toggled.connect(_on_any_setting_changed)
 	left_v.add_child(_pixel_check)
 
 	_bgm_check = CheckButton.new()
-	_bgm_check.text = "Room Music Soundtrack"
+	_bgm_check.text = "Background music"
 	CuteUI.style_cozy_check(_bgm_check, 14)
 	_bgm_check.toggled.connect(_on_any_setting_changed)
 	left_v.add_child(_bgm_check)
@@ -168,43 +174,61 @@ func _build_ui() -> void:
 	)
 	left_v.add_child(quit_btn)
 
-	# --- RIGHT COLUMN: Cozy Buttercream Controls Notebook ---
-	var ctrl_panel := PanelContainer.new()
-	ctrl_panel.custom_minimum_size = Vector2(390, 0)
-	ctrl_panel.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(CuteUI.BUTTER_BG, CuteUI.PEACH_BORDER, 24, 3, 6, 18, 14))
-	cols.add_child(ctrl_panel)
+	var page := PanelContainer.new()
+	page.custom_minimum_size.x = 380
+	page.add_theme_stylebox_override("panel",Art.box(Art.INK,Art.PLUM,20,3,21,16))
+	cols.add_child(page)
+	_guide = VBoxContainer.new()
+	_guide.add_theme_constant_override("separation",9)
+	_guide.alignment = BoxContainer.ALIGNMENT_CENTER
+	page.add_child(_guide)
 
-	var ctrl_v := VBoxContainer.new()
-	ctrl_v.add_theme_constant_override("separation", 8)
-	ctrl_panel.add_child(ctrl_v)
 
-	var ctrl_title := Label.new()
-	ctrl_title.text = "★ Controls Guide ★"
-	ctrl_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	CuteUI.apply_display_font(ctrl_title, 20, CuteUI.INK_GOLD)
-	ctrl_v.add_child(ctrl_title)
+func _section(title: String, rows: Array) -> void:
+	var nameplate := Label.new()
+	nameplate.text = title
+	CuteUI.apply_display_font(nameplate,18,Art.PINK)
+	_guide.add_child(nameplate)
+	for row in rows:
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation",12)
+		_guide.add_child(line)
+		var key := Label.new()
+		key.text = row[0]
+		key.custom_minimum_size.x = 104
+		key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		key.add_theme_stylebox_override("normal",Art.box(Color("54334f"),Art.PLUM,7,0,6,3))
+		CuteUI.apply_body_font(key,14,Art.GOLD)
+		line.add_child(key)
+		var action := Label.new()
+		action.text = row[1]
+		CuteUI.apply_body_font(action,14,Art.MILK)
+		line.add_child(action)
 
-	var ctrl_body := Label.new()
-	ctrl_body.text = (
-		"MOVEMENT\n"
-		+ "  [W A S D] — Walk    [Shift] — Sprint\n"
-		+ "  [Space] — Hop    [C / Ctrl] — Crouch (2×C Prone)\n\n"
-		+ "FINGER SORTING & PILES\n"
-		+ "  [Left-Click] — Pick up ANY candy you look at\n"
-		+ "    (Starts at 1 pc — upgrade to hold 2–8 assorted!)\n"
-		+ "  [Mouse Wheel] — Switch active candy in mixed hand\n"
-		+ "  [Left-Click on Jar] — Pour matching candy into Jar\n"
-		+ "  [Right-Click / F] — Put down active candy into a pile\n"
-		+ "  [R / Right-Click] — Scoop PURE same-type pile\n\n"
-		+ "JARS, RATS & BEDROOM\n"
-		+ "  [E] — Move Jar / Move Rat Drop Spot / Pat Rat\n"
-		+ "        Wall Phone / Window / TV / Frank\n"
-		+ "  [T] — Call Shop Hotline (555-SORT)\n"
-		+ "  [Tab] — Trinket Binder    [Q] — Candy Radar\n"
-		+ "  [Esc] — Pause & Controls"
-	)
-	CuteUI.apply_body_font(ctrl_body, 13, CuteUI.INK_DARK)
-	ctrl_v.add_child(ctrl_body)
+
+func _controls() -> void:
+	for child in _guide.get_children():
+		_guide.remove_child(child)
+		child.queue_free()
+	_section("Movement", [["W A S D","Walk"],["Shift","Sprint"],["Space","Jump"],["C / Ctrl","Crouch · double C for prone"]])
+	var actions := [["Tab","Open trinket binder"],["Esc","Pause or go back"]]
+	var room := get_parent().scene_file_path.get_file().get_basename()
+	match room:
+		"AquariumRoom":
+			_section("Aquarium", [["Left click","Swing net or deposit fish"],["Right click","Throw pellets"],["Scroll","Choose pellet type"],["W / Space","Climb up a ladder"],["S / C","Climb down a ladder"]])
+		"PotionRoom":
+			_section("Potion library", [["Left click","Pick up or pour a vial"],["Right click","Set down the right vial"],["Scroll","Swap hands"],["E","Pour from right to left"],["Z","Undo a pour"]])
+		"ButtonRoom":
+			_section("Button parlour", [["Left click","Pick up or jar buttons"],["Scroll","Switch button type"],["E","Interact or tip the tin"],["Q","Ping nearby buttons"]])
+		"CandyRoom":
+			_section("Candy sorting", [["Left click","Pick up or fill a jar"],["Scroll","Switch candy type"],["F / RMB","Put down a pile"],["R","Scoop a matching pile"],["E","Move a jar or pat a rat"],["Q","Ping nearby candy"]])
+		"Hallway":
+			_section("Sorting hallway", [["E / Click","Open a door or look closer"],["E","Knock on a locked door"]])
+		_:
+			_section("At home", [["E / Click","Interact or open a door"],["R","Lie down on the bed"],["E / Space","Stand up from bed"],["R","Rotate a held plush"],["Left click","Squeeze a rotating plush"]])
+	if room in ["CandyRoom","ButtonRoom","AquariumRoom","PotionRoom"]:
+		actions.push_front(["T","Call the shop"])
+	_section("Shortcuts",actions)
 
 
 func _build_color_vision(parent: VBoxContainer) -> void:
@@ -245,7 +269,7 @@ func _build_color_vision(parent: VBoxContainer) -> void:
 	_cv_desc = Label.new()
 	_cv_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_cv_desc.custom_minimum_size = Vector2(0, 30)
-	CuteUI.apply_body_font(_cv_desc, 11, CuteUI.INK_DARK)
+	CuteUI.apply_body_font(_cv_desc, 12, CuteUI.INK_DARK)
 	v.add_child(_cv_desc)
 
 	var str_row := HBoxContainer.new()
@@ -315,7 +339,10 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-func open_menu(in_room: bool, show_reset: bool = true) -> void:
+func open_menu(in_room: bool, show_reset: bool = true, from_title := false) -> void:
+	_heading.text = "Settings" if from_title else "Game paused"
+	_resume.text = "Back to menu   [Esc]" if from_title else "Resume   [Esc]"
+	_controls()
 	_open_frame = Engine.get_process_frames()
 	show_room_actions = in_room
 	_hallway_btn.visible = in_room
@@ -328,6 +355,7 @@ func open_menu(in_room: bool, show_reset: bool = true) -> void:
 	_refresh_color_vision()
 	visible = true
 	get_tree().paused = true
+	_resume.grab_focus()
 
 
 func _on_any_setting_changed(_val = null) -> void:

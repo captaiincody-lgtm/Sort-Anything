@@ -61,12 +61,11 @@ var _hud_layer: CanvasLayer
 var _prompt_panel: PanelContainer
 var _hud_prompt: Label
 var _hud_sub: Label
-var _doubloons_lbl: Label
-var _progress_lbl: Label
 var _basket_lbl: Label
 var _pellet_lbl: Label
 var _toast_panel: PanelContainer
-var _toast_label: Label
+const Ribbon := preload("res://scripts/ui/RibbonHUD.gd")
+var _ribbon := Ribbon.new()
 var _toast_timer: float = 0.0
 
 var _net_vm: Node3D
@@ -1295,104 +1294,15 @@ func _setup_ui() -> void:
 	_hud_layer = CanvasLayer.new()
 	_hud_layer.layer = 10
 	add_child(_hud_layer)
-	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud_layer.add_child(root)
-	root.add_child(CuteUI.make_cute_crosshair())
-
-	var tl := PanelContainer.new()
-	tl.position = Vector2(14, 14)
-	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tsb := StyleBoxFlat.new()
-	tsb.bg_color = Color(0.06, 0.18, 0.26, 0.86)
-	tsb.border_color = Color(0.24, 0.86, 0.94)
-	tsb.set_border_width_all(2); tsb.set_corner_radius_all(12)
-	tsb.content_margin_left = 10; tsb.content_margin_right = 12
-	tsb.content_margin_top = 5; tsb.content_margin_bottom = 5
-	tl.add_theme_stylebox_override("panel", tsb)
-	root.add_child(tl)
-
-	var tlh := HBoxContainer.new()
-	tlh.add_theme_constant_override("separation", 10)
-	tlh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tl.add_child(tlh)
-
-	if ResourceLoader.exists("res://assets/textures/ui/icon_doubloon.png"):
-		var ico := TextureRect.new()
-		ico.texture = load("res://assets/textures/ui/icon_doubloon.png")
-		ico.custom_minimum_size = Vector2(22, 22)
-		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tlh.add_child(ico)
-
-	_doubloons_lbl = Label.new()
-	CuteUI.apply_display_font(_doubloons_lbl, 14, Color(1.0, 0.90, 0.44))
-	tlh.add_child(_doubloons_lbl)
-
-	_progress_lbl = Label.new()
-	CuteUI.apply_body_font(_progress_lbl, 13, Color(0.76, 0.98, 1.0))
-	tlh.add_child(_progress_lbl)
-
-	var bot := CenterContainer.new()
-	bot.anchor_left = 0.0; bot.anchor_right = 1.0
-	bot.anchor_top = 1.0; bot.anchor_bottom = 1.0
-	bot.offset_top = -54; bot.offset_bottom = -12
-	bot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(bot)
-
-	var bp := PanelContainer.new()
-	bp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bp.add_theme_stylebox_override("panel", tsb.duplicate())
-	bot.add_child(bp)
-	var bh := HBoxContainer.new()
-	bh.add_theme_constant_override("separation", 16)
-	bp.add_child(bh)
-	_basket_lbl = Label.new()
-	CuteUI.apply_display_font(_basket_lbl, 13, Color(0.75, 1.0, 0.88))
-	bh.add_child(_basket_lbl)
-	_pellet_lbl = Label.new()
-	CuteUI.apply_body_font(_pellet_lbl, 12, Color(1.0, 0.92, 0.62))
-	bh.add_child(_pellet_lbl)
-
-	var pc := CenterContainer.new()
-	pc.anchor_left = 0.0; pc.anchor_right = 1.0
-	pc.anchor_top = 0.5; pc.anchor_bottom = 0.5
-	pc.offset_top = 24; pc.offset_bottom = 84
-	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(pc)
-	_prompt_panel = PanelContainer.new()
-	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_prompt_panel.add_theme_stylebox_override("panel", tsb.duplicate())
-	_prompt_panel.visible = false
-	pc.add_child(_prompt_panel)
-	var pv := VBoxContainer.new()
-	pv.alignment = BoxContainer.ALIGNMENT_CENTER
-	_prompt_panel.add_child(pv)
-	_hud_prompt = Label.new()
-	_hud_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	CuteUI.apply_display_font(_hud_prompt, 13, Color(0.95, 1.0, 1.0))
-	pv.add_child(_hud_prompt)
-	_hud_sub = Label.new()
-	_hud_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	CuteUI.apply_body_font(_hud_sub, 11, Color(0.75, 0.96, 1.0))
-	pv.add_child(_hud_sub)
-
-	var tc := CenterContainer.new()
-	tc.anchor_left = 0.0; tc.anchor_right = 1.0
-	tc.offset_top = 12; tc.offset_bottom = 48
-	tc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(tc)
-	_toast_panel = PanelContainer.new()
-	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toast_panel.add_theme_stylebox_override("panel", tsb.duplicate())
-	_toast_panel.visible = false
-	tc.add_child(_toast_panel)
-	_toast_label = Label.new()
-	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	CuteUI.apply_body_font(_toast_label, 12, Color(1.0, 0.98, 0.88))
-	_toast_panel.add_child(_toast_label)
+	_ribbon.mount(_hud_layer,"fish")
+	_prompt_panel = _ribbon.prompt
+	_hud_prompt = _ribbon.main
+	_hud_sub = _ribbon.sub
+	_toast_panel = _ribbon.toast
+	_basket_lbl = Ribbon.label(_ribbon.tray,16,_ribbon.accent,true)
+	_pellet_lbl = Ribbon.label(_ribbon.tray,15,Ribbon.Art.MILK)
+	_ribbon.tray.add_theme_constant_override("separation",20)
+	_ribbon.hand.show()
 
 	_binder_ui = TrinketBinderUI.new()
 	_binder_ui.binder_closed.connect(_close_modals)
@@ -1425,8 +1335,7 @@ func _setup_ui() -> void:
 
 
 func _show_toast(msg: String, dur: float = 2.8) -> void:
-	_toast_label.text = "✦ %s ✦" % msg
-	_toast_panel.visible = true
+	_ribbon.notify(msg)
 	_toast_timer = dur
 
 
@@ -1448,23 +1357,24 @@ func _on_upgrades_changed() -> void:
 
 func _update_hud_counters() -> void:
 	var sorted := 0
+	var filled := 0
 	for et in _exhibit_tanks:
+		if int(et["count"]) >= AquariumCatalog.FISH_PER_SPECIES:
+			filled += 1
 		sorted += int(et["count"])
 	var total := AquariumCatalog.FISH_SPECIES.size() * AquariumCatalog.FISH_PER_SPECIES
 	GameState.aquarium_sorted = sorted
 	GameState.aquarium_total = total
 	GameState.aquarium_progress_updated.emit(sorted, total)
 
-	if _doubloons_lbl:
-		_doubloons_lbl.text = "%d Doubloons" % GameState.aquarium_doubloons
-	if _progress_lbl:
-		_progress_lbl.text = "•  Fish Sorted: %d / %d  •  [T] Shop  •  [Tab] Binder" % [sorted, total]
+	_ribbon.balance(GameState.aquarium_doubloons)
+	_ribbon.progress(sorted,total,filled,_exhibit_tanks.size(),"tanks")
 	if _basket_lbl:
-		_basket_lbl.text = "Net Basket: %d/%d" % [_caught_fish.size(), GameState.get_aquarium_basket_cap()]
+		_basket_lbl.text = "Basket  %d / %d" % [_caught_fish.size(), GameState.get_aquarium_basket_cap()]
 	if _pellet_lbl:
 		var sp := AquariumCatalog.get_species(_selected_pellet_idx)
 		var cnt := GameState.get_pellet_count(str(sp["id"]))
-		_pellet_lbl.text = "Pellet [Scroll / RMB]: %s (%d)" % [str(sp["name"]), cnt]
+		_pellet_lbl.text = "[Scroll / RMB]  %s pellets  (%d)" % [str(sp["name"]), cnt]
 
 	if sorted >= total and total > 0 and not _room_completed_triggered:
 		_room_completed_triggered = true

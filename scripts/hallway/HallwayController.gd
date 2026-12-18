@@ -13,7 +13,8 @@ var _pixel_overlay: ColorRect
 var _hud_prompt: Label
 var _hud_sub: Label
 var _prompt_panel: PanelContainer
-var _toast_label: Label
+const Ribbon := preload("res://scripts/ui/RibbonHUD.gd")
+var _ribbon := Ribbon.new()
 var _toast_panel: PanelContainer
 var _toast_timer: float = 0.0
 var _is_paused: bool = false
@@ -273,88 +274,11 @@ func _setup_ui() -> void:
 	var hud := CanvasLayer.new()
 	hud.layer = 10
 	add_child(hud)
-	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(root)
-
-	# Top bubbly cozy cloud bar!
-	var header_center := CenterContainer.new()
-	header_center.anchor_left = 0.0
-	header_center.anchor_right = 1.0
-	header_center.offset_top = 14
-	header_center.offset_bottom = 68
-	header_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(header_center)
-
-	var header := PanelContainer.new()
-	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(CuteUI.CREAM_BG, CuteUI.PEACH_BORDER, 22, 3, 6, 22, 8))
-	header_center.add_child(header)
-
-	var hlbl := Label.new()
-	hlbl.text = "The Sorting Hallway    /    %d Coins    /    [WASD] Walk    [E / Click] Interact    [Esc] Menu" % GameState.sugar_coins
-	hlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hlbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	CuteUI.apply_body_font(hlbl, 14, CuteUI.INK_DARK)
-	header.add_child(hlbl)
-
-	var cross := CuteUI.make_cute_crosshair()
-	root.add_child(cross)
-
-	var prompt_center := CenterContainer.new()
-	prompt_center.anchor_left = 0.0
-	prompt_center.anchor_right = 1.0
-	prompt_center.anchor_top = 0.5
-	prompt_center.anchor_bottom = 0.5
-	prompt_center.offset_top = 20
-	prompt_center.offset_bottom = 104
-	prompt_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(prompt_center)
-
-	_prompt_panel = PanelContainer.new()
-	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_prompt_panel.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(CuteUI.CREAM_BG, CuteUI.PINK_BORDER, 20, 3, 5, 18, 7))
-	_prompt_panel.visible = false
-	prompt_center.add_child(_prompt_panel)
-
-	var pv := VBoxContainer.new()
-	pv.alignment = BoxContainer.ALIGNMENT_CENTER
-	pv.add_theme_constant_override("separation", 2)
-	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_prompt_panel.add_child(pv)
-
-	_hud_prompt = Label.new()
-	_hud_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hud_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	CuteUI.apply_display_font(_hud_prompt, 19, CuteUI.INK_DARK)
-	pv.add_child(_hud_prompt)
-
-	_hud_sub = Label.new()
-	_hud_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hud_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	CuteUI.apply_body_font(_hud_sub, 14, CuteUI.INK_ACCENT)
-	pv.add_child(_hud_sub)
-
-	var toast_center := CenterContainer.new()
-	toast_center.anchor_left = 0.0
-	toast_center.anchor_right = 1.0
-	toast_center.offset_top = 82
-	toast_center.offset_bottom = 138
-	toast_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(toast_center)
-
-	_toast_panel = PanelContainer.new()
-	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toast_panel.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(CuteUI.BUTTER_BG, CuteUI.PINK_BORDER, 22, 3, 6, 20, 8))
-	_toast_panel.visible = false
-	toast_center.add_child(_toast_panel)
-
-	_toast_label = Label.new()
-	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	CuteUI.apply_display_font(_toast_label, 17, CuteUI.INK_DARK)
-	_toast_panel.add_child(_toast_label)
+	_ribbon.mount(hud,"home")
+	_prompt_panel = _ribbon.prompt
+	_hud_prompt = _ribbon.main
+	_hud_sub = _ribbon.sub
+	_toast_panel = _ribbon.toast
 
 	_pause_ui = PauseSettingsUI.new()
 	_pause_ui.resume_requested.connect(_toggle_pause)
@@ -420,17 +344,8 @@ func _toggle_pause() -> void:
 		_pause_ui.visible = false
 
 
-func _show_toast(msg: String, dur: float, wrap: bool = false) -> void:
-	"""wrap=true for Alice's longer inspect thoughts (keeps them to a readable column)."""
-	_toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
-	_toast_label.custom_minimum_size = Vector2(560, 0) if wrap else Vector2.ZERO
-	if wrap:
-		CuteUI.apply_body_font(_toast_label, 15, CuteUI.INK_DARK)
-	else:
-		CuteUI.apply_display_font(_toast_label, 17, CuteUI.INK_DARK)
-	_toast_label.text = msg
-	_toast_panel.reset_size()
-	_toast_panel.visible = true
+func _show_toast(msg: String, dur: float, _wrap: bool = false) -> void:
+	_ribbon.notify(msg)
 	_toast_timer = dur
 
 

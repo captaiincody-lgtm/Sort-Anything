@@ -789,16 +789,8 @@ func _build_shrink_potion_hud() -> void:
 	_shrink_hud_panel.offset_top = -54
 	_shrink_hud_panel.offset_bottom = -14
 	_shrink_hud_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.18, 0.10, 0.28, 0.86)
-	sb.border_color = Color(0.80, 0.45, 1.0, 0.92)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(12)
-	sb.content_margin_left = 10
-	sb.content_margin_right = 12
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 4
-	_shrink_hud_panel.add_theme_stylebox_override("panel", sb)
+	const Ribbon = preload("res://scripts/ui/RibbonHUD.gd")
+	_shrink_hud_panel.add_theme_stylebox_override("panel", Ribbon.panel_style(Color("d7aeff"),12,6))
 	wrap.add_child(_shrink_hud_panel)
 
 	var hb := HBoxContainer.new()

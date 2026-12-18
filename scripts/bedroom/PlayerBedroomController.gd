@@ -72,7 +72,8 @@ var _prompt_panel: PanelContainer
 var _hud_prompt: Label
 var _hud_sub: Label
 var _toast_panel: PanelContainer
-var _toast_label: Label
+const Ribbon := preload("res://scripts/ui/RibbonHUD.gd")
+var _ribbon := Ribbon.new()
 var _toast_timer: float = 0.0
 
 var _trinket_shelf_root: Node3D
@@ -1249,85 +1250,11 @@ func _setup_ui() -> void:
 	_hud_layer = CanvasLayer.new()
 	_hud_layer.layer = 10
 	add_child(_hud_layer)
-	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud_layer.add_child(root)
-
-	var cross := CuteUI.make_cute_crosshair()
-	root.add_child(cross)
-
-	var prompt_center := CenterContainer.new()
-	prompt_center.anchor_left = 0.0
-	prompt_center.anchor_right = 1.0
-	prompt_center.anchor_top = 0.5
-	prompt_center.anchor_bottom = 0.5
-	prompt_center.offset_top = 24
-	prompt_center.offset_bottom = 76
-	prompt_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(prompt_center)
-
-	_prompt_panel = PanelContainer.new()
-	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var psb := StyleBoxFlat.new()
-	psb.bg_color = Color(1.0, 0.96, 0.98, 0.84)
-	psb.border_color = HOT_PINK
-	psb.set_border_width_all(2)
-	psb.set_corner_radius_all(12)
-	psb.content_margin_left = 10
-	psb.content_margin_right = 10
-	psb.content_margin_top = 3
-	psb.content_margin_bottom = 3
-	_prompt_panel.add_theme_stylebox_override("panel", psb)
-	_prompt_panel.visible = false
-	prompt_center.add_child(_prompt_panel)
-
-	var pv := VBoxContainer.new()
-	pv.alignment = BoxContainer.ALIGNMENT_CENTER
-	pv.add_theme_constant_override("separation", 1)
-	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_prompt_panel.add_child(pv)
-
-	_hud_prompt = Label.new()
-	_hud_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hud_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	CuteUI.apply_display_font(_hud_prompt, 13, CuteUI.INK_DARK)
-	pv.add_child(_hud_prompt)
-
-	_hud_sub = Label.new()
-	_hud_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hud_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	CuteUI.apply_body_font(_hud_sub, 11, CuteUI.INK_ACCENT)
-	pv.add_child(_hud_sub)
-
-	var toast_center := CenterContainer.new()
-	toast_center.anchor_left = 0.0
-	toast_center.anchor_right = 1.0
-	toast_center.offset_top = 12
-	toast_center.offset_bottom = 46
-	toast_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(toast_center)
-
-	_toast_panel = PanelContainer.new()
-	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tsb := StyleBoxFlat.new()
-	tsb.bg_color = Color(1.0, 0.96, 0.88, 0.88)
-	tsb.border_color = HOT_PINK
-	tsb.set_border_width_all(2)
-	tsb.set_corner_radius_all(14)
-	tsb.content_margin_left = 12
-	tsb.content_margin_right = 12
-	tsb.content_margin_top = 4
-	tsb.content_margin_bottom = 4
-	_toast_panel.add_theme_stylebox_override("panel", tsb)
-	_toast_panel.visible = false
-	toast_center.add_child(_toast_panel)
-
-	_toast_label = Label.new()
-	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	CuteUI.apply_body_font(_toast_label, 12, CuteUI.INK_DARK)
-	_toast_panel.add_child(_toast_label)
+	_ribbon.mount(_hud_layer,"bedroom")
+	_prompt_panel = _ribbon.prompt
+	_hud_prompt = _ribbon.main
+	_hud_sub = _ribbon.sub
+	_toast_panel = _ribbon.toast
 
 	# Cozy Start Menu UI!
 	_start_menu = StartMenuUI.new()
@@ -1491,7 +1418,7 @@ func _on_start_load_game() -> void:
 
 func _on_title_settings() -> void:
 	_ui_open = true
-	_pause_ui.open_menu(false)
+	_pause_ui.open_menu(false, false, true)
 
 
 func _close_modals() -> void:
@@ -1777,8 +1704,7 @@ func _update_working_mirror() -> void:
 
 
 func _show_toast(msg: String, dur: float = 2.8) -> void:
-	_toast_label.text = "✦ %s ✦" % msg
-	_toast_panel.visible = true
+	_ribbon.notify(msg)
 	_toast_timer = dur
 
 

@@ -248,24 +248,28 @@ static func make_cute_crosshair() -> Panel:
 	dot.anchor_right = 0.5
 	dot.anchor_top = 0.5
 	dot.anchor_bottom = 0.5
-	dot.offset_left = -7
-	dot.offset_right = 7
-	dot.offset_top = -7
-	dot.offset_bottom = 7
+	dot.offset_left = -6
+	dot.offset_right = 6
+	dot.offset_top = -6
+	dot.offset_bottom = 6
 	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_crosshair_accent(dot, Color(1.0, 0.74, 0.88))
 	return dot
 
 
 static func set_crosshair_accent(dot: Panel, accent: Color) -> void:
-	var sb := StyleBoxFlat.new()
+	var sb := dot.get_theme_stylebox("panel") as StyleBoxFlat if dot.has_theme_stylebox_override("panel") else null
+	if sb and sb.border_color == accent:
+		return
+	if not sb:
+		sb = StyleBoxFlat.new()
+		dot.add_theme_stylebox_override("panel",sb)
 	sb.bg_color = Color(1.0, 0.98, 0.96, 0.94)
 	sb.border_color = accent
-	sb.set_border_width_all(3)
+	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(99)
-	sb.shadow_color = Color(0.28, 0.10, 0.24, 0.35)
-	sb.shadow_size = 4
-	dot.add_theme_stylebox_override("panel", sb)
+	sb.shadow_color = Color("190e28d9")
+	sb.shadow_size = 3
 
 
 static func attach_bouncy_hover(ctrl: Control) -> void:
