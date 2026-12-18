@@ -4,24 +4,40 @@ extends Node3D
 ## Room 3: THE GRAND MERMAID AQUARIUM GALLERY!
 ##  - Spacious, open central sea-marble gallery hall decorated with sculpted Mermaid Statues,
 ##    Giant Mother-of-Pearl Clamshells, Golden Seashell Wall Sconces, and Mermaid Crest Medallions!
-##  - Panoramic 2.5-Story Giant Main Aquarium (~8.15m tall x 15.2m wide) spanning the North back wall,
-##    with realistic 3D rolling wavy water, caustic sandbed, 14 rising bubble columns, towering kelp & coral reefs!
-##  - Twin Exterior & Interior Climbable Ladders + automatic top-rim vaulting so Alice climbs up easily,
-##    dives in with a delightful multi-ring water splash, swims with her full-body breaststroke animation,
-##    climbs out effortlessly (never gets stuck!), and drips water droplets for ~5 seconds after exiting!
+##  - Main aquarium (15.2m wide, 9.35m deep) from a cavern two stories below the floor up to 2.5 stories
+##    above it: a reef shelf behind the glass, then a rocky underwater cave with coral pillars.
+##  - Catwalks with springy diving boards; ladders with collision you climb hand-over-hand and step off at
+##    the top; top-rim vaulting; splash, hands-free flutter-kick swimming and a ~5s drip after climbing out.
 ##  - 10 sculpted, painted 3D fish species (500 fish total) with S-wave tail undulation & 3D Boids schooling AI,
 ##    sorted into 10 crystal-clear wavy-water Wall Exhibit Aquariums + Doubloon Bait & Dive Shop ([T] / [E])!
 
 signal exit_to_hallway_requested()
 
-# 2.5-Story Panoramic Back-Wall Main Aquarium bounds (North end of the grand 22m x 22m x 10.6m hall!)
+# Main aquarium: 15.2m wide, 9.35m deep, from a cavern floor two stories BELOW the gallery
+# up to 2.5 stories above it (~3x the old tank). A sandy reef shelf sits behind the front glass,
+# then the floor drops away into a rocky underwater cave with coral pillars.
 const TANK_MIN_X := -7.60
 const TANK_MAX_X :=  7.60
-const TANK_MIN_Z := -10.45
+const TANK_MIN_Z := -13.60
 const TANK_MAX_Z := -4.25
-const TANK_FLOOR_Y := 0.22
+const TANK_FLOOR_Y := -7.00       # deep cavern floor
 const TANK_WATER_Y := 7.82
 const TANK_WALL_TOP_Y := 8.16
+const SHELF_Y := 0.22             # reef shelf top (the old tank floor height)
+const SHELF_BACK_Z := -6.70       # where the shelf drops off into the cave
+const SHELF_UNDER_Y := -1.10      # underside of the shelf (cave roof below it)
+const ROOM_NORTH_Z := -14.00      # gallery back wall (pushed back for the deeper tank)
+const ROOM_CEIL_Y := 14.30        # ceiling raised a full story
+const CATWALK_TOP_Y := TANK_WALL_TOP_Y + 0.08
+const CATWALK_FRONT_Z := -3.90    # catwalks end here; the outside ladders hang off this edge
+const BOARD_Z := -9.10            # diving boards jut in from both catwalks
+# Coral-covered rock pillars rising from the cavern floor: (x, z, radius, height)
+const PILLARS := [Vector4(-2.20, -10.60, 1.05, 10.6), Vector4(3.70, -11.70, 0.80, 5.2)]
+# Half-buried buttresses along the cave walls and boulders on the floor (same layout).
+const BUTTRESSES := [Vector4(-7.5, -11.8, 1.1, 6.2), Vector4(-7.6, -8.6, 0.8, 4.0), Vector4(7.5, -10.2, 1.2, 5.5),
+	Vector4(7.6, -6.4, 0.9, 3.2), Vector4(-4.4, -13.6, 1.3, 7.6), Vector4(2.8, -13.7, 1.0, 9.2), Vector4(6.4, -13.5, 0.9, 4.6)]
+const BOULDERS := [Vector4(-6.3, -12.6, 1.35, 2.6), Vector4(6.2, -8.4, 1.1, 1.7), Vector4(5.9, -12.9, 1.25, 3.4),
+	Vector4(-6.5, -7.9, 0.9, 1.3), Vector4(0.9, -13.0, 1.0, 1.9)]
 
 const WATER_SHADER_PATH := "res://assets/shaders/aquarium_water.gdshader"
 const CAUSTICS_SHADER_PATH := "res://assets/shaders/aquarium_caustics.gdshader"
@@ -78,6 +94,14 @@ var _drip_sfx_cd: float = 0.0
 var _was_in_water: bool = false
 var _bubble_sfx_cd: float = 2.6
 var _ladder_zones: Array[Dictionary] = []
+var _active_ladder: Dictionary = {}
+var _frame_mat: StandardMaterial3D
+var _gold_mat: StandardMaterial3D
+var _boards: Array[Dictionary] = []
+var _net_stow := 0.0
+var _rock_columns: Array[Vector4] = [] # (x, z, avoid radius, top y) for fish
+var _air_time := 0.0
+
 const Gallery := preload("res://scripts/aquarium_room/TideGallery.gd")
 var _gallery: Gallery
 
@@ -128,7 +152,7 @@ func _ready() -> void:
 	_sync_pixel_shader()
 	_on_upgrades_changed()
 	_update_hud_counters()
-	_show_toast("Welcome to the Mermaid Aquarium Gallery! Climb either side ladder to dive into the 2.5-story reef! [LMB] Net • [RMB] Pellets • [T] Phone Shop", 5.8)
+	_show_toast("Welcome to the Mermaid Aquarium Gallery! Climb a ladder to the catwalks and dive into the reef cave! [LMB] Net • [RMB] Pellets • [T] Phone Shop", 5.8)
 
 
 func _setup_environment() -> void:
@@ -201,15 +225,26 @@ func _build_grand_mermaid_gallery_hall() -> void:
 	ceil_mat.albedo_color = Color(0.06, 0.13, 0.22)
 	ceil_mat.roughness = 0.82
 
-	# Grand 22.0m x 22.0m x 10.6m Vaulted Ocean Hall!
-	_make_static_box(Vector3(22.4, 0.24, 22.4), Vector3(0.0, -0.12, 0.0), floor_mat)
-	_make_static_box(Vector3(22.4, 0.24, 22.4), Vector3(0.0, 10.72, 0.0), ceil_mat)
-	_make_static_box(Vector3(22.4, 10.8, 0.24), Vector3(0.0, 5.35, -11.0), wall_mat) # North back wall
-	CaveShop.install(self, CaveShop.Kind.REEF, Vector3(3.95,0,10.88), 22.4, 10.75, wall_mat)
-	_make_static_box(Vector3(0.24, 10.8, 22.4), Vector3(-11.0, 5.35, 0.0), wall_mat) # West exhibit wall
-	_make_static_box(Vector3(0.24, 10.8, 22.4), Vector3( 11.0, 5.35, 0.0), wall_mat) # East exhibit wall
+	# Vaulted ocean hall, 22m wide, 25m deep, 14.3m tall. The floor leaves a hole for the tank,
+	# which goes two stories down into the cavern.
+	var south := 11.2
+	var north := ROOM_NORTH_Z - 0.2
+	var front := TANK_MAX_Z - 0.07
+	_make_static_box(Vector3(22.4, 0.24, south - front), Vector3(0.0, -0.12, (south + front) * 0.5), floor_mat)
+	for side in [-1.0, 1.0]:
+		var inner := absf(TANK_MAX_X) + 0.07
+		_make_static_box(Vector3(11.2 - inner, 0.24, front - north), Vector3(side * (inner + 11.2) * 0.5, -0.12, (front + north) * 0.5), floor_mat)
+	var depth := south - north
+	var mid_z := (south + north) * 0.5
+	_make_static_box(Vector3(22.4, 0.24, depth), Vector3(0.0, ROOM_CEIL_Y + 0.12, mid_z), ceil_mat)
+	_make_static_box(Vector3(22.4, ROOM_CEIL_Y + 0.1, 0.24), Vector3(0.0, ROOM_CEIL_Y * 0.5, ROOM_NORTH_Z - 0.12), wall_mat) # North back wall
+	CaveShop.install(self, CaveShop.Kind.REEF, Vector3(3.95,0,10.88), 22.4, ROOM_CEIL_Y + 0.03, wall_mat)
+	_make_static_box(Vector3(0.24, ROOM_CEIL_Y + 0.1, depth), Vector3(-11.0, ROOM_CEIL_Y * 0.5, mid_z), wall_mat) # West exhibit wall
+	_make_static_box(Vector3(0.24, ROOM_CEIL_Y + 0.1, depth), Vector3( 11.0, ROOM_CEIL_Y * 0.5, mid_z), wall_mat) # East exhibit wall
 
 	_gallery = Gallery.new()
+	_gallery.ceil_y = ROOM_CEIL_Y
+	_gallery.north_z = ROOM_NORTH_Z
 	add_child(_gallery)
 
 	# --- MERMAID-THEMED GALLERY DECORATIONS (framing the perimeter so the middle stays wide open!) ---
@@ -301,68 +336,56 @@ func _spawn_bubble_emitter(pos: Vector3, amt: int = 28, radius: float = 0.18, li
 	add_child(p)
 
 
-func _build_ladder_visual_and_zone(center_x: float, rung_z: float, y_bottom: float, y_top: float, climb_fwd: Vector3, label_text: String, zone_z_offset: float) -> void:
-	var ladder_root := Node3D.new()
-	ladder_root.position = Vector3(center_x, y_bottom, rung_z)
-	add_child(ladder_root)
-	_gallery.ladder(ladder_root, y_top-y_bottom, climb_fwd, label_text)
-	_ladder_zones.append({
-		"x": center_x,
-		"z": rung_z + zone_z_offset,
-		"half_x": 0.75,
-		"half_z": 0.72,
-		"y_min": y_bottom - 0.1,
-		"y_max": y_top + 0.22,
-		"fwd": climb_fwd.normalized(),
-	})
+func _make_collider(size: Vector3, pos: Vector3) -> StaticBody3D:
+	var sb := StaticBody3D.new()
+	sb.position = pos
+	var col := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = size
+	col.shape = bs
+	sb.add_child(col)
+	add_child(sb)
+	return sb
+
+
+func _panel_basis(normal: Vector3) -> Basis:
+	var up := Vector3.UP if absf(normal.y) < 0.9 else Vector3(0, 0, -1)
+	var x := up.cross(normal).normalized()
+	return Basis(x, normal.cross(x).normalized(), normal)
 
 
 func _build_giant_back_wall_aquarium_and_ladders() -> void:
-	"""Builds the monumental 2.5-Story (~8.16m tall x 15.2m wide x 6.2m deep) Main Aquarium along the North back wall,
-	with clear subtly-blue wavy water, caustic sandbed, 2 exterior climbable ladders to the top diving catwalks,
-	AND 3 interior exit ladders inside the tank!"""
-	var cx := (TANK_MIN_X + TANK_MAX_X) * 0.5 # 0.0
-	var cz := (TANK_MIN_Z + TANK_MAX_Z) * 0.5 # -7.35
-	var tw := TANK_MAX_X - TANK_MIN_X         # 15.20m
-	var td := TANK_MAX_Z - TANK_MIN_Z         # 6.20m
-	var th := TANK_WALL_TOP_Y                 # 8.16m (~2.55 stories!)
+	"""The big tank: glass above the gallery floor, a sandy reef shelf behind the front glass, and
+	below it a rocky underwater cave two stories deep with coral pillars. Catwalks with springy
+	diving boards run along both sides; ladders hang off the catwalk ends and inside the tank."""
+	var cx := (TANK_MIN_X + TANK_MAX_X) * 0.5
+	var cz := (TANK_MIN_Z + TANK_MAX_Z) * 0.5
+	var tw := TANK_MAX_X - TANK_MIN_X
+	var td := TANK_MAX_Z - TANK_MIN_Z
+	var th := TANK_WALL_TOP_Y
 
 	var sand_mat := _make_caustic_sand_mat(0.54)
 	var frame_mat := StandardMaterial3D.new()
 	frame_mat.albedo_color = Color(0.12, 0.30, 0.40)
 	frame_mat.roughness = 0.30
 	frame_mat.metallic = 0.52
-
 	var gold_frame := StandardMaterial3D.new()
 	gold_frame.albedo_color = Color(0.88, 0.74, 0.42)
 	gold_frame.roughness = 0.26
 	gold_frame.metallic = 0.78
-
-	# Crystal-clear subtly-blue outer aquarium glass!
 	var clear_glass := StandardMaterial3D.new()
 	clear_glass.albedo_color = Color(0.11, 0.3, 0.46, 0.052)
 	clear_glass.roughness = 0.04
 	clear_glass.metallic = 0.08
-	clear_glass.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 	clear_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_frame_mat = frame_mat
+	_gold_mat = gold_frame
 
-	# Base plinth & sunlit caustic sandbed floor inside the 2.5-story tank
-	_make_static_box(Vector3(tw + 0.48, 0.22, td + 0.48), Vector3(cx, 0.11, cz), frame_mat)
-	var sand_mi := MeshInstance3D.new()
-	var spm := PlaneMesh.new()
-	spm.size = Vector2(tw - 0.08, td - 0.08)
-	spm.material = sand_mat
-	sand_mi.mesh = spm
-	sand_mi.position = Vector3(cx, TANK_FLOOR_Y + 0.01, cz)
-	add_child(sand_mi)
-
-	# 4 Structural Glass Walls (8.16m tall!)
-	_make_static_box(Vector3(tw + 0.20, th, 0.14), Vector3(cx, th * 0.5, TANK_MIN_Z), clear_glass) # North
-	_make_static_box(Vector3(tw + 0.20, th, 0.14), Vector3(cx, th * 0.5, TANK_MAX_Z), clear_glass) # South panoramic front!
-	_make_static_box(Vector3(0.14, th, td + 0.20), Vector3(TANK_MIN_X, th * 0.5, cz), clear_glass) # West
-	_make_static_box(Vector3(0.14, th, td + 0.20), Vector3(TANK_MAX_X, th * 0.5, cz), clear_glass) # East
-
-	# Subtle architectural vertical sea-bronze mullions along the 2.5-story front window + top crown molding
+	# --- Glass shell above the gallery floor (front + both sides) on a bronze sill ---
+	_make_static_box(Vector3(tw + 0.48, 0.22, 0.34), Vector3(cx, 0.11, TANK_MAX_Z + 0.03), frame_mat)
+	_make_static_box(Vector3(tw + 0.20, th, 0.14), Vector3(cx, th * 0.5, TANK_MAX_Z), clear_glass)
+	for side in [-1.0, 1.0]:
+		_make_static_box(Vector3(0.14, th, td + 0.20), Vector3(side * TANK_MAX_X, th * 0.5, cz), clear_glass)
 	for mx in [TANK_MIN_X, -3.8, 0.0, 3.8, TANK_MAX_X]:
 		var mul := MeshInstance3D.new()
 		var mbm := BoxMesh.new()
@@ -373,80 +396,298 @@ func _build_giant_back_wall_aquarium_and_ladders() -> void:
 		add_child(mul)
 	_make_static_box(Vector3(tw + 0.42, 0.18, 0.28), Vector3(cx, th + 0.05, TANK_MAX_Z), gold_frame)
 
-	# Subtly-blue shimmering vertical water volume sheen inside the front & side glass walls
 	var front_water_wall := MeshInstance3D.new()
 	var fwm := QuadMesh.new()
-	fwm.size = Vector2(tw - 0.12, TANK_WATER_Y - TANK_FLOOR_Y)
+	fwm.size = Vector2(tw - 0.12, TANK_WATER_Y - SHELF_Y)
 	fwm.material = _make_water_shader_mat(false, Vector2(tw * 0.5, td * 0.5), 0.0, 0.039, 0.12)
 	front_water_wall.mesh = fwm
-	front_water_wall.position = Vector3(cx, (TANK_WATER_Y + TANK_FLOOR_Y) * 0.5, TANK_MAX_Z - 0.09)
+	front_water_wall.position = Vector3(cx, (TANK_WATER_Y + SHELF_Y) * 0.5, TANK_MAX_Z - 0.09)
 	add_child(front_water_wall)
 
-	# Realistic 3D Wavy Water Surface Plane at Y = TANK_WATER_Y (7.82m — 2.5 stories up!)
 	var wsurf := MeshInstance3D.new()
 	var wpm := PlaneMesh.new()
 	wpm.size = Vector2(tw - 0.14, td - 0.14)
 	wpm.subdivide_width = 56
-	wpm.subdivide_depth = 28
+	wpm.subdivide_depth = 36
 	wpm.material = _make_water_shader_mat(true, Vector2(tw * 0.5 - 0.07, td * 0.5 - 0.07), 0.085, 0.22, 0.38)
 	wsurf.mesh = wpm
 	wsurf.position = Vector3(cx, TANK_WATER_Y, cz)
 	add_child(wsurf)
 
-	# Deep Volumetric Aqua Interior Tank Lights (multi-story reef illumination!)
-	for ly in [2.2, 5.2, 7.4]:
+	# --- Reef shelf behind the front glass (sand on top, rock underneath) ---
+	var shelf_d := TANK_MAX_Z - SHELF_BACK_Z
+	var shelf_z := (TANK_MAX_Z + SHELF_BACK_Z) * 0.5
+	_make_collider(Vector3(tw, SHELF_Y - SHELF_UNDER_Y, shelf_d), Vector3(cx, (SHELF_Y + SHELF_UNDER_Y) * 0.5, shelf_z))
+	var sand_mi := MeshInstance3D.new()
+	var spm := PlaneMesh.new()
+	spm.size = Vector2(tw - 0.08, shelf_d - 0.02)
+	spm.material = sand_mat
+	sand_mi.mesh = spm
+	sand_mi.position = Vector3(cx, SHELF_Y + 0.01, shelf_z)
+	add_child(sand_mi)
+
+	# --- The cavern: rock walls below the gallery floor, a cliff at the back, rock floor ---
+	var cave := Node3D.new()
+	cave.name = "Cavern"
+	add_child(cave)
+	var low_h := 0.25 - TANK_FLOOR_Y + 0.2
+	var low_y := (0.25 + TANK_FLOOR_Y - 0.2) * 0.5
+	for side in [-1.0, 1.0]:
+		var n := Vector3(-side, 0, 0)
+		CaveRock.panel(cave, "SideWall%d" % int(side), Transform3D(_panel_basis(n), Vector3(side * TANK_MAX_X, low_y, cz)), Vector2(td, low_h), 1.0, 11 + int(side), 0.36)
+		_make_collider(Vector3(0.4, low_h, td + 0.6), Vector3(side * (TANK_MAX_X + 0.25), low_y, cz))
+	var under_h := SHELF_UNDER_Y - TANK_FLOOR_Y + 0.3
+	CaveRock.panel(cave, "UnderShelfWall", Transform3D(_panel_basis(Vector3(0, 0, -1)), Vector3(cx, (SHELF_UNDER_Y + TANK_FLOOR_Y) * 0.5, TANK_MAX_Z)), Vector2(tw, under_h), 0.9, 21, 0.36)
+	_make_collider(Vector3(tw + 0.6, low_h, 0.4), Vector3(cx, low_y, TANK_MAX_Z + 0.25))
+	var back_top := th + 0.9
+	var back_h := back_top - TANK_FLOOR_Y + 0.2
+	CaveRock.panel(cave, "BackCliff", Transform3D(_panel_basis(Vector3(0, 0, 1)), Vector3(cx, (back_top + TANK_FLOOR_Y - 0.2) * 0.5, TANK_MIN_Z)), Vector2(tw + 0.3, back_h), 1.2, 31, 0.4)
+	_make_collider(Vector3(tw + 0.6, back_h, 0.4), Vector3(cx, (back_top + TANK_FLOOR_Y - 0.2) * 0.5, TANK_MIN_Z - 0.25))
+	CaveRock.panel(cave, "CaveFloor", Transform3D(_panel_basis(Vector3.UP), Vector3(cx, TANK_FLOOR_Y, cz)), Vector2(tw + 0.2, td + 0.2), 0.45, 41, 0.45)
+	_make_collider(Vector3(tw + 0.6, 0.4, td + 0.6), Vector3(cx, TANK_FLOOR_Y - 0.2, cz))
+	CaveRock.panel(cave, "ShelfDropOff", Transform3D(_panel_basis(Vector3(0, 0, -1)), Vector3(cx, (SHELF_Y + SHELF_UNDER_Y) * 0.5 - 0.12, SHELF_BACK_Z)), Vector2(tw, SHELF_Y - SHELF_UNDER_Y + 0.42), 0.38, 51, 0.3)
+	CaveRock.panel(cave, "ShelfUnderside", Transform3D(_panel_basis(Vector3.DOWN), Vector3(cx, SHELF_UNDER_Y, shelf_z)), Vector2(tw, shelf_d), 0.7, 61, 0.32)
+	for i in PILLARS.size():
+		var pil: Vector4 = PILLARS[i]
+		CaveRock.pillar(cave, "CoralPillar%d" % i, Vector3(pil.x, TANK_FLOOR_Y - 0.2, pil.y), pil.w + 0.2, pil.z, 71 + i)
+	# Half-buried rock buttresses break up the cave walls.
+	for rb in BUTTRESSES:
+		CaveRock.pillar(cave, "Buttress", Vector3(rb.x, TANK_FLOOR_Y - 0.2, rb.y), rb.w, rb.z, int(rb.x * 7.0 - rb.y * 3.0))
+	for b in BOULDERS:
+		CaveRock.pillar(cave, "Boulder", Vector3(b.x, TANK_FLOOR_Y - 0.2, b.y), b.w, b.z, int(b.x * 10.0 + b.y))
+
+	# Light falls off into the deep: brighter reef lights above, dim teal and violet glows below.
+	for ly in [2.4, 5.4]:
 		for lx in [-4.6, 0.0, 4.6]:
 			var tl := OmniLight3D.new()
 			tl.position = Vector3(lx, ly, cz)
 			tl.light_color = Color(0.46, 0.90, 1.0)
-			tl.light_energy = .41
-			tl.omni_range = 8.5
+			tl.light_energy = 0.45
+			tl.omni_range = 9.0
 			add_child(tl)
+	for spec in [[Vector3(-4.8, -2.6, -9.8), Color(0.30, 0.85, 0.95)], [Vector3(4.6, -3.2, -9.0), Color(0.55, 0.45, 1.0)],
+			[Vector3(-0.6, -5.6, -12.0), Color(0.25, 0.75, 0.85)], [Vector3(0.0, -4.0, -5.6), Color(0.40, 0.95, 0.80)],
+			[Vector3(-2.2, 4.2, -10.6), Color(1.0, 0.62, 0.78)]]:
+		var gl := OmniLight3D.new()
+		gl.position = spec[0]
+		gl.light_color = spec[1]
+		gl.light_energy = 0.75
+		gl.omni_range = 7.5
+		add_child(gl)
 
-	# --- TOP DIVING CATWALK DECKS & TWIN EXTERIOR + INTERIOR LADDERS (East & West sides!) ---
-	# East & West Side Catwalks at Y = 8.16m + Diving Boards jutting out over the water!
-	_make_static_box(Vector3(1.55, 0.16, td + 1.35), Vector3(TANK_MAX_X + 0.78, th, cz + 0.55), frame_mat)
-	_make_static_box(Vector3(1.55, 0.16, td + 1.35), Vector3(TANK_MIN_X - 0.78, th, cz + 0.55), frame_mat)
-	# Outer safety handrails on top catwalks (leaving inner tank side & ladder entry completely open!)
-	_make_static_box(Vector3(0.10, 1.05, td + 0.4), Vector3(TANK_MAX_X + 1.48, th + 0.55, cz + 0.1), gold_frame)
-	_make_static_box(Vector3(0.10, 1.05, td + 0.4), Vector3(TANK_MIN_X - 1.48, th + 0.55, cz + 0.1), gold_frame)
-	# Twin springy Diving Boards extending 1.4m out over the crystal water!
-	_make_static_box(Vector3(1.90, 0.12, 0.85), Vector3(TANK_MAX_X - 0.85, th + 0.06, -6.2), gold_frame)
-	_make_static_box(Vector3(1.90, 0.12, 0.85), Vector3(TANK_MIN_X + 0.85, th + 0.06, -6.2), gold_frame)
+	_rock_columns.clear()
+	for list in [PILLARS, BUTTRESSES, BOULDERS]:
+		for c in list:
+			var v: Vector4 = c
+			_rock_columns.append(Vector4(v.x, v.y, v.z * 1.6 + 0.55, TANK_FLOOR_Y + v.w + 0.4))
+	_build_catwalks_boards_and_ladders()
 
-	# 2 Exterior Climbable Ladders (East x=+8.38 & West x=-8.38, South face z=-3.55) to climb 2.5 stories onto the top catwalks!
-	_build_ladder_visual_and_zone(TANK_MAX_X + 0.78, TANK_MAX_Z + 0.68, 0.0, th + 0.12, Vector3(0, 0, -1), "CLIMB TO\nDIVE DECK", 0.44)
-	_build_ladder_visual_and_zone(TANK_MIN_X - 0.78, TANK_MAX_Z + 0.68, 0.0, th + 0.12, Vector3(0, 0, -1), "CLIMB TO\nDIVE DECK", 0.44)
-
-	# 2 Interior Illuminated Exit Ladders INSIDE the tank (East & West side walls at z=-5.15) so Alice climbs right out onto the catwalks!
-	_build_ladder_visual_and_zone(TANK_MAX_X - 0.14, -5.15, TANK_FLOOR_Y, th + 0.18, Vector3(1, 0, 0), "CLIMB\nOUT", -0.02)
-	# Adjust interior East/West ladder trigger zones inward along X so swimming up against the rungs catches smoothly!
-	_ladder_zones[_ladder_zones.size() - 1]["x"] = TANK_MAX_X - 0.52
-	_ladder_zones[_ladder_zones.size() - 1]["z"] = -5.15
-	_ladder_zones[_ladder_zones.size() - 1]["half_x"] = 0.68
-	_ladder_zones[_ladder_zones.size() - 1]["half_z"] = 0.78
-
-	_build_ladder_visual_and_zone(TANK_MIN_X + 0.14, -5.15, TANK_FLOOR_Y, th + 0.18, Vector3(-1, 0, 0), "CLIMB\nOUT", -0.02)
-	_ladder_zones[_ladder_zones.size() - 1]["x"] = TANK_MIN_X + 0.52
-	_ladder_zones[_ladder_zones.size() - 1]["z"] = -5.15
-	_ladder_zones[_ladder_zones.size() - 1]["half_x"] = 0.68
-	_ladder_zones[_ladder_zones.size() - 1]["half_z"] = 0.78
-
-	# Front exit faces into the tank.
-	_build_ladder_visual_and_zone(5.40, TANK_MAX_Z - 0.14, TANK_FLOOR_Y, th + 0.18, Vector3(0, 0, 1), "CLIMB\nOUT", -0.44)
-
-	var garden := preload("res://scripts/aquarium_room/Grotto.gd").new()
-	garden.name = "PearlGrotto"
-	add_child(garden)
-	garden.populate()
+	# Reef decor: the old reef now carpets the cavern floor; the shelf and pillars get their own.
+	var deep := preload("res://scripts/aquarium_room/Grotto.gd").new()
+	deep.name = "PearlGrotto"
+	deep.position = Vector3(0.0, TANK_FLOOR_Y - Grotto.BASE + 0.12, -3.05)
+	for pil in PILLARS:
+		deep.avoid.append(Vector3(pil.x, pil.y + 3.05, (pil as Vector4).z + 0.35))
+	add_child(deep)
+	deep.populate(false)
+	var reef := preload("res://scripts/aquarium_room/Grotto.gd").new()
+	reef.name = "ShelfAndPillarReef"
+	add_child(reef)
+	reef.populate_cavern(Rect2(TANK_MIN_X + 0.4, SHELF_BACK_Z + 0.3, tw - 0.8, shelf_d - 0.5), SHELF_Y + 0.01, PILLARS, TANK_FLOOR_Y, [Vector2(TANK_MIN_X + 0.2, -5.6), Vector2(TANK_MAX_X - 0.2, -5.6)])
 	for vent in [
-		Vector3(-2.286,1.033,-6.81),Vector3(4.911,4.627,-8.583),Vector3(-5.189,5.19,-9.),
-		Vector3(2.745,1.218,-6.033),Vector3(-6.62,.633,-7.48),Vector3(6.55,.613,-7.25),
-		Vector3(-3.39,.788,-9.2),Vector3(1.861,.617,-9.14),Vector3(-.612,.612,-9.25),
-		Vector3(-5.807,1.019,-6.397),Vector3(3.907,.73,-6.357),Vector3(.976,.713,-7.7),
-		Vector3(-1.557,.77,-7.099),Vector3(6.14,5.127,-9.27)
+		Vector3(-4.5, SHELF_Y, -5.3), Vector3(3.6, SHELF_Y, -5.9), Vector3(-1.2, SHELF_Y, -6.2),
+		Vector3(-4.2, TANK_FLOOR_Y + 0.4, -9.2), Vector3(1.6, TANK_FLOOR_Y + 0.4, -8.4),
+		Vector3(-3.4, TANK_FLOOR_Y + 0.4, -12.6), Vector3(4.6, TANK_FLOOR_Y + 0.4, -10.4),
+		Vector3(-0.2, TANK_FLOOR_Y + 0.4, -11.4), Vector3(6.4, TANK_FLOOR_Y + 0.4, -6.0),
 	]:
-		_spawn_bubble_emitter(vent,23,.106,(TANK_WATER_Y-vent.y)/.93,.032,TANK_WATER_Y)
+		_spawn_bubble_emitter(vent, 23, .106, (TANK_WATER_Y - vent.y) / .93, .032, TANK_WATER_Y)
+
+
+func _build_catwalks_boards_and_ladders() -> void:
+	var th := TANK_WALL_TOP_Y
+	var back := TANK_MIN_Z - 0.2
+	var length := CATWALK_FRONT_Z - back
+	var mid := (CATWALK_FRONT_Z + back) * 0.5
+	var deck_x := TANK_MAX_X + 0.78
+	for side in [-1.0, 1.0]:
+		_make_static_box(Vector3(1.55, 0.16, length), Vector3(side * deck_x, th, mid), _frame_mat)
+		# outer handrail + a front rail with a gap where the ladder comes up
+		_make_static_box(Vector3(0.10, 1.05, length), Vector3(side * (TANK_MAX_X + 1.50), th + 0.6, mid), _gold_mat)
+		for seg in [Vector2(TANK_MAX_X + 0.02, deck_x - 0.38), Vector2(deck_x + 0.38, TANK_MAX_X + 1.55)]:
+			_make_static_box(Vector3(seg.y - seg.x, 1.05, 0.08), Vector3(side * (seg.x + seg.y) * 0.5, th + 0.6, CATWALK_FRONT_Z + 0.04), _gold_mat)
+		_make_static_box(Vector3(1.55, 1.05, 0.08), Vector3(side * deck_x, th + 0.6, back + 0.04), _gold_mat)
+		# under-deck support struts down to the gallery floor
+		for z in [back + 0.4, mid, CATWALK_FRONT_Z - 0.4]:
+			var strut := MeshInstance3D.new()
+			var sm := BoxMesh.new()
+			sm.size = Vector3(0.14, th - 0.1, 0.14)
+			sm.material = _frame_mat
+			strut.mesh = sm
+			strut.position = Vector3(side * (TANK_MAX_X + 1.42), (th - 0.1) * 0.5, z)
+			add_child(strut)
+		_build_diving_board(side)
+		# Outside ladder hangs off the front edge of the catwalk: climb facing the tank, step onto the deck.
+		_add_ladder(Vector3(side * deck_x, 0.0, CATWALK_FRONT_Z + 0.07), Vector3(0, 0, -1), 0.0, CATWALK_TOP_Y, "CLIMB TO\nDIVE DECK")
+		# Inside ladder on the shelf, against the side glass: climb out over the rim onto the catwalk.
+		_add_ladder(Vector3(side * (TANK_MAX_X - 0.13), 0.0, -5.6), Vector3(side, 0, 0), SHELF_Y, CATWALK_TOP_Y, "CLIMB\nOUT")
+
+
+func _add_ladder(base: Vector3, fwd: Vector3, y_bottom: float, y_top: float, caption: String) -> void:
+	"""A climbable ladder whose rails stand on the plane through `base`; the climber faces `fwd`
+	and steps off onto whatever is past the top (catwalk deck / tank rim)."""
+	var root := Node3D.new()
+	root.position = Vector3(base.x, y_bottom, base.z)
+	add_child(root)
+	var height := y_top + 0.04 - y_bottom
+	_gallery.ladder(root, height, fwd, caption)
+	var body := StaticBody3D.new()
+	body.name = "LadderBody"
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(0.70, y_top - y_bottom, 0.10)
+	cs.shape = bs
+	body.add_child(cs)
+	body.position = Vector3(base.x, (y_top + y_bottom) * 0.5, base.z)
+	body.rotation.y = atan2(-fwd.x, -fwd.z)
+	add_child(body)
+	var f := Vector3(fwd.x, 0, fwd.z).normalized()
+	_ladder_zones.append({
+		"anchor": Vector3(base.x, 0.0, base.z),
+		"fwd": f,
+		"right": f.cross(Vector3.UP).normalized(),
+		"y_min": y_bottom,
+		"y_max": y_top,
+		"rung": 0.30 * height / 8.28,
+	})
+
+
+func _build_diving_board(side: float) -> void:
+	"""A springy board bolted to the catwalk, reaching 2.3m out over the water."""
+	# The collider stays put (stable footing); only the visible plank flexes and wobbles.
+	var anchor_x := side * (TANK_MAX_X + 0.55)
+	var board_len := 2.85
+	var board_w := 0.62
+	var body := StaticBody3D.new()
+	body.name = "DivingBoard%s" % ("East" if side > 0 else "West")
+	body.position = Vector3(anchor_x, CATWALK_TOP_Y + 0.07, BOARD_Z)
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(board_len, 0.10, board_w)
+	cs.shape = bs
+	cs.position = Vector3(-side * board_len * 0.5, 0.0, 0.0)
+	body.add_child(cs)
+	add_child(body)
+	var pivot := Node3D.new()
+	pivot.name = "Flex"
+	pivot.position = body.position
+	add_child(pivot)
+	var plank := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(board_len, 0.09, board_w)
+	var board_mat := StandardMaterial3D.new()
+	board_mat.albedo_color = Color(0.20, 0.62, 0.66)
+	board_mat.roughness = 0.45
+	pm.material = board_mat
+	plank.mesh = pm
+	plank.position = cs.position
+	pivot.add_child(plank)
+	var grip := MeshInstance3D.new()
+	var gm := BoxMesh.new()
+	gm.size = Vector3(board_len - 0.5, 0.012, board_w - 0.12)
+	var grip_mat := StandardMaterial3D.new()
+	grip_mat.albedo_color = Color(0.93, 0.80, 0.52)
+	grip_mat.roughness = 0.9
+	gm.material = grip_mat
+	grip.mesh = gm
+	grip.position = Vector3(-side * (board_len * 0.5 + 0.2), 0.05, 0.0)
+	pivot.add_child(grip)
+	# bolted clamp + fulcrum roller on the deck
+	var clamp := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(0.36, 0.12, board_w + 0.12)
+	cm.material = _gold_mat
+	clamp.mesh = cm
+	clamp.position = Vector3(anchor_x + side * 0.05, CATWALK_TOP_Y + 0.06, BOARD_Z)
+	add_child(clamp)
+	var roller := MeshInstance3D.new()
+	var rm := CylinderMesh.new()
+	rm.top_radius = 0.06
+	rm.bottom_radius = 0.06
+	rm.height = board_w + 0.1
+	rm.material = _gold_mat
+	roller.mesh = rm
+	roller.rotation.x = PI * 0.5
+	roller.position = Vector3(side * (TANK_MAX_X - 0.02), CATWALK_TOP_Y - 0.02, BOARD_Z)
+	add_child(roller)
+	_boards.append({
+		"pivot": pivot, "side": side, "len": board_len, "half_w": board_w * 0.5,
+		"angle": 0.0, "spin": 0.0, "charge": 0.0, "on": false, "air_vy": 0.0, "creak_cd": 0.0,
+	})
+
+
+func _board_under_player(b: Dictionary) -> float:
+	"""0..1 position along the board if Alice is standing on it, else -1."""
+	var p := _player.global_position
+	var pv: Node3D = b["pivot"]
+	var along := (pv.global_position.x - p.x) * float(b["side"])
+	if along < 0.0 or along > float(b["len"]) + 0.2:
+		return -1.0
+	if absf(p.z - BOARD_Z) > float(b["half_w"]) + 0.2:
+		return -1.0
+	if absf(p.y - (pv.global_position.y + 0.05)) > 0.35:
+		return -1.0
+	return clampf(along / float(b["len"]), 0.0, 1.0)
+
+
+func _update_diving_boards(delta: float) -> void:
+	var air_before := _air_time
+	_air_time = 0.0 if _player.is_on_floor() else _air_time + delta
+	for b in _boards:
+		var u := _board_under_player(b)
+		var standing := u >= 0.0 and _player.is_on_floor()
+		var was_on: bool = b["on"]
+		b["creak_cd"] = maxf(0.0, float(b["creak_cd"]) - delta)
+		if standing and not was_on:
+			var impact := maxf(0.0, -float(b["air_vy"]))
+			if impact > 2.6 and u > 0.45 and air_before > 0.2:
+				# Landing on the end of the board bounces you back up, a little higher each time.
+				b["charge"] = minf(1.0, float(b["charge"]) + 0.34)
+				b["spin"] = float(b["spin"]) + impact * 0.09 * u
+				_player.velocity.y = impact * 0.72 + 1.2 * float(b["charge"])
+				b["bounced"] = true
+				SoundManager.play_sfx("diving_board_boing", lerpf(0.9, 1.25, float(b["charge"])), -4.0)
+			elif float(b["creak_cd"]) <= 0.0:
+				SoundManager.play_sfx("diving_board_creak", randf_range(0.9, 1.1), -9.0)
+				b["creak_cd"] = 0.6
+				b["spin"] = float(b["spin"]) + 0.25 * u
+		elif was_on and not standing and _player.velocity.y > 1.0 and (not bool(b.get("bounced", false)) or Input.is_action_pressed("jump")):
+			# Take-off: jump from the board (or hold jump as you bounce) and it launches her,
+			# higher after a few bounces.
+			b["bounced"] = false
+			var launch := float(_player.jump_velocity) * (1.55 + 0.55 * float(b["charge"])) * lerpf(0.75, 1.0, clampf(u if u >= 0.0 else 1.0, 0.0, 1.0))
+			_player.velocity.y = maxf(_player.velocity.y, launch)
+			_player.air_push = Vector3(-float(b["side"]) * 1.8, 0.0, 0.0)
+			_player.air_push_t = 0.9
+			b["spin"] = float(b["spin"]) - 1.6
+			SoundManager.play_sfx("diving_board_boing", lerpf(0.95, 1.2, float(b["charge"])), -2.0)
+			b["charge"] = 0.0
+		if not standing and not was_on:
+			pass
+		elif was_on and not standing:
+			b["bounced"] = false
+		if not standing and _player.is_on_floor():
+			b["charge"] = 0.0
+		b["on"] = standing
+		b["air_vy"] = _player.velocity.y if not _player.is_on_floor() else 0.0
+		# Damped spring: sags under her weight, wobbles after every bounce.
+		var rest := 0.07 * u if standing else 0.0
+		var ang := float(b["angle"])
+		var spin := float(b["spin"])
+		spin += (-(ang - rest) * 150.0 - spin * 5.5) * delta
+		ang = clampf(ang + spin * delta, -0.16, 0.2)
+		b["angle"] = ang
+		b["spin"] = spin
+		(b["pivot"] as Node3D).rotation.z = ang * float(b["side"])
 
 
 func _build_ten_crystal_exhibit_aquariums() -> void:
@@ -719,6 +960,7 @@ func _spawn_schooling_fish() -> void:
 				clampf(pref_y + _rng.randf_range(-1.2, 1.2), lo.y, hi.y),
 				_rng.randf_range(lo.z + 0.5, hi.z - 0.5)
 			)
+			anchor = _open_water(anchor)
 			_fish_schools.append({
 				"species_idx": s_idx, "pref_y": pref_y, "goal": anchor,
 				"goal_t": _rng.randf_range(0.5, 4.0), "center": anchor, "avg_vel": Vector3.ZERO, "n": 0,
@@ -726,7 +968,7 @@ func _spawn_schooling_fish() -> void:
 		for k in range(n_loose):
 			var school := first_school + (k % n_schools)
 			var anchor: Vector3 = _fish_schools[school]["goal"]
-			var pos := (anchor + Vector3(_rng.randf_range(-1.1, 1.1), _rng.randf_range(-0.6, 0.6), _rng.randf_range(-0.8, 0.8))).clamp(lo, hi)
+			var pos := _open_water((anchor + Vector3(_rng.randf_range(-1.1, 1.1), _rng.randf_range(-0.6, 0.6), _rng.randf_range(-0.8, 0.8))).clamp(lo, hi))
 			var init_vel := Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-0.2, 0.2), _rng.randf_range(-1.0, 1.0)).normalized() * float(sp["speed"])
 			var fi := _fish_list.size()
 			_f_pos.append(pos)
@@ -859,6 +1101,7 @@ func _setup_player() -> void:
 	_player.initial_outfit = "mermaid_diver"
 	_player.default_floor_surface = "stone"
 	_player.position = Vector3(0.0, 0.1, 6.8)
+	_player.hide_fp_arms = true # the net is held up in first person: no swinging arms under it
 	add_child(_player)
 
 
@@ -1352,7 +1595,11 @@ func _advance_net(delta: float) -> void:
 		_net_weave.set_shader_parameter("drag", 0.)
 	_net_time = minf(_net_time + delta, NET_RESET)
 	var t := _net_time
+	# Lower the net out of view while both hands are on a ladder.
+	_net_stow = move_toward(_net_stow, 1.0 if _player.is_on_ladder else 0.0, delta * 3.5)
 	var rest := NET_REST + Vector3.UP * sin(Time.get_ticks_msec() * .003) * .008
+	rest += Vector3(0.12, -0.75, 0.15) * smoothstep(0.0, 1.0, _net_stow)
+	_net_vm.visible = _net_stow < 0.99
 	if t >= NET_RESET:
 		_net_vm.position = rest
 		_net_vm.rotation_degrees = NET_ANGLES
@@ -1403,6 +1650,8 @@ func _scoop_position(start: Vector3) -> Vector3:
 
 
 func _swing_net() -> void:
+	if _player.is_on_ladder:
+		return
 	_net_start = _net_vm.transform * NET_RIM
 	_net_start_angles = _net_vm.rotation_degrees
 	_net_time = 0.
@@ -1511,18 +1760,54 @@ func _deposit_into_exhibit(tank_idx: int) -> void:
 			_show_toast("No %s in your basket! Catch some from the 2.5-story Main Aquarium first!" % str(sp["name"]), 2.0)
 
 
+func _ladder_fit(lz: Dictionary, p: Vector3) -> Vector2:
+	"""(sideways offset, distance in front of the ladder plane) for Alice relative to a ladder."""
+	var rel := p - (lz["anchor"] as Vector3)
+	rel.y = 0.0
+	return Vector2(rel.dot(lz["right"]), -rel.dot(lz["fwd"]))
+
+
+func _update_ladder_grab(p: Vector3) -> void:
+	var iv := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var look := -_player.global_basis.z
+	look.y = 0.0
+	look = look.normalized()
+	var keep: Dictionary = {}
+	if not _active_ladder.is_empty():
+		var lz := _active_ladder
+		var fit := _ladder_fit(lz, p)
+		var above_top := p.y > float(lz["y_max"]) + 0.25
+		var stepped_over := fit.y < -0.2 and p.y > float(lz["y_max"]) - 0.4
+		var backed_off := fit.y > 0.95 or absf(fit.x) > 0.6
+		var climbed_down := _player.is_on_floor() and p.y < float(lz["y_min"]) + 0.15 and iv.y > 0.2
+		if not (above_top or stepped_over or backed_off or climbed_down or p.y < float(lz["y_min"]) - 0.3):
+			keep = lz
+	if keep.is_empty():
+		for lz in _ladder_zones:
+			var fit := _ladder_fit(lz, p)
+			if absf(fit.x) > 0.45 or fit.y < -0.1 or fit.y > 0.8:
+				continue
+			if p.y < float(lz["y_min"]) - 0.2 or p.y > float(lz["y_max"]) - 0.3:
+				continue
+			var facing := look.dot(lz["fwd"]) > 0.35
+			if facing and (iv.y < -0.3 or Input.is_action_pressed("jump")):
+				keep = lz
+				break
+	_active_ladder = keep
+	_player.is_on_ladder = not keep.is_empty()
+	if _player.is_on_ladder:
+		_player.ladder_forward = keep["fwd"]
+		_player.ladder_anchor = keep["anchor"]
+		_player.ladder_bottom_y = keep["y_min"]
+		_player.ladder_top_y = keep["y_max"]
+		_player.ladder_rung = keep["rung"]
+
+
 func _update_ladders_water_and_drip(delta: float) -> void:
 	var p := _player.global_position
 
-	# 1. Check exterior & interior climbable ladder zones!
-	var active_ladder: Dictionary = {}
-	for lz in _ladder_zones:
-		if absf(p.x - float(lz["x"])) <= float(lz["half_x"]) and absf(p.z - float(lz["z"])) <= float(lz["half_z"]) and p.y >= float(lz["y_min"]) and p.y <= float(lz["y_max"]):
-			active_ladder = lz
-			break
-	_player.is_on_ladder = not active_ladder.is_empty()
-	if _player.is_on_ladder:
-		_player.ladder_forward = active_ladder["fwd"]
+	# 1. Ladders: grab one by walking into it (or pressing Space) while facing it.
+	_update_ladder_grab(p)
 
 	# 2. Check if Alice is inside the 2.5-story Main Aquarium water!
 	var in_tank_xz := (p.x > TANK_MIN_X + 0.08 and p.x < TANK_MAX_X - 0.08 and p.z > TANK_MIN_Z + 0.08 and p.z < TANK_MAX_Z - 0.08)
@@ -1534,6 +1819,8 @@ func _update_ladders_water_and_drip(delta: float) -> void:
 		_player.is_underwater = in_water
 		_underwater_tint.visible = in_water
 		_trigger_water_splash(p, impact_spd, in_water)
+		if in_water and impact_spd > 8.0:
+			SoundManager.play_sfx("dive_splash_big", randf_range(0.92, 1.06), -1.0)
 		if in_water:
 			# Stop post-swim drip while submerged!
 			_alice_drip_timer = 0.0
@@ -1545,7 +1832,11 @@ func _update_ladders_water_and_drip(delta: float) -> void:
 			_drip_sfx_cd = 0.22
 			_alice_drip_particles.emitting = true
 			_view_drip_particles.emitting = true
-	elif in_water:
+	if in_water:
+		# The cave gets darker and bluer the deeper she swims.
+		var deep := clampf((SHELF_Y - _player.camera.global_position.y) / (SHELF_Y - TANK_FLOOR_Y), 0.0, 1.0)
+		_underwater_tint.color = Color(0.06, 0.44, 0.68, 0.22).lerp(Color(0.015, 0.10, 0.26, 0.48), deep)
+	if in_water and in_water == _was_in_water:
 		_bubble_sfx_cd -= delta
 		if _bubble_sfx_cd <= 0.0:
 			_bubble_sfx_cd = randf_range(2.0, 4.2)
@@ -1555,17 +1846,20 @@ func _update_ladders_water_and_drip(delta: float) -> void:
 		# When swimming near the water surface (y > TANK_WATER_Y - 1.15) near ANY rim of the tank and pressing Space (Jump),
 		# vault Alice smoothly out onto the nearest catwalk or front gallery deck so she can NEVER get stuck!
 		if p.y > TANK_WATER_Y - 1.15 and not _is_paused and not _ui_open and Input.is_action_pressed("jump"):
+			var deck_z := clampf(p.z, TANK_MIN_Z + 0.4, CATWALK_FRONT_Z - 0.4)
+			if absf(deck_z - BOARD_Z) < 0.8:
+				deck_z = BOARD_Z + (0.9 if p.z > BOARD_Z else -0.9)
 			if p.x > TANK_MAX_X - 1.35:
-				_player.global_position = Vector3(TANK_MAX_X + 0.68, TANK_WALL_TOP_Y + 0.14, clampf(p.z, TANK_MIN_Z + 0.8, TANK_MAX_Z - 0.2))
+				_player.global_position = Vector3(TANK_MAX_X + 0.78, CATWALK_TOP_Y + 0.08, deck_z)
 				_player.velocity = Vector3(1.2, 1.5, 0.0)
 			elif p.x < TANK_MIN_X + 1.35:
-				_player.global_position = Vector3(TANK_MIN_X - 0.68, TANK_WALL_TOP_Y + 0.14, clampf(p.z, TANK_MIN_Z + 0.8, TANK_MAX_Z - 0.2))
+				_player.global_position = Vector3(TANK_MIN_X - 0.78, CATWALK_TOP_Y + 0.08, deck_z)
 				_player.velocity = Vector3(-1.2, 1.5, 0.0)
 			elif p.z > TANK_MAX_Z - 1.25:
-				# Vault cleanly over the front crown molding -> land safely or grab exterior ladder/catwalk!
-				var side_x := (TANK_MAX_X + 0.68) if p.x >= 0.0 else (TANK_MIN_X - 0.68)
-				_player.global_position = Vector3(side_x, TANK_WALL_TOP_Y + 0.14, TANK_MAX_Z - 0.45)
-				_player.velocity = Vector3(0.0, 1.4, 0.6)
+				# Vault over the front rim onto the nearer catwalk.
+				var side_x := (TANK_MAX_X + 0.78) if p.x >= 0.0 else (TANK_MIN_X - 0.78)
+				_player.global_position = Vector3(side_x, CATWALK_TOP_Y + 0.08, CATWALK_FRONT_Z - 0.6)
+				_player.velocity = Vector3(0.0, 1.4, 0.0)
 				_show_toast("Climbed out onto the top diving catwalk!", 2.0)
 
 	# 4. Update ~5-Second Post-Swim Water Drip FX & Droplet Plink Audio!
@@ -1631,11 +1925,11 @@ func _update_boids_fish_ai(delta: float) -> void:
 		sc["goal_t"] = float(sc["goal_t"]) - delta
 		if float(sc["goal_t"]) <= 0.0 or (sc["center"] as Vector3).distance_to(sc["goal"]) < 1.2:
 			sc["goal_t"] = _rng.randf_range(4.0, 9.0)
-			sc["goal"] = Vector3(
+			sc["goal"] = _open_water(Vector3(
 				_rng.randf_range(TANK_MIN_X + 1.4, TANK_MAX_X - 1.4),
 				clampf(float(sc["pref_y"]) + _rng.randf_range(-1.9, 1.9), TANK_FLOOR_Y + 0.9, TANK_WATER_Y - 0.8),
 				_rng.randf_range(TANK_MIN_Z + 1.2, TANK_MAX_Z - 1.2)
-			)
+			))
 
 	# 2. Separation via a uniform grid (linked lists in packed arrays). Half the fish refresh per frame.
 	var cs := SEP_CELL
@@ -1750,6 +2044,27 @@ func _update_boids_fish_ai(delta: float) -> void:
 			steer += away / ad * ((FISH_SHY_RADIUS - ad) * 6.0)
 			cur_mult = maxf(cur_mult, 1.35)
 
+		# Rock: the reef shelf slab and the pillars / buttresses / boulders.
+		if pos.z > SHELF_BACK_Z - 0.7 and pos.y > SHELF_UNDER_Y - 0.7 and pos.y < SHELF_Y + 0.6:
+			var up_d := SHELF_Y + 0.6 - pos.y
+			var down_d := pos.y - (SHELF_UNDER_Y - 0.7)
+			var back_d := pos.z - (SHELF_BACK_Z - 0.7)
+			if back_d < minf(up_d, down_d):
+				steer.z -= back_d * 6.0
+			elif up_d < down_d:
+				steer.y += up_d * 6.0
+			else:
+				steer.y -= down_d * 6.0
+		for ob in _rock_columns:
+			if pos.y > ob.w:
+				continue
+			var off := Vector2(pos.x - ob.x, pos.z - ob.y)
+			var dist := off.length()
+			if dist < ob.z and dist > 0.001:
+				var push := off / dist * (ob.z - dist) * 5.0
+				steer.x += push.x
+				steer.z += push.y
+
 		# Soft tank-wall & surface/floor avoidance
 		if pos.x < TANK_MIN_X + margin:
 			steer.x += (TANK_MIN_X + margin - pos.x) * 4.2
@@ -1772,6 +2087,17 @@ func _update_boids_fish_ai(delta: float) -> void:
 		if spd < target_spd * 0.55:
 			vel = vel / spd * (target_spd * 0.55) if spd > 0.03 else Vector3(0, 0, -target_spd)
 		pos = (pos + vel * delta).clamp(lo, hi)
+		# never inside rock
+		if pos.z > SHELF_BACK_Z - 0.25 and pos.y > SHELF_UNDER_Y - 0.25 and pos.y < SHELF_Y + 0.25:
+			pos.y = SHELF_Y + 0.25 if pos.y > (SHELF_Y + SHELF_UNDER_Y) * 0.5 else SHELF_UNDER_Y - 0.25
+		for ob in _rock_columns:
+			if pos.y < ob.w:
+				var off := Vector2(pos.x - ob.x, pos.z - ob.y)
+				var core := ob.z * 0.62
+				if off.length() < core:
+					off = (off.normalized() if off.length() > 0.001 else Vector2.RIGHT) * core
+					pos.x = ob.x + off.x
+					pos.z = ob.y + off.y
 		_f_pos[i] = pos
 		_f_vel[i] = vel
 
@@ -1796,6 +2122,20 @@ func _update_boids_fish_ai(delta: float) -> void:
 	_write_fish_buffers()
 
 
+func _open_water(v: Vector3) -> Vector3:
+	"""Nudge a point out of the reef shelf and the rock columns."""
+	if v.z > SHELF_BACK_Z - 0.6 and v.y > SHELF_UNDER_Y - 0.6 and v.y < SHELF_Y + 0.7:
+		v.y = SHELF_Y + 0.8 if v.y > (SHELF_Y + SHELF_UNDER_Y) * 0.5 else SHELF_UNDER_Y - 0.8
+	for ob in _rock_columns:
+		if v.y < ob.w:
+			var off := Vector2(v.x - ob.x, v.z - ob.y)
+			if off.length() < ob.z:
+				off = (off.normalized() if off.length() > 0.001 else Vector2.RIGHT) * (ob.z + 0.1)
+				v.x = clampf(ob.x + off.x, TANK_MIN_X + 0.6, TANK_MAX_X - 0.6)
+				v.z = clampf(ob.y + off.y, TANK_MIN_Z + 0.6, TANK_MAX_Z - 0.6)
+	return v
+
+
 func fish_world_position(i: int) -> Vector3:
 	return global_transform * _f_pos[i]
 
@@ -1807,6 +2147,7 @@ func _process(delta: float) -> void:
 			_toast_panel.visible = false
 
 	_update_ladders_water_and_drip(delta)
+	_update_diving_boards(delta)
 
 	# Update sinking fish pellets
 	var pi := _active_pellets.size() - 1

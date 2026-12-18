@@ -31,7 +31,23 @@ var is_prone: bool = false
 var is_shrunk: bool = false
 var is_underwater: bool = false
 var is_on_ladder: bool = false
+## Rooms set this while a held tool (the aquarium net) owns the first-person view: no swinging arms.
+var hide_fp_arms: bool = false
+## A horizontal shove that lasts while airborne (diving board launches).
+var air_push: Vector3 = Vector3.ZERO
+var air_push_t: float = 0.0
+var _prone_wall_blocked := false
 var ladder_forward: Vector3 = Vector3.FORWARD
+## Set by the room while climbing: a point on the ladder plane, its rung spacing and its ends.
+var ladder_anchor: Vector3 = Vector3.ZERO
+var ladder_bottom_y: float = 0.0
+var ladder_top_y: float = 0.0
+var ladder_rung: float = 0.30
+var _climb_phase := 0.0
+var _climb_rung := -1
+var _climb_turn_t := 0.0
+var _was_climbing := false
+const LADDER_STAND_OFF := 0.36 # capsule centre distance from the rails while climbing
 var swim_speed_mult: float = 1.0
 var _standing_capsule_h: float = 1.58
 var _shrink_scale: float = 1.0
@@ -855,6 +871,60 @@ func _has_headroom(needed_height: float) -> bool:
 	return true
 
 
+const OVERHEAD_MARGIN := 0.10 # keeps the near plane clear of furniture whose mesh sits a little below its collider
+
+
+func _overhead_clearance(local_eye: Vector3) -> float:
+	"""Highest world Y the first-person eye may reach at (and just ahead of) the eye position."""
+	var space := get_world_3d().direct_space_state
+	var eye := global_transform * local_eye
+	var fwd := -global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized() * 0.22
+	var limit := INF
+	for off in [Vector3.ZERO, fwd]:
+		var from := Vector3(eye.x + off.x, global_position.y + 0.06, eye.z + off.z)
+		var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.UP * 0.9)
+		q.exclude = [get_rid()]
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty():
+			limit = minf(limit, (hit["position"] as Vector3).y - OVERHEAD_MARGIN)
+	return maxf(limit, global_position.y + 0.14)
+
+
+func _pull_back_from_walls(local_eye: Vector3) -> Vector3:
+	"""The prone eye sits ahead of the capsule; slide it back if a wall / headboard is in the way."""
+	var space := get_world_3d().direct_space_state
+	var from := global_transform * Vector3(0.0, local_eye.y, 0.0)
+	var to := global_transform * Vector3(local_eye.x, local_eye.y, local_eye.z - OVERHEAD_MARGIN)
+	var q := PhysicsRayQueryParameters3D.create(from, to)
+	q.exclude = [get_rid()]
+	var hit := space.intersect_ray(q)
+	if hit.is_empty():
+		return local_eye
+	var back := (global_transform.affine_inverse() * (hit["position"] as Vector3)).z + OVERHEAD_MARGIN
+	return Vector3(local_eye.x, local_eye.y, minf(back, 0.0) if back > local_eye.z else local_eye.z)
+
+
+func _ladder_grips() -> Dictionary:
+	"""World-space hand & foot targets on the ladder for the climbing pose: diagonal pairs
+	(left hand + right foot, then right hand + left foot) reach up in turn."""
+	var fwd := Vector3(ladder_forward.x, 0.0, ladder_forward.z).normalized()
+	var right := fwd.cross(Vector3.UP).normalized()
+	var plane := ladder_anchor
+	var feet := global_position.y
+	var on_plane := Vector3(plane.x, 0.0, plane.z)
+	var s := sin(_climb_phase)
+	var hand_y := feet + 1.40
+	var top := ladder_top_y + 0.55
+	return {
+		"hand_l": on_plane - fwd * 0.04 - right * 0.27 + Vector3.UP * minf(top, hand_y + 0.16 * s),
+		"hand_r": on_plane - fwd * 0.04 + right * 0.27 + Vector3.UP * minf(top, hand_y - 0.16 * s),
+		"foot_l": on_plane - fwd * 0.13 - right * 0.13 + Vector3.UP * (feet + 0.14 + 0.26 * maxf(0.0, -s)),
+		"foot_r": on_plane - fwd * 0.13 + right * 0.13 + Vector3.UP * (feet + 0.14 + 0.26 * maxf(0.0, s)),
+	}
+
+
 func _physics_process(delta: float) -> void:
 	if _shrink_hud_panel:
 		_shrink_hud_panel.visible = GameState.shrink_potion_unlocked and not title_screen_mode
@@ -919,7 +989,12 @@ func _physics_process(delta: float) -> void:
 	var scale_move_mult := lerpf(0.28, 1.0, size_blend)
 
 	if is_on_ladder and not seated_static:
-		# Smooth climbable 3D ladder movement (W / Space climbs up, S / C climbs down, A/D steps off sideways!)
+		# Hand-over-hand ladder climbing: held against the rails, moving in rung-by-rung pulls.
+		var fwd := Vector3(ladder_forward.x, 0.0, ladder_forward.z).normalized()
+		var right := fwd.cross(Vector3.UP).normalized()
+		if not _was_climbing:
+			_climb_turn_t = 0.35
+			_climb_rung = -1
 		var climb_v := Vector3.ZERO
 		if not input_locked and not inspect_lock:
 			var iv := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -928,12 +1003,33 @@ func _physics_process(delta: float) -> void:
 				up_in = 1.0
 			elif Input.is_action_pressed("crouch"):
 				up_in = -1.0
-			var side_dir := (transform.basis * Vector3(iv.x, 0.0, 0.0))
-			var fwd_push := ladder_forward * maxf(0.0, -iv.y) * 1.35
-			var back_step := -ladder_forward * maxf(0.0, iv.y) * (1.8 if is_on_floor() else 0.35)
-			var climb_spd := (3.65 if Input.is_action_pressed("sprint") else 2.75) * scale_move_mult
-			climb_v = Vector3(0.0, up_in * climb_spd, 0.0) + side_dir * 2.2 * scale_move_mult + fwd_push + back_step
-		velocity = velocity.lerp(climb_v, clampf(delta * 12.0, 0.0, 1.0))
+			var spd := (2.75 if Input.is_action_pressed("sprint") else 2.05) * scale_move_mult
+			_climb_phase += up_in * spd * delta / maxf(0.1, ladder_rung) * PI
+			var surge := 0.45 + 1.1 * pow(sin(_climb_phase), 2.0) # pull, reach, pull...
+			var feet := global_position.y
+			var rel := global_position - ladder_anchor
+			rel.y = 0.0
+			var side_off := rel.dot(right)
+			var depth := -rel.dot(fwd)
+			climb_v.y = up_in * spd * surge
+			if feet > ladder_top_y - 0.45 and up_in > 0.0:
+				# Over the top: step forward onto the deck / over the rim.
+				climb_v = fwd * 2.3 + Vector3.UP * maxf(1.4, climb_v.y)
+			else:
+				var want_depth := LADDER_STAND_OFF
+				climb_v += fwd * clampf((depth - want_depth) * 9.0, -2.0, 2.0)
+				climb_v += right * (clampf(-side_off * 7.0, -1.5, 1.5) + iv.x * 1.8 * scale_move_mult)
+				if is_on_floor() and up_in < 0.0:
+					climb_v = -fwd * 1.6
+			var rung_i := int(floor((feet - ladder_bottom_y) / maxf(0.1, ladder_rung)))
+			if _climb_rung >= 0 and rung_i != _climb_rung and absf(up_in) > 0.1:
+				SoundManager.play_sfx("ladder_rung_%d" % (absi(rung_i) % 3), randf_range(0.92, 1.1), -11.0)
+			_climb_rung = rung_i
+		velocity = velocity.lerp(climb_v, clampf(delta * 14.0, 0.0, 1.0))
+		# Turn to face the ladder as she grabs it.
+		if _climb_turn_t > 0.0:
+			_climb_turn_t -= delta
+			rotation.y = lerp_angle(rotation.y, atan2(-fwd.x, -fwd.z), clampf(delta * 9.0, 0.0, 1.0))
 	elif is_underwater and not seated_static:
 		# Cozy 3D underwater swimming with gentle buoyancy!
 		var swim_v := Vector3.ZERO
@@ -986,6 +1082,16 @@ func _physics_process(delta: float) -> void:
 		var accel_rate := 5.5 if scooting_chair else (9.5 if is_prone else 14.0)
 		velocity.x = lerpf(velocity.x, move_dir.x * speed, clampf(delta * accel_rate, 0.0, 1.0))
 		velocity.z = lerpf(velocity.z, move_dir.z * speed, clampf(delta * accel_rate, 0.0, 1.0))
+		if air_push_t > 0.0:
+			air_push_t -= delta
+			if is_on_floor() and velocity.y <= 0.0:
+				air_push_t = 0.0
+			else:
+				var along := Vector3(velocity.x, 0.0, velocity.z).dot(air_push.normalized())
+				if along < air_push.length():
+					var add := air_push.normalized() * (air_push.length() - along)
+					velocity.x += add.x
+					velocity.z += add.z
 	elif not is_underwater and not is_on_ladder:
 		velocity.x = lerpf(velocity.x, 0.0, clampf(delta * 12.0, 0.0, 1.0))
 		velocity.z = lerpf(velocity.z, 0.0, clampf(delta * 12.0, 0.0, 1.0))
@@ -1000,6 +1106,7 @@ func _physics_process(delta: float) -> void:
 		_capsule.height = maxf(target_h, target_r * 2.02)
 		_col_shape.position.y = _capsule.height * 0.5
 
+	_was_climbing = is_on_ladder
 	if not seated_static:
 		move_and_slide()
 
@@ -1023,6 +1130,10 @@ func _physics_process(delta: float) -> void:
 	var bob_y := sin(_bob_t) * bob_amp_y if (is_moving and not is_underwater) else 0.0
 	var bob_x := cos(_bob_t * 0.5) * bob_amp_x if (is_moving and not is_underwater) else 0.0
 
+	if is_on_ladder:
+		bob_y = sin(_climb_phase * 2.0) * 0.016
+		bob_x = sin(_climb_phase) * 0.018
+
 	# Switch seamlessly between relaxed side arms & raised sorting hands
 	_hands_raised_timer = maxf(0.0, _hands_raised_timer - delta)
 	var carrying_jar := (_carried_jar_pivot != null and _carried_jar_pivot.visible)
@@ -1040,16 +1151,20 @@ func _physics_process(delta: float) -> void:
 	if posture_mode == "normal":
 		if is_prone:
 			avatar_posture = "prone_crawl"
+		elif is_on_ladder:
+			avatar_posture = "climbing"
 		elif is_underwater:
 			avatar_posture = "swimming"
 	if _alice_avatar != null and _alice_avatar.visible:
+		_alice_avatar.fp_hide_arms = (hide_fp_arms and not is_on_ladder) or (is_prone and _prone_wall_blocked)
+		_alice_avatar.climb_targets = _ladder_grips() if is_on_ladder else {}
 		var local_velocity := global_basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
 		var mirror_look_local := Vector3.ZERO
 		if _looking_in_mirror and _mirror_eye_world_target != Vector3.ZERO:
 			var eye_world := global_transform * _alice_avatar.get_eye_local_position()
 			mirror_look_local = global_basis.inverse() * (_mirror_eye_world_target - eye_world)
 		_alice_avatar.update_pose(
-			delta, local_velocity, is_moving, is_on_floor(), _crouch_blend, show_side_arms,
+			delta, local_velocity, is_moving and not is_on_ladder, is_on_floor() or is_on_ladder, _crouch_blend, show_side_arms or is_on_ladder,
 			_pitch, avatar_posture, _looking_in_mirror or title_screen_mode, mirror_look_local
 		)
 
@@ -1061,10 +1176,18 @@ func _physics_process(delta: float) -> void:
 		elif is_prone:
 			# Frame Alice's eyes cleanly above the floor so her crawling arms & flat palms ahead are visible in 1st-person POV!
 			var prone_target := Vector3(bob_x, clampf(live_eye.y, 0.22, 0.36) + bob_y, live_eye.z + 0.04)
+			# Never let the eye rise into a bed frame / desk underside she is crawling beneath.
+			prone_target.y = minf(prone_target.y, _overhead_clearance(prone_target) - global_position.y)
+			var free_z := prone_target.z
+			prone_target = _pull_back_from_walls(prone_target)
+			_prone_wall_blocked = prone_target.z > free_z + 0.01
 			head.position = head.position.lerp(prone_target, clampf(delta * 12.0, 0.0, 1.0))
-		elif is_underwater:
-			# Frame Alice's eyes slightly back above her shoulders while swimming (hands-free glide, net stays in view).
-			var swim_target := Vector3(0.0, clampf(live_eye.y + 0.08, 0.85, standing_eye_y), live_eye.z + 0.08)
+			head.position.y = minf(head.position.y, prone_target.y)
+			head.position.z = maxf(head.position.z, prone_target.z)
+		elif is_underwater and not is_on_ladder:
+			# Swimming: the camera sits right at her eyes (a touch forward so looking down never
+			# peeks into the neck / collar from behind).
+			var swim_target := Vector3(live_eye.x, live_eye.y, live_eye.z - 0.05)
 			head.position = head.position.lerp(swim_target, clampf(delta * 10.0, 0.0, 1.0))
 		else:
 			# Lean over the item when looking down so the neckline stays below the sorting reticle.

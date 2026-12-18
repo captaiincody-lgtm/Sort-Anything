@@ -72,7 +72,9 @@ Swimming (aquarium) is hands-free: `AliceAvatar._apply_swim_kick()` keeps her ar
 
 ## The big aquarium
 
-The main tank holds 500 fish (50 per species). They're drawn with one `MultiMesh` per species (`assets/shaders/fish_swim_multi.gdshader` reads each fish's tail phase from the instance custom data), swim in schools of ~10 (shared goal + cohesion/alignment per school, grid-based separation) and ease away from Alice when she swims close. Tunables are the `FISH_*` / `SEP_*` constants at the top of `AquariumRoomController.gd`; wall exhibits count to 50 but draw at most `EXHIBIT_VISIBLE_MAX` fish.
+The main tank is 15.2 × 9.35 m and runs from a cavern floor two stories below the gallery up to 2.5 stories above it (about 3× the old tank). A sandy reef shelf sits behind the front glass; past its drop-off is a rocky underwater cave (`CaveRock.gd` builds the rock walls, buttresses, boulders and coral pillars, each with exact trimesh collision) that gets darker the deeper you swim. The hall is a story taller and a few metres deeper to fit it. Catwalks along both sides carry springy diving boards (jump from the end to launch; land on the end to bounce, hold jump while bouncing for a bigger launch). The outside ladders hang off the catwalk ends and the inside ones stand on the shelf: walk into a ladder to grab it, climb hand-over-hand (rung clanks, hands and feet on the rails/rungs), and you step off onto the deck at the top. Sounds come from `art_pipeline/generate_dive_and_ladder_sfx.py`.
+
+The 500 fish (50 per species) are drawn with one `MultiMesh` per species (`assets/shaders/fish_swim_multi.gdshader` reads each fish's tail phase from the instance custom data), swim in schools of ~10 (shared goal + cohesion/alignment per school, grid-based separation), steer around the rock and ease away from Alice when she swims close. Tunables are the `FISH_*` / `SEP_*` constants at the top of `AquariumRoomController.gd`; wall exhibits count to 50 but draw at most `EXHIBIT_VISIBLE_MAX` fish. Tests: `res://tests/aquarium_cavern.tscn`.
 
 Her new voice sounds (sneezes, sigh, yawn, giggle) are synthesized by `python3 art_pipeline/generate_alice_voice.py`.
 

@@ -174,6 +174,8 @@ func _load_streams() -> void:
 		"water_drip_0", "water_drip_1", "water_drip_2",
 		"bubble_pop_0", "bubble_pop_1",
 		"net_swoosh", "fish_catch", "pellet_plop",
+		"diving_board_boing", "diving_board_creak", "dive_splash_big",
+		"ladder_rung_0", "ladder_rung_1", "ladder_rung_2",
 		"wizard_laugh", "wizard_tornado", "wizard_smoke_sigh",
 		"shrink_sip", "shrink_down", "grow_up",
 	]

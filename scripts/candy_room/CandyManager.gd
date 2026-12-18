@@ -33,7 +33,7 @@ const GRID_CELL := 1.0
 const MAX_ACTIVE_FLIGHTS := 84
 const MAX_RADAR_BEAMS := 128
 const GOLDEN_BAR_COUNT := 8
-const GOLDEN_BAR_COINS := 500
+const GOLDEN_BAR_COINS := 125
 
 var _multimeshes: Array[MultiMeshInstance3D] = []
 var _type_instance_counts: PackedInt32Array = PackedInt32Array()

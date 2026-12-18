@@ -12,12 +12,29 @@ var _groups := {}
 var _shadows: Array[Transform3D] = []
 var _materials := {}
 var _rng := RandomNumberGenerator.new()
+## (x, z, radius) circles in local space where nothing is placed (e.g. around rock pillars).
+var avoid: Array = []
 
 
 func _place(id: String, at: Vector3, size: Vector3, angle := 0.) -> void:
+	for c in avoid:
+		if Vector2(at.x - c.x, at.z - c.y).length() < c.z:
+			return
+	_place_xf(id, Transform3D(Basis(Vector3.UP,deg_to_rad(angle)).scaled_local(size),at))
+
+
+func _place_xf(id: String, xf: Transform3D) -> void:
 	if not _groups.has(id):
 		_groups[id] = []
-	_groups[id].append(Transform3D(Basis(Vector3.UP,deg_to_rad(angle)).scaled_local(size),at))
+	_groups[id].append(xf)
+
+
+func _grow_on(id: String, at: Vector3, outward: Vector3, size: float, spin: float) -> void:
+	## A piece growing off a rock face: its up axis leans out of the surface.
+	var up := (outward.normalized() + Vector3.UP * 0.55).normalized()
+	var side := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
+	var b := Basis(side, up, side.cross(up)).rotated(up, spin).orthonormalized()
+	_place_xf(id, Transform3D(b.scaled_local(Vector3.ONE * size), at))
 
 
 func _shade(at: Vector3, w: float, d: float) -> void:
@@ -100,9 +117,10 @@ func _cluster(at: Vector3, width: float, n: int, angle: float) -> void:
 		_shade(at,width*.99,width*.81)
 
 
-func populate() -> void:
+func populate(vista := true) -> void:
 	_rng.seed = 45232
-	_vista(self,Vector3(0,4.085,-10.359),Vector2(15.11,7.99))
+	if vista:
+		_vista(self,Vector3(0,4.085,-10.359),Vector2(15.11,7.99))
 	_ledge(Vector3(-4.79,BASE,-9.126),Vector3(1.94,1.97,1.107))
 	_ledge(Vector3(-5.41,2.131,-9.245),Vector3(1.27,2.069,.934),true)
 	_ledge(Vector3(4.836,BASE,-9.08),Vector3(2.095,2.57,1.083))
@@ -154,6 +172,80 @@ func populate() -> void:
 		_shade(p,(.64 if id in ["shingle","eelgrass"] else .226)*size,.247*size)
 	for item in [[-3.146,-6.018,1.17],[-.24,-6.529,.914],[2.384,-5.376,1.1],[4.016,-5.763,1.04]]:
 		_place("starfish",Vector3(item[0],BASE,item[1]),Vector3.ONE*item[2],42.)
+	_finish()
+
+
+func populate_cavern(shelf: Rect2, shelf_y: float, pillars: Array, floor_y: float, keep_clear: Array) -> void:
+	## Reef for the big cave tank: a planted sand shelf behind the front glass, corals climbing
+	## the rock pillars and a few growths on the cave walls.
+	_rng.seed = 90817
+	var tw := shelf.size.x
+	var x0 := shelf.position.x
+	var z0 := shelf.position.y
+	var clear := func(p: Vector3) -> bool:
+		for c in keep_clear:
+			if Vector2(p.x - c.x, p.z - c.y).length() < 1.1:
+				return false
+		return true
+	# Shelf: coral clusters toward the drop-off, kelp along it, shells in the front.
+	var n := 0
+	var x := x0 + 0.4
+	while x < x0 + tw - 0.3:
+		var p := Vector3(x, shelf_y, z0 + _rng.randf_range(0.05, 0.75))
+		if clear.call(p):
+			_cluster(p, _rng.randf_range(0.7, 1.25), n, _rng.randf_range(-40., 40.))
+		x += _rng.randf_range(1.2, 2.0)
+		n += 1
+	for i in 9:
+		var p := Vector3(_rng.randf_range(x0, x0 + tw), shelf_y, z0 + _rng.randf_range(0.0, 0.5))
+		if not clear.call(p): continue
+		var w := _rng.randf_range(.85, 1.1)
+		_place("kelp_cluster" if i % 3 else "amber_kelp", p, Vector3(w, _rng.randf_range(3.0, 6.0), w), _rng.randf_range(-35., 35.))
+		_shade(p, .8, .66)
+	for i in 46:
+		var p := Vector3(_rng.randf_range(x0, x0 + tw), shelf_y, _rng.randf_range(z0 + 0.6, z0 + shelf.size.y))
+		if not clear.call(p): continue
+		var size := _rng.randf_range(.42, 1.0)
+		var id: String = STONES[i % 3] if i % 4 else ("shingle" if i % 8 else "eelgrass")
+		_place(id, p, Vector3.ONE * size, _rng.randf_range(-180., 180.))
+		_shade(p, (.64 if id in ["shingle","eelgrass"] else .226) * size, .247 * size)
+	_place("treasure_chest", Vector3(x0 + tw * 0.28, shelf_y, z0 + shelf.size.y * 0.55), Vector3.ONE * .9, 18.)
+	_place("diver_helmet", Vector3(x0 + tw * 0.74, shelf_y, z0 + shelf.size.y * 0.45), Vector3.ONE * .9, -24.)
+	# Pillars: rings of coral and soft growths spiralling up, a crown of reef on top, kelp at the foot.
+	for pi in pillars.size():
+		var pil: Vector4 = pillars[pi]
+		var base := Vector3(pil.x, floor_y, pil.y)
+		var h := 0.9
+		var k := 0
+		while h < pil.w - 0.5:
+			for j in 5:
+				var a := TAU * (j / 5.0) + h * 0.9 + pi
+				var out := Vector3(cos(a), 0, sin(a))
+				var r := pil.z * (1.0 + 0.45 * pow(1.0 - h / pil.w, 3.0)) * 0.92
+				var id: String = (GARDENS if (k + j) % 3 else SOFT)[(k + j) % 3]
+				_grow_on(id, base + out * r + Vector3.UP * (h + _rng.randf_range(-0.2, 0.2)), out, _rng.randf_range(0.45, 0.8), _rng.randf_range(0, TAU))
+			h += _rng.randf_range(0.8, 1.15)
+			k += 1
+		_place_xf(GARDENS[pi % 3], Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * pil.z * 1.15), base + Vector3.UP * (pil.w - 0.15)))
+		_place_xf(SOFT[(pi + 1) % 3], Transform3D(Basis(Vector3.UP, 1.2).scaled(Vector3.ONE * pil.z * 0.8), base + Vector3(0.3, pil.w - 0.25, 0.2)))
+		for j in 4:
+			var a := TAU * j / 4.0 + 0.5
+			var p := base + Vector3(cos(a), 0, sin(a)) * pil.z * 1.6
+			_place("kelp_cluster" if j % 2 else "amber_kelp", p, Vector3(1.0, _rng.randf_range(2.5, 4.5), 1.0), _rng.randf_range(-35., 35.))
+	# Growths on the cave walls (sides and back cliff), mostly in the lower half.
+	for i in 30:
+		var side := -1.0 if i % 3 == 0 else (1.0 if i % 3 == 1 else 0.0)
+		var y := _rng.randf_range(floor_y + 0.6, -0.8)
+		var at: Vector3
+		var out: Vector3
+		if side == 0.0:
+			at = Vector3(_rng.randf_range(x0, x0 + tw), y, -13.25)
+			out = Vector3(0, 0, 1)
+		else:
+			at = Vector3(side * 7.25, y, _rng.randf_range(-13.0, -4.8))
+			out = Vector3(-side, 0, 0)
+		var id: String = (GARDENS if i % 2 else SOFT)[i % 3]
+		_grow_on(id, at, out, _rng.randf_range(0.5, 0.95), _rng.randf_range(0, TAU))
 	_finish()
 
 

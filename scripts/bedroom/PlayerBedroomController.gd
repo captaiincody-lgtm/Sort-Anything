@@ -394,9 +394,9 @@ func _build_personal_bedroom_furniture() -> void:
 	# Headboard backstop collider
 	var bcol_hb := CollisionShape3D.new()
 	var bbox_hb := BoxShape3D.new()
-	bbox_hb.size = Vector3(1.80, 1.05, 0.14)
+	bbox_hb.size = Vector3(1.80, 1.45, 0.14) # reaches the floor: no squeezing out behind the bed
 	bcol_hb.shape = bbox_hb
-	bcol_hb.position = Vector3(0.0, 0.92, -1.08)
+	bcol_hb.position = Vector3(0.0, 0.725, -1.08)
 	bed_body.add_child(bcol_hb)
 	bed_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/goth_bed.glb", Vector3.ONE))
 	add_child(bed_body)

@@ -1466,7 +1466,7 @@ func _on_rat_hired(_rat_idx: int, _rat_name: String) -> void:
 
 
 func _on_golden_found(total_found: int) -> void:
-	_hud.show_toast("⚡ GOLDEN BAR (%d/8)! +500 Sugar Cubes + 45s 2× SUGAR RUSH! ⚡" % total_found, 4.2, CuteUI.GOLD_BORDER)
+	_hud.show_toast("⚡ GOLDEN BAR (%d/8)! +%d Sugar Cubes + 45s 2× SUGAR RUSH! ⚡" % [total_found, CandyManager.GOLDEN_BAR_COINS], 4.2, CuteUI.GOLD_BORDER)
 	_hud.set_golden_rush(GameState.golden_rush_timer)
 	_refresh_progress_hud()
 	_save_room_progress()

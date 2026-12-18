@@ -133,6 +133,12 @@ const SWIM_GLIDE: Dictionary = {
 	"Foot.R": Quaternion(+0.27155, +0.00000, +0.00000, +0.96243),
 }
 
+## Set by the controller: keeps her arms out of the first-person view (net held up, face pressed to a wall).
+var fp_hide_arms := false
+## Set by the controller while on a ladder: world-space grip / foothold targets
+## {"hand_l","hand_r","foot_l","foot_r"}; empty when not climbing.
+var climb_targets: Dictionary = {}
+var _climb_blend := 0.0
 var _model: Node3D
 var _animator: AnimationPlayer
 var _arms: GeometryInstance3D
@@ -394,7 +400,7 @@ func update_pose(
 	var is_swim_posture := (posture == "swimming")
 	# Show Alice's arms & sleeves in 1st-person POV when crawling prone so her flat palms are visible.
 	# Swimming is a hands-free mermaid glide: arms stay at her sides and out of the first-person view.
-	_arms.layers = 3 if ((show_arms and not is_swim_posture) or is_prone_posture) else 2
+	_arms.layers = 3 if (not fp_hide_arms and ((show_arms and not is_swim_posture) or is_prone_posture)) else 2
 	if _sleeves:
 		_sleeves.layers = _arms.layers
 	if is_prone_posture and moving:
@@ -590,6 +596,9 @@ func update_pose(
 		_apply_look(look_pitch, posture, dt)
 		if behavior:
 			behavior.apply_after_look()
+	_climb_blend = AliceRig.damp(_climb_blend, 1.0 if not climb_targets.is_empty() else 0.0, 10.0, dt)
+	if _climb_blend > 0.01 and not climb_targets.is_empty():
+		_apply_climb(_climb_blend)
 	if behavior and behavior.gaze_override != Vector3.INF:
 		gaze = behavior.gaze_override
 
@@ -635,6 +644,29 @@ func _apply_look(look_pitch: float, posture: String, dt: float) -> void:
 	rig.rotate(neck, Vector3.RIGHT, _look_pitch * 0.38, chest)
 	rig.rotate(head, Vector3.UP, _look_yaw * (1.0 - chest_share - 0.36), neck)
 	rig.rotate(head, Vector3.RIGHT, _look_pitch * 0.62, head)
+
+
+func _apply_climb(w: float) -> void:
+	"""Hands on the ladder rails, feet on the rungs (targets come from the controller)."""
+	var inv := _skeleton.global_transform.affine_inverse()
+	for left in [true, false]:
+		var sfx := "L" if left else "R"
+		var ua := rig.b("UpperArm." + sfx)
+		var fa := rig.b("Forearm." + sfx)
+		var ha := rig.b("Hand." + sfx)
+		var hand_t: Vector3 = inv * (climb_targets["hand_l" if left else "hand_r"] as Vector3)
+		var cl := rig.b("Clavicle." + sfx)
+		var lift := clampf((hand_t.y - rig.gpose(ua).origin.y) / 0.4, 0.0, 1.0) * w
+		rig.rotate(cl, Vector3.BACK, (0.16 if left else -0.16) * lift, rig.b("Chest"))
+		rig.solve_two_bone(ua, fa, ha, hand_t, Vector3(0.7 if left else -0.7, -0.7, -0.2), w)
+		var want := rig.hand_basis(left, Vector3(0.0, 0.6, 1.0), Vector3(0.0, 0.0, 1.0))
+		var cur := rig.gpose(ha).basis.orthonormalized()
+		rig.set_global_basis(ha, Basis(cur.get_rotation_quaternion().slerp(want.get_rotation_quaternion(), w)))
+		var th := rig.b("Thigh." + sfx)
+		var sh := rig.b("Shin." + sfx)
+		var ft := rig.b("Foot." + sfx)
+		var foot_t: Vector3 = inv * (climb_targets["foot_l" if left else "foot_r"] as Vector3)
+		rig.solve_two_bone(th, sh, ft, foot_t, Vector3(0.15 if left else -0.15, 0.0, 1.0), w)
 
 
 func _apply_swim_kick(w: float) -> void:

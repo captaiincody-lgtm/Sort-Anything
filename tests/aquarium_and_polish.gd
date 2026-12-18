@@ -115,14 +115,18 @@ func _process(_delta: float) -> void:
 
 		var p: FirstPersonController = _aquarium._player
 		# Exterior ladder check
-		p.global_position = Vector3(_aquarium.TANK_MAX_X + 0.78, 1.5, _aquarium.TANK_MAX_Z + 1.10)
+		p.global_position = Vector3(_aquarium.TANK_MAX_X + 0.78, 1.5, _aquarium.CATWALK_FRONT_Z + 0.43)
+		p.rotation.y = 0.0
+		Input.action_press("move_forward")
 		_aquarium._process(0.033)
+		Input.action_release("move_forward")
 		if not p.is_on_ladder:
 			_fail("Exterior ladder did not engage is_on_ladder")
 			return
 
 		# Dive into 2.5-story water -> splash + swimming animation!
 		p.global_position = Vector3(0.0, 4.5, -7.2)
+		_aquarium._active_ladder = {}
 		_aquarium._process(0.033)
 		p._physics_process(0.033)
 		if not p.is_underwater or p._alice_avatar._swim_blend <= 0.2:
@@ -213,14 +217,18 @@ func _process(_delta: float) -> void:
 		print("PASS: All ten exhibit fish match the school textures and fin strokes.")
 
 		# Interior exit ladder inside tank!
-		p.global_position = Vector3(5.40, 5.0, _aquarium.TANK_MAX_Z - 0.55)
+		p.global_position = Vector3(_aquarium.TANK_MAX_X - 0.49, 5.0, -5.6)
+		p.rotation.y = -PI * 0.5
+		Input.action_press("move_forward")
 		_aquarium._process(0.033)
+		Input.action_release("move_forward")
 		if not p.is_on_ladder:
 			_fail("Interior exit ladder did not engage is_on_ladder")
 			return
 
 		# Exit water onto open central gallery floor -> ~5-second post-swim water drip!
 		p.global_position = Vector3(0.0, 0.1, 3.0)
+		_aquarium._active_ladder = {}
 		_aquarium._process(0.033)
 		if p.is_underwater or _aquarium._alice_drip_timer <= 4.8 or not _aquarium._alice_drip_particles.emitting:
 			_fail("5-second post-swim water drip did not trigger when climbing out")
