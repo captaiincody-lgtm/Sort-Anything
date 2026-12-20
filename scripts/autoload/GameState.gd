@@ -18,6 +18,8 @@ signal outfit_changed(outfit_id: String)
 signal shrink_potion_unlocked_changed(unlocked: bool)
 signal thimbles_changed(new_thimbles: int)
 signal button_progress_updated(sorted_count: int, total_count: int)
+signal bookmarks_changed(new_bookmarks: int)
+signal bookshop_progress_updated(sorted_count: int, total_count: int)
 
 const SAVE_PATH := "user://sort_anything_save.json"
 
@@ -70,6 +72,10 @@ const BADGE_DEFS: Array[Dictionary] = [
 	{"id": "first_button", "room": "Button Parlour", "icon": "🧵", "name": "Button Up", "desc": "Pop your first button into one of Grandma White's drawers.", "secret": false},
 	{"id": "button_jar", "room": "Button Parlour", "icon": "🧵", "name": "Top Drawer", "desc": "Fill one of Grandma's sewing drawers (746 buttons).", "secret": false},
 	{"id": "button_complete", "room": "Button Parlour", "icon": "🎩", "name": "Curiouser and Curiouser", "desc": "Sort all 18,650 buttons in Grandma White's parlour.", "secret": false},
+	{"id": "first_book", "room": "Cozy Bookshop", "icon": "📖", "name": "Page Turner", "desc": "Shelve your very first fantasy volume in the Moon & Moth Bookshop.", "secret": false},
+	{"id": "first_bookcase", "room": "Cozy Bookshop", "icon": "📚", "name": "Head Archivist", "desc": "Fill an entire 200-volume fantasy bookcase.", "secret": false},
+	{"id": "flying_tome", "room": "Cozy Bookshop", "icon": "🦋", "name": "Grimoire Catcher", "desc": "Catch a fluttering Enchanted Flying Book mid-air.", "secret": false},
+	{"id": "bookshop_complete", "room": "Cozy Bookshop", "icon": "🦉", "name": "Grand Librarian", "desc": "Shelve all 2,400 grimoires, scrolls & fairy tales in the Bookshop!", "secret": false},
 	{"id": "eat_me", "room": "Secret", "icon": "🍰", "name": "Eat Me", "desc": "Eat the little cake on the tea table and see what happens.", "secret": true},
 	{"id": "kitty_puzzler", "room": "Bedroom", "icon": "🧩", "name": "Goth Kitty Puzzler", "desc": "Finish Alice's Goth Hello Kitty floor puzzle.", "secret": false},
 	{"id": "under_the_bed", "room": "Secret", "icon": "👁", "name": "Under the Bed...", "desc": "Crawl beneath Alice's bed and uncover the Polaroid hidden there.", "secret": true},
@@ -117,6 +123,34 @@ const BUTTON_UPGRADE_DEFS: Dictionary = {
 		"values_label": ["4s glow", "8s glow", "14s glow", "22s glow"]},
 	"pocket_watch": {"name": "The Rabbit's Pocket Watch", "max": 4, "costs": [300, 900, 2000, 4000],
 		"values_label": ["Asleep", "1 every 3s", "1 every 1.5s", "1 every 0.7s", "1 every 0.3s"]},
+}
+
+var book_bookmarks: int = 0
+var book_sorted: int = 0
+var book_total: int = 2400
+var book_flying_caught: int = 0
+var bookshop_room_state: Dictionary = {}
+var bookshop_upgrades: Dictionary = {
+	"armful_strap": 0,    # Carry taller stacks of books in your arms
+	"book_cart": 0,       # Bigger & faster Enchanted Rolling Book Cart
+	"bookmark_magnet": 0, # Grab matching neighboring books in the same stack
+	"reading_lantern": 0, # Longer [Q] Whispering Lantern glow & dust-mote trail
+	"quell_chime": 0,     # Calms fluttering Enchanted Books lower & slower
+	"owl_assistants": 0,  # Recruits Barnaby's owlet helpers to shelve books!
+}
+const BOOKSHOP_UPGRADE_DEFS: Dictionary = {
+	"armful_strap": {"name": "Leather Book Strap", "max": 4, "costs": [45, 140, 320, 680],
+		"values_label": ["12 books", "20 books", "32 books", "48 books", "70 books"]},
+	"book_cart": {"name": "Enchanted Book Cart", "max": 3, "costs": [75, 220, 520],
+		"values_label": ["60 cart", "120 cart", "200 cart", "320 cart"]},
+	"bookmark_magnet": {"name": "Silk Bookmark Charm", "max": 3, "costs": [60, 180, 420],
+		"values_label": ["2 pull", "5 pull", "9 pull", "15 pull"]},
+	"reading_lantern": {"name": "Moon-Moth Lantern", "max": 3, "costs": [50, 160, 380],
+		"values_label": ["6s glow", "10s glow", "16s glow", "24s glow"]},
+	"quell_chime": {"name": "Silver Owl Bell", "max": 3, "costs": [65, 195, 450],
+		"values_label": ["Wild", "Gentle", "Calm", "Tame"]},
+	"owl_assistants": {"name": "Owlet Assistants", "max": 3, "costs": [180, 480, 980],
+		"values_label": ["0 owls", "1 owlet", "2 owlets", "3 owlets"]},
 }
 var halloween_sorted: int = 0
 var halloween_total: int = 10000
@@ -630,6 +664,8 @@ func complete_room(room_id: String) -> String:
 		unlock_badge("halloween_complete")
 	elif room_id == "button_tin":
 		unlock_badge("button_complete")
+	elif room_id == "cozy_bookshop":
+		unlock_badge("bookshop_complete")
 	elif room_id == "potion_pantry":
 		unlock_badge("potion_complete")
 		if not shrink_potion_unlocked:
@@ -747,6 +783,65 @@ func get_button_spectacles_time() -> float:
 
 func get_button_rabbit_interval() -> float:
 	return [0.0, 3.0, 1.5, 0.7, 0.3][clampi(_button_lvl("pocket_watch"), 0, 4)]
+
+
+func add_bookmarks(amount: int) -> void:
+	book_bookmarks = maxi(0, book_bookmarks + amount)
+	bookmarks_changed.emit(book_bookmarks)
+
+
+func get_bookshop_upgrade_cost(key: String) -> int:
+	if not BOOKSHOP_UPGRADE_DEFS.has(key):
+		return -1
+	var def: Dictionary = BOOKSHOP_UPGRADE_DEFS[key]
+	var lvl: int = int(bookshop_upgrades.get(key, 0))
+	if lvl >= int(def["max"]):
+		return -1
+	return int((def["costs"] as Array)[lvl])
+
+
+func buy_bookshop_upgrade(key: String) -> bool:
+	var cost := get_bookshop_upgrade_cost(key)
+	if cost < 0 or book_bookmarks < cost:
+		return false
+	book_bookmarks -= cost
+	bookshop_upgrades[key] = int(bookshop_upgrades.get(key, 0)) + 1
+	bookmarks_changed.emit(book_bookmarks)
+	upgrades_changed.emit()
+	save_game()
+	return true
+
+
+func _book_lvl(key: String) -> int:
+	return int(bookshop_upgrades.get(key, 0))
+
+
+func get_book_hand_capacity() -> int:
+	return [12, 20, 32, 48, 70][clampi(_book_lvl("armful_strap"), 0, 4)]
+
+
+func get_book_cart_capacity() -> int:
+	return [60, 120, 200, 320][clampi(_book_lvl("book_cart"), 0, 3)]
+
+
+func get_book_pull_count() -> int:
+	return [2, 5, 9, 15][clampi(_book_lvl("bookmark_magnet"), 0, 3)]
+
+
+func get_book_pull_radius() -> float:
+	return 0.55 + 0.16 * _book_lvl("bookmark_magnet")
+
+
+func get_book_lantern_duration() -> float:
+	return [6.0, 10.0, 16.0, 24.0][clampi(_book_lvl("reading_lantern"), 0, 3)]
+
+
+func get_book_quell_level() -> int:
+	return clampi(_book_lvl("quell_chime"), 0, 2)
+
+
+func get_book_owl_count() -> int:
+	return clampi(_book_lvl("owl_assistants"), 0, 3)
 
 
 func add_doubloons(amount: int) -> void:
@@ -908,6 +1003,12 @@ func check_progress_badges() -> void:
 		unlock_badge("first_button")
 	if completed_rooms.has("button_tin"):
 		unlock_badge("button_complete")
+	if book_sorted >= 1:
+		unlock_badge("first_book")
+	if book_flying_caught >= 1:
+		unlock_badge("flying_tome")
+	if completed_rooms.has("cozy_bookshop"):
+		unlock_badge("bookshop_complete")
 	if kitty_puzzle_completed:
 		unlock_badge("kitty_puzzler")
 	if discovered_underbed_secret or discovered_photos.has("underbed_polaroid"):
@@ -954,6 +1055,11 @@ func save_game() -> void:
 		"button_sorted": button_sorted,
 		"button_upgrades": button_upgrades,
 		"button_room_state": button_room_state,
+		"book_bookmarks": book_bookmarks,
+		"book_sorted": book_sorted,
+		"book_flying_caught": book_flying_caught,
+		"bookshop_upgrades": bookshop_upgrades,
+		"bookshop_room_state": bookshop_room_state,
 		"halloween_sorted": halloween_sorted,
 		"halloween_sets_completed": halloween_sets_completed,
 		"potions_purified": potions_purified,
@@ -1119,6 +1225,15 @@ func load_game() -> void:
 			button_upgrades[k] = clampi(int(bu.get(k, 0)), 0, int(BUTTON_UPGRADE_DEFS[k]["max"]))
 	var brs = parsed.get("button_room_state", {})
 	button_room_state = brs if typeof(brs) == TYPE_DICTIONARY else {}
+	book_bookmarks = int(parsed.get("book_bookmarks", 0))
+	book_sorted = int(parsed.get("book_sorted", 0))
+	book_flying_caught = int(parsed.get("book_flying_caught", 0))
+	var bku = parsed.get("bookshop_upgrades", {})
+	if typeof(bku) == TYPE_DICTIONARY:
+		for k in bookshop_upgrades.keys():
+			bookshop_upgrades[k] = clampi(int(bku.get(k, 0)), 0, int(BOOKSHOP_UPGRADE_DEFS[k]["max"]))
+	var bkrs = parsed.get("bookshop_room_state", {})
+	bookshop_room_state = bkrs if typeof(bkrs) == TYPE_DICTIONARY else {}
 	check_progress_badges()
 
 
@@ -1136,6 +1251,12 @@ func reset_all_progress() -> void:
 	button_room_state = {}
 	for k in button_upgrades.keys():
 		button_upgrades[k] = 0
+	book_bookmarks = 0
+	book_sorted = 0
+	book_flying_caught = 0
+	bookshop_room_state = {}
+	for k in bookshop_upgrades.keys():
+		bookshop_upgrades[k] = 0
 	halloween_sorted = 0
 	halloween_sets_completed = 0
 	potions_purified = 0
@@ -1172,11 +1293,13 @@ func reset_all_progress() -> void:
 	potion_crystals_changed.emit(0)
 	doubloons_changed.emit(0)
 	thimbles_changed.emit(0)
+	bookmarks_changed.emit(0)
 	shrink_potion_unlocked_changed.emit(false)
 	upgrades_changed.emit()
 	progress_updated.emit(0, halloween_total)
 	potion_progress_updated.emit(0, potions_total)
 	aquarium_progress_updated.emit(0, aquarium_total)
+	bookshop_progress_updated.emit(0, book_total)
 	trinkets_changed.emit()
 	badges_changed.emit()
 	outfit_changed.emit("pajamas")

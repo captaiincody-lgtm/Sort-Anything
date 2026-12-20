@@ -75,6 +75,12 @@ static func icon(canvas: CanvasItem, id: String, p: Vector2, scale_factor: float
 			canvas.draw_colored_polygon(PackedVector2Array([Vector2(-13,0),Vector2(0,-12),Vector2(13,0)]),color)
 			canvas.draw_rect(Rect2(-9,0,18,10),color)
 			canvas.draw_rect(Rect2(-3,3,6,7),INK)
+		"books":
+			canvas.draw_colored_polygon(PackedVector2Array([Vector2(-12,-7),Vector2(-1,-4),Vector2(-1,9),Vector2(-12,6)]),color)
+			canvas.draw_colored_polygon(PackedVector2Array([Vector2(12,-7),Vector2(1,-4),Vector2(1,9),Vector2(12,6)]),color.lightened(0.18))
+			canvas.draw_line(Vector2(0,-5),Vector2(0,9),GOLD,2.,true)
+			canvas.draw_line(Vector2(-9,-2),Vector2(-3,0),MILK,1.5,true)
+			canvas.draw_line(Vector2(3,0),Vector2(9,-2),MILK,1.5,true)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 

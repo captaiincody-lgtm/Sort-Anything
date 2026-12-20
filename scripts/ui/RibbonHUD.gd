@@ -3,10 +3,10 @@ extends Control
 ## Gameplay still owns the counters, prompts and message lifetimes.
 const Art := preload("res://scripts/ui/RibbonArt.gd")
 const ACCENTS := {"candy":Art.PINK, "fish":Art.TEAL, "buttons":Color("ffa189"),
-	"potions":Color("d7aeff"), "home":Art.GOLD, "bedroom":Art.PINK}
-const TITLES := {"candy":"Candy", "fish":"Fish", "buttons":"Buttons", "potions":"Doses"}
-const CURRENCY := {"candy":"Sugar cubes","fish":"Doubloons","buttons":"Thimbles","potions":"Crystals"}
-const ICONS := {"candy":"icon_sugar_cube","fish":"icon_doubloon","potions":"icon_crystal"}
+	"potions":Color("d7aeff"), "books":Color("5be296"), "home":Art.GOLD, "bedroom":Art.PINK}
+const TITLES := {"candy":"Candy", "fish":"Fish", "buttons":"Buttons", "potions":"Doses", "books":"Books"}
+const CURRENCY := {"candy":"Sugar cubes","fish":"Doubloons","buttons":"Thimbles","potions":"Crystals","books":"Bookmarks"}
+const ICONS := {"candy":"icon_sugar_cube","fish":"icon_doubloon","potions":"icon_crystal","books":"icon_bookmark"}
 const FRAME := Color("2b1933f5")
 
 var accent: Color
@@ -148,7 +148,7 @@ func mount(parent: Node, kind: String) -> void:
 	toast.hide()
 	hand = _panel(_center(1.,-16),accent,12,8)
 	tray = _row(hand,6)
-	if kind in ["candy","buttons"]:
+	if kind in ["candy","buttons","books"]:
 		held = label(tray,16,Art.MILK,true)
 	hand.hide()
 	_pass_mouse(self)

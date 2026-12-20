@@ -69,8 +69,8 @@ const DOOR_DEFS: Array[Dictionary] = [
 	{
 		"id": "cozy_bookshop",
 		"title": "DOOR 6: COZY BOOKSHOP",
-		"subtitle": "Coming Soon — Tomes & Bookmarks!",
-		"playable": false,
+		"subtitle": "2,400 Grimoires, Scrolls & Flying Tomes!",
+		"playable": true,
 		"side": 1,
 		"z": -10.5,
 		"accent": Color(0.32, 0.88, 0.52),
@@ -188,6 +188,8 @@ func _build_doors() -> void:
 				progress = "%d / %d FISH" % [GameState.aquarium_sorted, GameState.aquarium_total]
 			"button_tin":
 				progress = "%d / %d BUTTONS" % [GameState.button_sorted, GameState.button_total]
+			"cozy_bookshop":
+				progress = "%d / %d BOOKS" % [GameState.book_sorted, GameState.book_total]
 		var title := str(d["title"]).replace("DOOR ", "#")
 		DoorDesign.mount(door_root, d["id"], title, progress, accent)
 		add_child(door_root)

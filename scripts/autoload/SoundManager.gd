@@ -53,6 +53,7 @@ func _load_music() -> void:
 		"vinyl_emo_anthem": "res://assets/audio/vinyl_emo_anthem.ogg",
 		"vinyl_kawaii_pop": "res://assets/audio/vinyl_kawaii_pop.ogg",
 		"vinyl_dreamy_girl": "res://assets/audio/vinyl_dreamy_girl.ogg",
+		"bookshop": "res://assets/audio/bookshop_theme.wav",
 	}
 	for key in tracks.keys():
 		var path: String = tracks[key]
@@ -60,6 +61,9 @@ func _load_music() -> void:
 			var stream := load(path)
 			if stream is AudioStreamOggVorbis:
 				(stream as AudioStreamOggVorbis).loop = true
+			elif stream is AudioStreamWAV:
+				(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+				(stream as AudioStreamWAV).loop_end = int((stream as AudioStreamWAV).get_length() * float((stream as AudioStreamWAV).mix_rate))
 			_music_streams[key] = stream
 
 
@@ -182,6 +186,9 @@ func _load_streams() -> void:
 		"button_rattle", "tin_pour", "giant_grow", "clock_chime",
 		"wizard_laugh", "wizard_tornado", "wizard_smoke_sigh",
 		"shrink_sip", "shrink_down", "grow_up",
+		"book_thwack_0", "book_thwack_1", "book_thwack_2",
+		"page_flutter_0", "page_flutter_1",
+		"owl_hoot", "cart_roll",
 	]
 	for n in names:
 		var path := "res://assets/audio/%s.wav" % n

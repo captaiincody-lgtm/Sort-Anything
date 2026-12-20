@@ -841,6 +841,19 @@ func _rebuild_stats_pages() -> void:
 	))
 
 
+	_stats_left_v.add_child(_make_stat_progress_card(
+		"Cozy Bookshop",
+		GameState.is_room_completed("cozy_bookshop"),
+		GameState.book_sorted,
+		GameState.book_total,
+		Color("3eb87a"),
+		[
+			"Flying Tomes Caught: %d" % GameState.book_flying_caught,
+			"Bookmarks: %d" % GameState.book_bookmarks,
+			"Owlet Assistants: %d / 3" % GameState.get_book_owl_count(),
+		]
+	))
+
 	_stats_left_v.add_child(_make_mystery_stats_card())
 
 
