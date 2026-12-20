@@ -7,6 +7,18 @@ var _current_scene: Node = null
 var _fade_rect: ColorRect
 var _transitioning: bool = false
 
+# ── background warm-up ──
+# Every area's models, textures and shaders (PreloadManifest) are loaded on worker threads while
+# Alice is somewhere else, and kept, so walking through a door only has to build the room.
+const WARM_ORDER := ["res://scenes/Hallway.tscn", "res://scenes/CandyRoom.tscn", "res://scenes/PotionRoom.tscn",
+	"res://scenes/AquariumRoom.tscn", "res://scenes/ButtonRoom.tscn", "res://scenes/BookshopRoom.tscn",
+	"res://scenes/ArcadeRoom.tscn", "res://scenes/PlayerBedroom.tscn"]
+const WARM_PARALLEL := 2
+var _warm := {}            # path -> Resource, held so the cache keeps it
+var _warm_queue: Array[String] = []
+var _warm_pending := {}    # path -> true while a worker loads it
+var _warm_started := false
+
 
 func _ready() -> void:
 	var fade_layer := CanvasLayer.new()
@@ -21,6 +33,61 @@ func _ready() -> void:
 
 	# Boot directly into Player's Personal Bedroom with the cozy Start Menu overlaid!
 	_load_player_bedroom(true)
+
+
+func _queue_area(scene_path: String, urgent := false) -> void:
+	var paths: Array = [scene_path]
+	paths.append_array(PreloadManifest.AREAS.get(scene_path, []))
+	if urgent:
+		paths.reverse()
+	for p in paths:
+		var path := String(p)
+		if _warm.has(path) or _warm_pending.has(path):
+			continue
+		if urgent:
+			_warm_queue.erase(path)
+			_warm_queue.push_front(path)
+		elif not _warm_queue.has(path):
+			_warm_queue.append(path)
+	set_process(true)
+
+
+func _start_warmup() -> void:
+	if _warm_started:
+		return
+	_warm_started = true
+	for area in WARM_ORDER:
+		_queue_area(area)
+
+
+func _process(_delta: float) -> void:
+	for path in _warm_pending.keys():
+		var status := ResourceLoader.load_threaded_get_status(path)
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			_warm[path] = ResourceLoader.load_threaded_get(path)
+			_warm_pending.erase(path)
+		elif status != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			_warm[path] = null
+			_warm_pending.erase(path)
+	while _warm_pending.size() < WARM_PARALLEL and not _warm_queue.is_empty():
+		var next: String = _warm_queue.pop_front()
+		if _warm.has(next):
+			continue
+		if not ResourceLoader.exists(next):
+			_warm[next] = null
+		elif ResourceLoader.has_cached(next):
+			_warm[next] = load(next)
+		elif ResourceLoader.load_threaded_request(next) == OK:
+			_warm_pending[next] = true
+		else:
+			_warm[next] = null
+	if _warm_pending.is_empty() and _warm_queue.is_empty():
+		set_process(false)
+
+
+## True once everything on the warm-up list is loaded (used by tests).
+func warmup_done() -> bool:
+	return _warm_started and _warm_pending.is_empty() and _warm_queue.is_empty()
 
 
 func _load_player_bedroom(with_start_menu: bool = false) -> void:
@@ -55,17 +122,28 @@ func _load_arcade_room() -> void:
 	_transition_to("res://scenes/ArcadeRoom.tscn", "arcade_room", false)
 
 
+## Keep Alice's rigged avatar for the next room instead of rebuilding it.
+func _release_player_avatar(scene: Node) -> void:
+	for n in scene.find_children("*", "CharacterBody3D", true, false):
+		if n is FirstPersonController:
+			(n as FirstPersonController).release_avatar()
+
+
 func _transition_to(scene_path: String, mode: String, with_start_menu: bool) -> void:
 	if _transitioning:
 		return
 	get_tree().paused = false
 	_transitioning = true
+	# Start reading the destination on worker threads while the screen fades out.
+	_queue_area(scene_path, true)
+	_process(0.0)
 
 	var tw := create_tween()
 	tw.tween_property(_fade_rect, "color:a", 1.0, 0.28)
 	await tw.finished
 
 	if _current_scene:
+		_release_player_avatar(_current_scene)
 		_current_scene.queue_free()
 		await get_tree().process_frame
 
@@ -102,3 +180,4 @@ func _transition_to(scene_path: String, mode: String, with_start_menu: bool) -> 
 	tw2.tween_property(_fade_rect, "color:a", 0.0, 0.35)
 	await tw2.finished
 	_transitioning = false
+	_start_warmup()

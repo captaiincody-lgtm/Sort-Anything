@@ -77,34 +77,7 @@ func setup(initial_layers: Array[int], world_pos: Vector3, p_shape_idx: int = 2,
 	_liquid_mat = _liquid_node.surface
 	_visual_root.add_child(_liquid_node)
 
-	# Crisp Aim Hover Ring at base
-	_hover_ring = MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.062
-	tm.outer_radius = 0.084
-	var rmat := StandardMaterial3D.new()
-	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rmat.albedo_color = Color(1.0, 0.88, 0.55)
-	tm.material = rmat
-	_hover_ring.mesh = tm
-	_hover_ring.position = Vector3(0.0, 0.014, 0.0)
-	_hover_ring.visible = false
-	_visual_root.add_child(_hover_ring)
-
-	# Subtle Matching-Destination Hint Ring
-	_hint_ring = MeshInstance3D.new()
-	var hm := TorusMesh.new()
-	hm.inner_radius = 0.056
-	hm.outer_radius = 0.072
-	var hmat := StandardMaterial3D.new()
-	hmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	hmat.albedo_color = Color(0.42, 0.96, 0.64, 0.85)
-	hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	hm.material = hmat
-	_hint_ring.mesh = hm
-	_hint_ring.position = Vector3(0.0, 0.010, 0.0)
-	_hint_ring.visible = false
-	_visual_root.add_child(_hint_ring)
+	# The hover and hint rings are made the first time they're needed (most vials never are).
 
 	# QOL Dose Capacity Indicator right above the cork (visible up close <= 3.0m)
 	_dose_label = Label3D.new()
@@ -263,18 +236,50 @@ func empty_all() -> void:
 	refresh_visuals()
 
 
+static var _hover_torus: TorusMesh
+static var _hint_torus: TorusMesh
+
+
+func _make_ring(hint: bool) -> MeshInstance3D:
+	if _hover_torus == null:
+		_hover_torus = TorusMesh.new()
+		_hover_torus.inner_radius = 0.062
+		_hover_torus.outer_radius = 0.084
+		_hint_torus = TorusMesh.new()
+		_hint_torus.inner_radius = 0.056
+		_hint_torus.outer_radius = 0.072
+	var ring := MeshInstance3D.new()
+	ring.mesh = _hint_torus if hint else _hover_torus
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if hint:
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material_override = mat
+	ring.position = Vector3(0.0, 0.010 if hint else 0.014, 0.0)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.visible = false
+	_visual_root.add_child(ring)
+	return ring
+
+
 func set_hovered(active: bool, ring_color: Color = Color(1.0, 0.90, 0.58)) -> void:
-	if _hover_ring:
-		_hover_ring.visible = active
-		if active and _hover_ring.mesh and _hover_ring.mesh.material is StandardMaterial3D:
-			(_hover_ring.mesh.material as StandardMaterial3D).albedo_color = ring_color
+	if _hover_ring == null:
+		if not active:
+			return
+		_hover_ring = _make_ring(false)
+	_hover_ring.visible = active
+	if active:
+		(_hover_ring.material_override as StandardMaterial3D).albedo_color = ring_color
 
 
 func set_valid_target_hint(active: bool, hint_color: Color = Color(0.45, 0.98, 0.66, 0.85)) -> void:
-	if _hint_ring:
-		_hint_ring.visible = active and not is_held
-		if active and _hint_ring.mesh and _hint_ring.mesh.material is StandardMaterial3D:
-			(_hint_ring.mesh.material as StandardMaterial3D).albedo_color = hint_color
+	if _hint_ring == null:
+		if not active:
+			return
+		_hint_ring = _make_ring(true)
+	_hint_ring.visible = active and not is_held
+	if active:
+		(_hint_ring.material_override as StandardMaterial3D).albedo_color = hint_color
 
 
 func set_held_state(held: bool) -> void:

@@ -124,6 +124,19 @@ Pause menu → **Color Vision**: pick a type with ◀ ▶ and set **Filter Stren
 
 How it works: `scripts/autoload/ColorVision.gd` draws one full-screen pass (`assets/shaders/color_vision.gdshader`) on top of everything. In Oklab it moves the color differences a viewer can't see onto ones they can (red-green → lightness + blue-yellow, blue-yellow → lightness + red-green, and for monochromacy hue → brightness). The amounts were fitted to the candy, potion and fish palettes. The classic "daltonize" correction made these palettes *more* confusable, so it isn't used. **Preview** (not saved) simulates the chosen type so anyone can check it. At 0% you see the uncorrected view; at 100% you see what the corrected game looks like to that player. Tests: `res://tests/color_vision.tscn`.
 
+## Loading & performance
+
+Moving between rooms should take about as long as the fade itself:
+
+- **Background warm-up** (`scripts/Main.gd`): after the first room fades in, every area's scene, models, textures and shaders load on background threads, two at a time. The list comes from `scripts/utils/PreloadManifest.gd`. When you walk through a door, that room jumps to the front of the queue. Loaded resources stay in memory (roughly 190 MB), so going back to a room doesn't read from disk again.
+- **One Alice for every room**: the rigged avatar, which includes the wardrobe, hair and face, is built once. When you leave a room she's handed to the next room's player instead of being rebuilt (`AliceAvatar.stash / take_spare`).
+- **Shared materials**: `AssetHelper.enforce_nearest_filter` uses one pixel-filtered copy of each material. Before, every model instance got its own copy. If you want to recolor one instance, duplicate its material first.
+- **Potion vials**: each small bottle is a single merged mesh (`AssetHelper.instantiate_merged`). Hover and hint rings are only created the first time they're needed. Creating 1,000 vials went from about 1.4 s to 0.12 s.
+- **Buttons**: hidden and buried buttons drop out of the visible MultiMesh range, so the GPU stops drawing them. Heaps keep only their top layer visible, and buttons underneath appear as the ones above are picked up.
+- **Cave rocks**: rock meshes and their collision are built once and reused when you come back to the aquarium.
+
+If you add a lot of new assets to a room, re-record the warm-up list with `python3 tools/record_preload_manifest.py /path/to/godot`. A list that's out of date only means those assets load when the room opens; nothing breaks. Test: `res://tests/load_flow.tscn`.
+
 ## Controls (Also Available Anytime in `Esc` Pause Menu)
 
 | Input | Action |

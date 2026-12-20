@@ -166,9 +166,14 @@ func _ready() -> void:
 	head.add_child(camera)
 
 	if enable_rigged_wardrobe and ResourceLoader.exists(AliceAvatar.SCENE_PATH):
-		var avatar := AliceAvatar.new()
+		var avatar := AliceAvatar.take_spare() as AliceAvatar
+		var reused := avatar != null
+		if reused:
+			avatar.reset_for_reuse()
+		else:
+			avatar = AliceAvatar.new()
 		avatar.name = "AliceAvatar"
-		if avatar.build():
+		if reused or avatar.build():
 			_alice_avatar = avatar
 			add_child(avatar)
 			_standing_height = AliceAvatar.STANDING_HEIGHT
@@ -439,6 +444,13 @@ func _style_sorting_sleeves(outfit_id: String) -> void:
 			cloth.albedo_color = colors[index]
 			cloth.roughness = 0.78
 			mesh.material_override = cloth
+
+
+## Hand the rigged avatar on to the next room's player (see AliceAvatar.stash).
+func release_avatar() -> void:
+	if _alice_avatar != null:
+		AliceAvatar.stash(_alice_avatar)
+		_alice_avatar = null
 
 
 func _build_sculpted_hands() -> void:

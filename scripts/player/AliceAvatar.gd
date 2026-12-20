@@ -194,8 +194,53 @@ var _idle_time := 0.0
 var _prev_pitch_in := 0.0
 
 
+## Building Alice (loading the 11 MB wardrobe, re-skinning her hair, adding face shapes) takes a
+## good fraction of a second, so the avatar is handed from room to room instead of rebuilt.
+static var _spare: Node3D = null
+static var _wardrobe: PackedScene = null
+
+
+## The avatar left behind by the last room's player, ready to reuse (or null).
+static func take_spare() -> Node3D:
+	var av := _spare
+	_spare = null
+	if av != null and not is_instance_valid(av):
+		return null
+	return av
+
+
+## Called before a room is freed: detach its player's avatar and keep it for the next room.
+static func stash(av: Node3D) -> void:
+	if av == null or not is_instance_valid(av):
+		return
+	if av.get_parent():
+		av.get_parent().remove_child(av)
+	if _spare != null and is_instance_valid(_spare) and _spare != av:
+		_spare.free()
+	_spare = av
+
+
+## Clear per-room state so a reused avatar starts like a fresh one.
+func reset_for_reuse() -> void:
+	_first_frame = true
+	visible = true
+	fp_hide_arms = false
+	climb_targets = {}
+	transform = Transform3D()
+	_idle_time = 0.0
+	_crawl_amp = 0.0
+	_prone_blend = 0.0
+	_swim_blend = 0.0
+	if hair:
+		hair.reset()
+	if loco:
+		loco.reset_planting()
+
+
 func build() -> bool:
-	var packed := load(SCENE_PATH) as PackedScene
+	if _wardrobe == null:
+		_wardrobe = load(SCENE_PATH) as PackedScene
+	var packed := _wardrobe
 	if packed == null:
 		return false
 	var model := packed.instantiate() as Node3D

@@ -460,6 +460,8 @@ func _build_personal_bedroom_furniture() -> void:
 	for part in ns_lamp.find_children("*","MeshInstance3D",true,false):
 		_shade = part.get_active_material(0) as StandardMaterial3D
 		if _shade:
+			_shade = _shade.duplicate() as StandardMaterial3D  # its own copy: the shared one is used by every lamp
+			part.set_surface_override_material(0, _shade)
 			_shade.emission_texture = _shade.albedo_texture
 			_shade.emission = Color("ff6288")
 			_shade.emission_energy_multiplier = 0.26

@@ -50,9 +50,27 @@ static func _tri(st: SurfaceTool, tri: Array, outward: Vector3, tint: FastNoiseL
 		st.add_vertex(tri[i])
 
 
-static func _finish(st: SurfaceTool, parent: Node3D, name: String, collide: bool) -> MeshInstance3D:
+## Rock meshes are the same on every visit, so they (and their collision) are built once and kept.
+static var _built := {}
+
+
+static func _reuse(key: String, parent: Node3D, name: String, collide: bool) -> MeshInstance3D:
+	if not _built.has(key):
+		return null
+	var e: Array = _built[key]
+	return _place(e[0], e[1], parent, name, collide)
+
+
+static func _finish(st: SurfaceTool, parent: Node3D, name: String, collide: bool, key := "") -> MeshInstance3D:
 	st.generate_normals()
 	var mesh := st.commit()
+	var shape: Shape3D = mesh.create_trimesh_shape() if collide else null
+	if key != "":
+		_built[key] = [mesh, shape]
+	return _place(mesh, shape, parent, name, collide)
+
+
+static func _place(mesh: Mesh, shape: Shape3D, parent: Node3D, name: String, collide: bool) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = name
 	mi.mesh = mesh
@@ -63,7 +81,7 @@ static func _finish(st: SurfaceTool, parent: Node3D, name: String, collide: bool
 		var body := StaticBody3D.new()
 		body.name = name + "Body"
 		var cs := CollisionShape3D.new()
-		cs.shape = mesh.create_trimesh_shape()
+		cs.shape = shape if shape != null else mesh.create_trimesh_shape()
 		body.add_child(cs)
 		mi.add_child(body)
 	return mi
@@ -72,6 +90,10 @@ static func _finish(st: SurfaceTool, parent: Node3D, name: String, collide: bool
 static func panel(parent: Node3D, name: String, xf: Transform3D, size: Vector2, amp: float, seed: int, step := 0.42, collide := true) -> MeshInstance3D:
 	## A rock wall in local XY, bulging toward local +Z (into the water) by 0..amp.
 	## Edges stay flat so neighbouring panels meet without gaps.
+	var key := "p|%s|%s|%s|%s|%s|%s" % [xf, size, amp, seed, step, collide]
+	var hit := _reuse(key, parent, name, collide)
+	if hit:
+		return hit
 	var nx := maxi(2, int(ceil(size.x / step)))
 	var ny := maxi(2, int(ceil(size.y / step)))
 	var shape := _noise(seed, 0.42)
@@ -107,11 +129,15 @@ static func panel(parent: Node3D, name: String, xf: Transform3D, size: Vector2, 
 			var hd := (pts[j + 1][i + 1] as Vector3).z / maxf(amp, 0.01)
 			_tri(st, [a, c, b], bz, tint, bz, [ha, hc, hb])
 			_tri(st, [b, c, d], bz, tint, bz, [hb, hc, hd])
-	return _finish(st, parent, name, collide)
+	return _finish(st, parent, name, collide, key)
 
 
 static func pillar(parent: Node3D, name: String, base: Vector3, height: float, radius: float, seed: int) -> MeshInstance3D:
 	## A knobbly column, thicker at the foot, with a rounded broken-off crown.
+	var key := "c|%s|%s|%s|%s" % [base, height, radius, seed]
+	var hit := _reuse(key, parent, name, true)
+	if hit:
+		return hit
 	var shape := _noise(seed, 0.75)
 	var tint := _noise(seed + 7, 0.6)
 	var cav := []
@@ -156,4 +182,4 @@ static func pillar(parent: Node3D, name: String, base: Vector3, height: float, r
 		var a: Vector3 = grid[rings][k]
 		var b: Vector3 = grid[rings][(k + 1) % segs]
 		_tri(st, [a, top, b], Vector3.UP, tint, Vector3.UP)
-	return _finish(st, parent, name, true)
+	return _finish(st, parent, name, true, key)

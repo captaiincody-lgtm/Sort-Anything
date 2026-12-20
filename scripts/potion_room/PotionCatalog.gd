@@ -196,7 +196,8 @@ static func bottle(info: Dictionary, factor: float = 1.0) -> Node3D:
 		_glass.render_priority = 1
 		_glass.shader = preload("res://assets/shaders/apothecary_glass.gdshader")
 	var giant := info.has("vial_glb")
-	var body := AssetHelper.instantiate_glb(info["vial_glb"] if giant else info["glb"], Vector3.ONE*factor)
+	var body := AssetHelper.instantiate_glb(info["vial_glb"], Vector3.ONE*factor) if giant \
+		else AssetHelper.instantiate_merged(info["glb"], Vector3.ONE*factor)
 	var shell := MeshInstance3D.new()
 	shell.name = "BlownGlass"
 	shell.mesh = profile(info)

@@ -17,6 +17,12 @@ const MAX_FLIGHTS := 260
 var total := 0
 var b_type := PackedInt32Array()
 var b_local := PackedInt32Array()
+# Drawn buttons occupy slots [0, _vis[t]) of their kind's MultiMesh; buttons in jars or deep in a tin
+# sit past the end and cost the GPU nothing (a zero-scaled instance still runs its vertices).
+var _owner: Array[PackedInt32Array] = []
+var b_buried := PackedByteArray()   # deep in a heap: loose but not drawn until the ones above are taken
+const BURY := 0.04
+var _vis := PackedInt32Array()
 var b_state := PackedInt32Array()
 var b_pos := PackedVector3Array()
 var b_rot := PackedVector3Array()
@@ -53,6 +59,7 @@ func setup(player: FirstPersonController) -> void:
 	_rng.seed = 18650
 	total = ButtonCatalog.total()
 	b_type.resize(total); b_local.resize(total); b_state.resize(total); b_tin.resize(total)
+	b_buried.resize(total); b_buried.fill(0)
 	b_pos.resize(total)
 	b_rot.resize(total)
 	b_scale.resize(total)
@@ -69,11 +76,17 @@ func setup(player: FirstPersonController) -> void:
 # ── layout ────────────────────────────────────────────────────────────────
 
 func _build_multimeshes() -> void:
+	_vis.resize(ButtonCatalog.count())
+	_vis.fill(0)
 	for t in ButtonCatalog.count():
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = ButtonShapes.mesh_for(t)
 		mm.instance_count = ButtonCatalog.PER_TYPE
+		mm.visible_instance_count = 0
+		var own := PackedInt32Array()
+		own.resize(ButtonCatalog.PER_TYPE)
+		_owner.append(own)
 		var mi := MultiMeshInstance3D.new()
 		mi.name = "Buttons_%s" % ButtonCatalog.get_type(t)["id"]
 		mi.multimesh = mm
@@ -148,6 +161,7 @@ func _spawn_all() -> void:
 		for li in ButtonCatalog.PER_TYPE:
 			b_type[i] = t
 			b_local[i] = li
+			_owner[t][li] = i
 			b_tin[i] = -1
 			b_scale[i] = float(ButtonCatalog.get_type(t)["size"]) * _rng.randf_range(0.9, 1.1)
 			if li < int(jar_counts.get(t, 0)):
@@ -229,21 +243,23 @@ func _spawn_all() -> void:
 			var a := _rng.randf() * TAU
 			var top := m.w * (1.0 - (r / m.z) * (r / m.z))
 			var y := top * pow(_rng.randf(), 0.55)
-			_place_loose(bi, Vector3(m.x + cos(a) * r, y, m.y + sin(a) * r), 0.55, false)
+			_place_loose(bi, Vector3(m.x + cos(a) * r, y, m.y + sin(a) * r), 0.55, false, top - y > BURY)
 	GameState.button_sorted = sorted_total
 	GameState.button_progress_updated.emit(sorted_total, total)
 	for jar in jars:
 		jar.refresh()
 
 
-func _place_loose(bi: int, at: Vector3, tilt: float, tin_top: bool) -> void:
+func _place_loose(bi: int, at: Vector3, tilt: float, tin_top: bool, buried := false) -> void:
 	b_state[bi] = S.LOOSE
 	b_pos[bi] = at
 	var tilt_amt := tilt if not tin_top else 0.5
 	b_rot[bi] = Vector3(_rng.randf_range(-tilt_amt, tilt_amt), _rng.randf() * TAU, _rng.randf_range(-tilt_amt, tilt_amt))
 	if _rng.randf() < 0.08 and tilt > 0.0:
 		b_rot[bi].x += PI # a few lie face-down in the heaps
-	_show(bi)
+	b_buried[bi] = 1 if buried else 0
+	if not buried:
+		_show(bi)
 	_grid_add(bi)
 	_loose_by_type[b_type[bi]] += 1
 
@@ -254,12 +270,40 @@ func _xform(bi: int) -> Transform3D:
 	return Transform3D(b, b_pos[bi])
 
 
+func _swap_slots(t: int, a: int, b: int) -> void:
+	if a == b:
+		return
+	var own := _owner[t]
+	var ia := own[a]
+	var ib := own[b]
+	own[a] = ib
+	own[b] = ia
+	b_local[ia] = b
+	b_local[ib] = a
+
+
 func _show(bi: int) -> void:
-	_mm[b_type[bi]].multimesh.set_instance_transform(b_local[bi], _xform(bi))
+	var t := b_type[bi]
+	var mm := _mm[t].multimesh
+	if b_local[bi] >= _vis[t]:
+		_swap_slots(t, b_local[bi], _vis[t])
+		_vis[t] += 1
+		mm.visible_instance_count = _vis[t]
+	mm.set_instance_transform(b_local[bi], _xform(bi))
 
 
 func _hide(bi: int) -> void:
-	_mm[b_type[bi]].multimesh.set_instance_transform(b_local[bi], Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -50, 0)))
+	var t := b_type[bi]
+	if b_local[bi] >= _vis[t]:
+		return
+	var last := _vis[t] - 1
+	var other := _owner[t][last]
+	_swap_slots(t, b_local[bi], last)
+	_vis[t] = last
+	var mm := _mm[t].multimesh
+	mm.visible_instance_count = last
+	if other != bi:
+		mm.set_instance_transform(b_local[other], _xform(other))
 
 
 # ── grid ──────────────────────────────────────────────────────────────────
@@ -291,6 +335,17 @@ func _grid_remove(bi: int) -> void:
 		arr.remove_at(at)
 		_grid[k] = arr
 	_in_grid[bi] = 0
+	if b_buried[bi]:
+		b_buried[bi] = 0
+		return
+	# A buried button from the same patch of heap slides up into the gap.
+	for other in arr:
+		if b_buried[other] and b_state[other] == S.LOOSE:
+			b_buried[other] = 0
+			b_pos[other] = b_pos[bi]
+			b_rot[other] = b_rot[bi] + Vector3(0.0, 1.7, 0.0)
+			_show(other)
+			return
 
 
 func buttons_near(center: Vector3, radius: float, type_filter := -1, max_dy := 0.8) -> Array:
