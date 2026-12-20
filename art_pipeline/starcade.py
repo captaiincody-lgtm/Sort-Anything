@@ -558,8 +558,68 @@ def payout():
     ship('pay')
 
 
+def relief():
+    """A stepped bas-relief of the waterfront, with inset brass and lit portholes."""
+    dice = Random(278)
+    piers = [-8.77,-5.92,-3.74,-1.48,1.48,6.34,8.77]
+    for left,right in zip(piers,piers[1:]):
+        span = right-left-.32
+        mid = .5*(left+right)
+        count = round(span/.52)
+        unit = span/count
+        for i in range(count):
+            x = left+.16+(i+.5)*unit
+            roof = dice.uniform(1.47,2.39)
+            z = dice.uniform(.07,.148)
+            w = unit-.012
+            h = roof-1.045
+            col = dice.choice(['292453','181339','211541'])
+            light = dice.choice(['8643cf','a33d85','2264ad','28738a'])
+            m.box(x,1.045+h/2,z/2,w,h,z,col)
+            m.box(x+w*.41,1.045+h/2,z+.009,w*.175,h,.022,coal)
+            m.box(x,roof,z/2,w+.008,.05,z+.044,navy)
+            m.box(x-.02,roof+.071,z*.46,w*.65,.11,z*.93,ink)
+            if i%3 != 0:
+                m.box(x,roof+.148,z*.43,w*.41,.065,z*.84,tile)
+                m.tube((x,roof+.16,z*.5),(x,roof+.47,z*.5),.014,steel,5)
+                with m.lit(): m.box(x,roof+.46,z*.5,.036,.036,.042,rose)
+            for row in range(int((h-.12)/.12)):
+                y = roof-.103-row*.12
+                if i%3 == 1:
+                    m.box(x-w*.08,y,z+.01,w*.67,.06,.026,coal)
+                    with m.lit(): m.box(x-w*.1,y,z+.025,w*.55,.017,.011,light)
+                else:
+                    for k in range(4):
+                        xp = x+(.18*k-.36)*w
+                        m.box(xp,y,z+.005,w*.11,.075,.016,coal)
+                        if dice.random()<.43:
+                            with m.lit(): m.box(xp,y,z+.015,w*.085,.053,.009,light)
+            with m.lit(): m.box(x,roof+.007,z+.025,w-.015,.014,.013,light)
+            # Recessed kick panels under each building.
+            plate(x,.55,.086,w,.52,navy,.063,.06)
+            plate(x,.55,.098,w-.055,.46,ink,.056,.02)
+            for j in range(3):
+                xx = x-.13+.091*j
+                m.tube((xx,.42,.126),(xx+.10,.68,.126),.018,tile,5)
+        m.box(mid,1.012,.122,span,.048,.145,bronze)
+        m.box(mid,1.045,.122,span,.018,.151,gold)
+        # Chamfered window arches held out from the panels.
+        for side in S:
+            outer = mid+side*span*.5
+            inner = outer-side*.44
+            for d,r,c in [(.14,.076,ink),(.194,.038,tile),(.223,.014,bronze)]:
+                m.tube((outer,4.78,d),(inner,5.29,d),r,c,6)
+            with m.lit():
+                m.tube((outer,4.80,.245),(inner,5.31,.245),.011,rose,6)
+        m.box(mid,5.274,.144,span,.066,.114,navy)
+        for j in range(3):
+            star(mid+.138*(j-1),5.17,.187,.055 if j!=1 else .09,gold)
+    ship('relief')
+
+
 wall()
 ceiling()
+relief()
 disco()
 stage()
 line()

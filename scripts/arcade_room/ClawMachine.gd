@@ -16,7 +16,7 @@ const X1 := 0.47
 const Z0 := -0.4
 const Z1 := 0.4
 const TOP := 1.84
-const FLOOR := 1.07
+const FLOOR := 1.05
 const CHUTE := Vector2(-0.34, 0.3)
 const AIM_TIME := 20.0
 const COST := 25
@@ -32,6 +32,10 @@ var claw_y := TOP
 var grip := 0.0         # 0 open .. 1 closed
 var _held: Node3D = null
 var _slip_at := -1.0
+const PrizeGravity := preload("res://scripts/arcade_room/PrizeGravity.gd")
+var _heap: PrizeGravity
+var _holders: Array[Node3D] = []
+var _shapes := []
 var _prizes: Array[Node3D] = []
 var _trolley: Node3D
 var _head: Node3D
@@ -97,6 +101,7 @@ func build(kind: int, v: int, left: int) -> void:
 	_cable.material_override = cmat
 	add_child(_cable)
 	# the prize heap
+	_heap = PrizeGravity.new(remaining, true)
 	for k in remaining:
 		var p := _make_prize()
 		add_child(p)
@@ -112,23 +117,37 @@ func build(kind: int, v: int, left: int) -> void:
 
 func _make_prize() -> Node3D:
 	var holder := Node3D.new()
-	var mi := PrizeCatalog.make_node(jackpot, 0.62 if jackpot == 31 else 0.85)
+	var mi := PrizeCatalog.make_node(jackpot, PrizeCatalog.crane_scale(jackpot))
 	mi.position = -PrizeCatalog.center_of(jackpot) * mi.scale.x
 	holder.add_child(mi)
 	return holder
 
 
 func _drop_into_heap(p: Node3D, k: int) -> void:
-	var ring := k % 11
-	var layer := k / 11
-	var a := ring * TAU / 11.0 + layer * 0.9
-	var r := 0.12 + 0.24 * fmod(ring * 0.618, 1.0)
-	var x := 0.08 + cos(a) * r
-	var z := -0.08 + sin(a) * r * 0.8
-	if Vector2(x, z).distance_to(CHUTE) < 0.24:
-		x += 0.25
-	p.position = Vector3(clampf(x, X0 + 0.06, X1 - 0.06), FLOOR + 0.1 + layer * 0.12, clampf(z, Z0 + 0.06, Z1 - 0.06))
-	p.rotation = Vector3(rng.randf_range(-0.5, 0.5), rng.randf() * TAU, rng.randf_range(-0.5, 0.5))
+	var shapes: Array = _heap.shapes[jackpot]
+	var shape: Array = shapes[rng.randi_range(0, (shapes.size() >> 1) - 1)]
+	var spot := Vector3(0, FLOOR, 0)
+	var best := INF
+	# Leave clearance for the chute and the inside of the case.
+	for n in 48:
+		var x := rng.randf_range(-0.27, 0.39)
+		var z := rng.randf_range(-0.33, 0.27)
+		var candidate := _heap.snap(Vector3(x, FLOOR, z))
+		if Vector2(candidate.x, candidate.z).distance_to(CHUTE) < 0.25:
+			continue
+		var height := _heap.landing(candidate, shape, best)
+		if height < best:
+			best = height
+			spot = candidate
+			if best <= FLOOR + shape[PrizeGravity.BASE]:
+				break
+	if best == INF:
+		best = _heap.landing(spot, shape)
+	_heap.add(k, spot, shape, best)
+	_holders.append(p)
+	_shapes.append(shape)
+	p.rotation = shape[PrizeGravity.ROTATION]
+	p.position = Vector3(spot.x, best, spot.z)
 
 
 func _pose() -> void:
@@ -188,7 +207,7 @@ func _surface_at(x: float, z: float) -> float:
 	var top := FLOOR
 	for p in _prizes:
 		if Vector2(p.position.x - x, p.position.z - z).length() < 0.12:
-			top = maxf(top, p.position.y + 0.1)
+			top = maxf(top, p.position.y + _shapes[_holders.find(p)][PrizeGravity.PEAK])
 	return top
 
 
@@ -227,6 +246,7 @@ func _process(delta: float) -> void:
 				if target and rng.randf() < chance:
 					_held = target
 					_prizes.erase(target)
+					_heap.remove(_holders.find(target))
 					_slip_at = -1.0
 					if rng.randf() < (1.0 - GameState.get_prize_claw_grip()) * 0.45:
 						_slip_at = rng.randf_range(1.3, 1.65)
@@ -272,23 +292,26 @@ func _release_to_heap() -> void:
 	var p := _held
 	_held = null
 	_prizes.append(p)
-	_falling.append([p, -1.0])
+	var idx := _holders.find(p)
+	var shape: Array = _shapes[idx]
+	var spot := _heap.snap(Vector3(clampf(p.position.x, -0.27, 0.39), FLOOR, clampf(p.position.z, -0.33, 0.27)))
+	if Vector2(spot.x,spot.z).distance_to(CHUTE) < 0.23:
+		spot.x = -0.064
+	var height := maxf(p.position.y, _heap.landing(spot, shape))
+	p.position = Vector3(spot.x, height, spot.z)
+	_heap.add(idx, spot, shape, height)
+	_heap.awake[idx] = true
 
 
 func _update_falls(delta: float) -> void:
+	if _heap and not _heap.awake.is_empty():
+		for idx in _heap.step(delta):
+			_holders[idx].position.y = _heap.y[idx]
+	if _falling.is_empty():
+		return
 	var keep: Array = []
 	for f in _falling:
 		var p: Node3D = f[0]
-		if f[1] < 0.0:
-			# slipped: tumble back onto the heap
-			p.position.y -= delta * 1.6
-			p.rotation.x += delta * 6.0
-			var floor_y := FLOOR + 0.1
-			if p.position.y <= floor_y:
-				p.position.y = floor_y
-				continue
-			keep.append(f)
-			continue
 		f[1] += delta
 		p.position.y -= delta * (1.2 + f[1] * 6.0)
 		if p.position.y < 0.5:

@@ -21,12 +21,21 @@ var header: Label3D
 var _lamp: MeshInstance3D
 
 
+func _terrace(color: Color) -> StandardMaterial3D:
+	var enamel := StandardMaterial3D.new()
+	enamel.albedo_color = Color("221938").lerp(color, 0.2)
+	enamel.metallic = 0.42
+	enamel.roughness = 0.34
+	return enamel
+
+
 func build(category: int) -> void:
 	cat = category
 	kinds = PrizeCatalog.types_in(cat)
 	add_child(ArcadePieces.piece("display_case"))
 	add_child(ArcadePieces.piece("orbit_case"))
 	var col := PrizeCatalog.cat_color(cat)
+	var enamel := _terrace(col)
 	# neon header strip and sign
 	_lamp = MeshInstance3D.new()
 	var bm := BoxMesh.new()
@@ -57,19 +66,27 @@ func build(category: int) -> void:
 		mm.instance_count = SLOTS
 		mm.visible_instance_count = 0
 		var y := SHELF0 + 0.015 + (kinds.size() - 1 - s) * SHELF_H
-		var sc := PrizeCatalog.scale_of(t)
-		var c := PrizeCatalog.center_of(t) * sc
-		var r := RandomNumberGenerator.new()
-		r.seed = t * 97 + 5
+		# Three terraced rows (11/10/11) support the miniature collection.
+		# Fit the widest point, including the category tag, inside its slot.
+		var size := mm.mesh.get_aabb().size
+		var sc := minf(PrizeCatalog.scale_of(t), minf(0.265 / size.y, 0.151 / maxf(size.x, size.z)))
+		for row in [1, 2]:
+			var step := MeshInstance3D.new()
+			var block := BoxMesh.new()
+			block.size = Vector3(1.77, 0.071 * row, 0.167)
+			step.mesh = block
+			step.position = Vector3(0, y + block.size.y * 0.5, 0.17 - 0.167 * row)
+			step.material_override = enamel
+			add_child(step)
 		for k in SLOTS:
-			var col_i := k % 8
-			var row := (k / 8) % 2
-			var layer := k / 16
-			var basis := Basis(Vector3.UP, r.randf_range(-0.35, 0.35)).scaled(Vector3.ONE * sc)
-			var p := Vector3(-0.77 + col_i * 0.22 + (0.11 if layer == 1 else 0.0), y + layer * c.y * 1.6, -0.12 + row * 0.2)
-			if layer == 1:
-				basis = Basis.from_euler(Vector3(r.randf_range(-0.6, 0.6), r.randf() * TAU, r.randf_range(-0.6, 0.6))).scaled(Vector3.ONE * sc)
-			mm.set_instance_transform(k, Transform3D(basis, p - basis * PrizeCatalog.center_of(t) + Vector3(0, c.y, 0)))
+			var row := 0 if k < 11 else (1 if k < 21 else 2)
+			var col_i: int = k - [0, 11, 21][row]
+			var x := (float(col_i) - (4.5 if row == 1 else 5.0)) * 0.159
+			var pos := Vector3(x, y + row * 0.071, 0.17 - row * 0.167)
+			var basis := Basis.IDENTITY.scaled(Vector3.ONE * sc)
+			var center := PrizeCatalog.center_of(t)
+			center.y = mm.mesh.get_aabb().position.y
+			mm.set_instance_transform(k, Transform3D(basis, pos - basis * center))
 			mm.set_instance_custom_data(k, Color(0, 0, 0, 0))
 			mm.set_instance_color(k, Color.WHITE)
 		mmi.multimesh = mm

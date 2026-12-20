@@ -13,16 +13,11 @@ enum S { LOOSE, FLY, GONE }
 
 const CELL := 0.5
 const FLY_TIME := 0.32
-const BURY := 0.1
+const PrizeGravity := preload("res://scripts/arcade_room/PrizeGravity.gd")
+const LAYOUT := preload("res://assets/arcade_deal.res")
 
-# Room-supplied layout (set before setup()).
-var floor_bounds := Rect2(-7.4, -6.0, 14.8, 14.0)
-var blockers: Array[Rect2] = []
-var mounds: Array[Vector4] = []        # x, z, radius, height
-var surfaces: Array = []               # {rect: Rect2, y: float, count: int}
-var spills: Array = []                 # {pos: Vector3, dir: Vector3, count: int}
-var scatter_share := 0.12
 
+var gravity: PrizeGravity
 var p_type := PackedInt32Array()
 var p_local := PackedInt32Array()
 var p_state := PackedByteArray()
@@ -40,6 +35,7 @@ var hopper_total := 0
 
 var _mm: Array[MultiMeshInstance3D] = []
 var _grid := {}
+var _shadows := MultiMesh.new()
 var _fly: Array = []         # [index, start, t]
 var _player: Node3D
 var _vac_budget := 0.0
@@ -134,8 +130,35 @@ func _build() -> void:
 		_mm.append(mmi)
 
 
+## A single batch of soft contact patches. Stable prize IDs let the shadow
+## disappear as soon as a toy leaves, independently of compacted mesh slots.
+func _build_shadows(total: int) -> void:
+	var batch := MultiMeshInstance3D.new()
+	var patch := PlaneMesh.new()
+	patch.size = Vector2.ONE
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://assets/shaders/prize_contact.gdshader")
+	patch.material = material
+	_shadows.mesh = patch
+	_shadows.transform_format = MultiMesh.TRANSFORM_3D
+	_shadows.instance_count = total
+	batch.multimesh = _shadows
+	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(batch)
+
+
+func _shadow(idx: int) -> void:
+	var p := p_pos[idx]
+	var lift := p.y - gravity.base[idx]
+	if lift >= 0.22:
+		return
+	var radius := sqrt(float(gravity.footprint(idx))) * gravity.spacing
+	var span := (radius + 0.10) * (1.0 - lift / 0.22) * 1.46
+	_shadows.set_instance_transform(idx, Transform3D(Basis.from_scale(Vector3(span, 1, span)), Vector3(p.x, 0.002, p.z)))
+
+
 func _spawn() -> void:
-	var ids: Array[int] = []
+	var next := PackedInt32Array()
 	var counts := PackedInt32Array()
 	counts.resize(PrizeCatalog.REGULAR)
 	for i in PrizeCatalog.REGULAR:
@@ -153,6 +176,7 @@ func _spawn() -> void:
 	p_hidden.fill(0)
 	var k := 0
 	for i in PrizeCatalog.REGULAR:
+		next.append(k)
 		_mm[i].multimesh.instance_count = counts[i]
 		for j in counts[i]:
 			_mm[i].multimesh.set_instance_color(j, Color.WHITE)
@@ -160,44 +184,34 @@ func _spawn() -> void:
 			p_type[k] = i
 			p_local[k] = j
 			p_state[k] = S.LOOSE
-			ids.append(k)
 			k += 1
-	# deal them out: scatter, spills, surfaces, then heaps by volume
-	for a in range(ids.size() - 1, 0, -1):
-		var b := rng.randi_range(0, a)
-		var t := ids[a]
-		ids[a] = ids[b]
-		ids[b] = t
-	var cur := 0
-	var n_scatter := int(ids.size() * scatter_share)
-	for q in n_scatter:
-		_place_floor(ids[cur], _free_floor_point())
-		cur += 1
-	for sp in spills:
-		var cnt := mini(int(sp["count"]), ids.size() - cur)
-		for q in cnt:
-			_place_spill(ids[cur], sp, float(q) / maxf(cnt, 1))
-			cur += 1
-	for sf in surfaces:
-		var cnt := mini(int(sf["count"]), ids.size() - cur)
-		var r: Rect2 = sf["rect"]
-		for q in cnt:
-			var p := Vector3(rng.randf_range(r.position.x, r.end.x), float(sf["y"]), rng.randf_range(r.position.y, r.end.y))
-			_place_floor(ids[cur], p)
-			cur += 1
-	var vols := []
-	var vsum := 0.0
-	for md in mounds:
-		var v: float = md.z * md.z * md.w
-		vols.append(v)
-		vsum += v
-	for q in range(cur, ids.size()):
-		var pick := rng.randf() * vsum
-		var mi := 0
-		while mi < vols.size() - 1 and pick > vols[mi]:
-			pick -= vols[mi]
-			mi += 1
-		_place_mound(ids[q], mounds[mi] if not mounds.is_empty() else Vector4(0, 0, 1, 0.2))
+	_build_shadows(total)
+	gravity = PrizeGravity.new(total)
+	var deal: PackedVector4Array = LAYOUT.get_meta("deal")
+	var remaining := counts.duplicate()
+	for card in deal:
+		var t := int(card.z)
+		if remaining[t] <= 0:
+			continue
+		remaining[t] -= 1
+		var idx := next[t]
+		next[t] += 1
+		var spot := Vector3(card.x, 0, card.y)
+		var shape: Array = gravity.shapes[t][int(card.w)]
+		var best := gravity.landing(spot, shape)
+		gravity.add(idx, spot, shape, best)
+		p_rot[idx] = shape[PrizeGravity.ROTATION]
+		p_pos[idx] = Vector3(spot.x, best, spot.z)
+		_grid_add(idx)
+	for idx in total:
+		p_hidden[idx] = int(gravity.buried(idx))
+		_shadow(idx)
+	# Keep the load-bearing prize visible even when mostly occluded from above.
+	for idx in total:
+		if not p_hidden[idx]:
+			var bearing := gravity.bearing(idx)
+			if bearing >= 0:
+				p_hidden[bearing] = 0
 	_assign_slots(counts)
 
 
@@ -271,62 +285,6 @@ func _reveal(idx: int) -> void:
 	_write(idx)
 
 
-func _free_floor_point() -> Vector3:
-	for attempt in 40:
-		var x := rng.randf_range(floor_bounds.position.x, floor_bounds.end.x)
-		var z := rng.randf_range(floor_bounds.position.y, floor_bounds.end.y)
-		if not _blocked(x, z):
-			return Vector3(x, 0.0, z)
-	return Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(2, 5))
-
-
-func _blocked(x: float, z: float) -> bool:
-	for r in blockers:
-		if r.has_point(Vector2(x, z)):
-			return true
-	return false
-
-
-func _rest_height(t: int) -> float:
-	# rough half-height of a tumbled prize so it sits on (not in) the floor
-	return PrizeCatalog.center_of(t).y * PrizeCatalog.scale_of(t) * 0.8
-
-
-func _place_floor(idx: int, p: Vector3) -> void:
-	var t := p_type[idx]
-	p_rot[idx] = Vector3(rng.randf_range(-0.4, 0.4) + (PI * 0.5 if rng.randf() < 0.35 else 0.0), rng.randf() * TAU, rng.randf_range(-0.4, 0.4))
-	p.y += _rest_height(t)
-	p_pos[idx] = p
-	_grid_add(idx)
-
-
-func _place_mound(idx: int, md: Vector4) -> void:
-	var t := p_type[idx]
-	var r := md.z * sqrt(rng.randf())
-	var a := rng.randf() * TAU
-	var top := md.w * (1.0 - (r / md.z) * (r / md.z))
-	var y := top * pow(rng.randf(), 0.75)
-	p_rot[idx] = Vector3(rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU)
-	p_pos[idx] = Vector3(md.x + cos(a) * r, y + _rest_height(t), md.y + sin(a) * r)
-	p_hidden[idx] = 1 if top - y > BURY else 0
-	_grid_add(idx)
-
-
-func _place_spill(idx: int, sp: Dictionary, f: float) -> void:
-	var t := p_type[idx]
-	var dir: Vector3 = sp["dir"]
-	var side := Vector3(-dir.z, 0, dir.x)
-	var dist := 0.15 + pow(rng.randf(), 0.7) * 1.6
-	var spread := rng.randf_range(-1.0, 1.0) * (0.25 + dist * 0.45)
-	var p: Vector3 = sp["pos"] + dir * dist + side * spread
-	var top := maxf(0.0, 0.35 * (1.0 - dist / 1.8))
-	var h := top * pow(rng.randf(), 0.4)
-	p_rot[idx] = Vector3(rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU)
-	p_pos[idx] = Vector3(p.x, h + _rest_height(t), p.z)
-	p_hidden[idx] = 1 if top - h > BURY else 0
-	_grid_add(idx)
-
-
 func _xform(idx: int) -> Transform3D:
 	var t := p_type[idx]
 	var b := Basis.from_euler(p_rot[idx]).scaled(Vector3.ONE * PrizeCatalog.scale_of(t))
@@ -353,7 +311,13 @@ func _grid_add(idx: int) -> void:
 	_grid[k].append(idx)
 
 
-func _grid_remove(idx: int) -> void:
+func _take(idx: int) -> void:
+	_shadows.set_instance_transform(idx, Transform3D(Basis.IDENTITY, Vector3(0, -2, 0)))
+	for other in gravity.remove(idx):
+		_reveal(other)
+		var bearing := gravity.bearing(other)
+		if bearing >= 0:
+			_reveal(bearing)
 	var k := _key(p_pos[idx].x, p_pos[idx].z)
 	if _grid.has(k):
 		_grid[k].erase(idx)
@@ -417,32 +381,24 @@ func vacuum(center: Vector3, delta: float) -> int:
 	if got.is_empty():
 		_vac_budget = minf(_vac_budget, 1.0)
 	for idx in got:
-		_grid_remove(idx)
+		_take(idx)
 		if p_hidden[idx]:
 			_reveal(idx)
-		else:
-			_backfill(idx)
 		p_state[idx] = S.FLY
 		_fly.append([idx, p_pos[idx], 0.0])
 	return got.size()
 
 
-## A buried prize from the same patch of heap slides up into the gap a taken one leaves.
-func _backfill(idx: int) -> void:
-	var k := _key(p_pos[idx].x, p_pos[idx].z)
-	if not _grid.has(k):
-		return
-	for other in _grid[k]:
-		if p_hidden[other] and p_state[other] == S.LOOSE:
-			p_pos[other] = p_pos[idx]
-			p_rot[other] = p_rot[idx] + Vector3(0.7, 1.3, 0.4)
-			_grid[k].erase(other)
-			_grid_add(other)
-			_reveal(other)
-			return
-
-
 func _process(delta: float) -> void:
+	if gravity and not gravity.awake.is_empty():
+		for idx in gravity.step(delta):
+			p_pos[idx].y = gravity.y[idx]
+			_shadow(idx)
+			_write(idx)
+			if not p_hidden[idx]:
+				var bearing := gravity.bearing(idx)
+				if bearing >= 0:
+					_reveal(bearing)
 	if _fly.is_empty():
 		vac_on = false
 		return
@@ -540,9 +496,7 @@ func add_sorted(t: int, n: int) -> void:
 func grab_now(center: Vector3, radius: float, max_n: int) -> int:
 	var got := loose_near(center, radius, mini(max_n, capacity() - sack_total))
 	for idx in got:
-		_grid_remove(idx)
-		if not p_hidden[idx]:
-			_backfill(idx)
+		_take(idx)
 		p_state[idx] = S.GONE
 		_write(idx)
 		sack[p_type[idx]] += 1
@@ -559,7 +513,7 @@ func sweep_to_hopper(max_n: int) -> int:
 		if n >= max_n:
 			break
 		if p_state[idx] == S.LOOSE:
-			_grid_remove(idx)
+			_take(idx)
 			p_state[idx] = S.GONE
 			_write(idx)
 			hopper[p_type[idx]] += 1

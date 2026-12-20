@@ -13,8 +13,6 @@ extends Node3D
 signal exit_to_hallway_requested()
 
 const REACH := 3.6
-const MOUNDS := [Vector4(-2.3, 3.5, 2.1, 1.05), Vector4(2.2, 2.7, 1.8, 0.85), Vector4(0.3, 5.7, 1.4, 0.6),
-	Vector4(-4.6, 0.6, 1.1, 0.4), Vector4(3.9, 6.2, 1.1, 0.4), Vector4(-0.8, 1.6, 0.9, 0.3)]
 const KONAMI := [KEY_UP, KEY_UP, KEY_DOWN, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_LEFT, KEY_RIGHT, KEY_B, KEY_A]
 
 var vault: PrizeVault
@@ -79,6 +77,10 @@ func _setup_environment() -> void:
 	e.ambient_light_color = Color(0.78, 0.72, 1.0)
 	e.ambient_light_energy = 0.265
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.ssao_enabled = true
+	e.ssao_radius = 0.21
+	e.ssao_intensity = 3.0
+	e.ssao_light_affect = 0.72
 	e.glow_enabled = true
 	e.glow_intensity = 0.63
 	e.glow_bloom = 0.025
@@ -102,16 +104,6 @@ func _setup_player() -> void:
 
 
 func _setup_prizes() -> void:
-	mgr.floor_bounds = Rect2(-7.3, -0.6, 14.6, 9.0)
-	for r in [Rect2(-8, 1.6, 1.5, 4.5), Rect2(4.9, 2.0, 3.1, 4.0), Rect2(-1.6, 8.0, 3.2, 1.0), Rect2(-7.2, 7.5, 4.4, 1.5),
-			Rect2(4.0, 7.6, 4.0, 1.4), Rect2(-7.0, 0.3, 1.2, 1.3), Rect2(-6.2, -1.2, 1.6, 1.6), Rect2(-4.3, -1.1, 1.1, 1.1),
-			Rect2(-3.3, -1.4, 6.6, 0.5), Rect2(3.4, -1.1, 0.8, 0.8), Rect2(-5.2, 6.1, 1.2, 1.1), Rect2(4.4, 0.1, 1.2, 1.1)]:
-		mgr.blockers.append(r)
-	for m in MOUNDS:
-		mgr.mounds.append(m)
-	mgr.spills = [{"pos": Vector3(-4.1, 0, 6.8), "dir": Vector3(0.94, 0, 0.34).rotated(Vector3.UP, 0.0), "count": 450},
-		{"pos": Vector3(4.5, 0, 0.8), "dir": Vector3(-0.94, 0, -0.34), "count": 450}]
-	mgr.surfaces = [{"rect": Rect2(-6.6, 0.55, 0.5, 0.7), "y": 0.94, "count": 25}]
 	add_child(mgr)
 	mgr.setup(_player)
 	mgr.sack_changed.connect(_on_sack_changed)

@@ -150,6 +150,7 @@ func _architecture() -> void:
 	solid(Vector3(3.4, 3.2, 0.9), door.position + Vector3(1.45, 1.5, -0.75), 28.0)
 	for side in [-1, 1]:
 		put("orbit_wall", Vector3(side * HALF_X, 0, 0), -90.0 * side)
+		put("orbit_relief", Vector3(side * HALF_X, 0, 0), -90.0 * side)
 	put("orbit_roof", Vector3.ZERO)
 	put("orbit_exit", Vector3(0, 0, HALF_Z), 180)
 	# Carry the skyline over the south wall without filling in the vault opening.
@@ -407,11 +408,12 @@ func _counter() -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 4242
 	for shelf in 4:
-		var y: float = [0.52, 1.12, 1.72, 2.32][shelf]
+		var y: float = [0.51, 1.11, 1.71, 2.31][shelf]
 		for k in 12:
 			var t := r.randi_range(0, PrizeCatalog.REGULAR - 1)
 			if shelf >= 2 and k in [3, 4, 5]: continue  # Leave the space behind TIX-E clear.
-			var p := PrizeCatalog.make_node(t, 1.25)
+			var extents := PrizeCatalog.mesh_for(t).get_aabb().size * PrizeCatalog.scale_of(t)
+			var p := PrizeCatalog.make_node(t, minf(1.25, 0.26 / maxf(extents.x, extents.z)))
 			p.position = Vector3(HALF_X - 0.39, y, COUNTER.z - 1.6 + k * 0.29)
 			p.rotation_degrees.y = -90.0 + r.randf_range(-20, 20)
 			add_child(p)

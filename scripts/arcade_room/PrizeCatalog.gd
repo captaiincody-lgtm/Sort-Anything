@@ -110,6 +110,10 @@ static func types_in(c: int) -> Array[int]:
 	return out
 
 
+static func crane_scale(i: int) -> float:
+	return [0.51, 0.36, 0.76][i - REGULAR]
+
+
 static func scale_of(i: int) -> float:
 	return float(TYPES[i]["scale"])
 
@@ -146,6 +150,7 @@ static func material() -> ShaderMaterial:
 	if _material == null:
 		_material = ShaderMaterial.new()
 		_material.shader = preload("res://assets/shaders/arcade_prize.gdshader")
+		_material.set_shader_parameter("prize", true)
 	return _material
 
 
