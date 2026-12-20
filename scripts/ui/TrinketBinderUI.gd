@@ -854,7 +854,7 @@ func _rebuild_stats_pages() -> void:
 		]
 	))
 
-	_stats_left_v.add_child(_make_stat_progress_card(
+	_stats_right_v.add_child(_make_stat_progress_card(
 		"Arcade Prize Vault",
 		GameState.is_room_completed("arcade_vault"),
 		GameState.prize_sorted,
@@ -866,7 +866,7 @@ func _rebuild_stats_pages() -> void:
 		]
 	))
 
-	_stats_right_v.add_child(_make_mystery_stats_card())
+	_stats_left_v.add_child(_make_mystery_stats_card())
 
 
 func _on_trinket_clicked(info: Dictionary) -> void:
