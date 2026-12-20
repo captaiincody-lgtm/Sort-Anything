@@ -841,7 +841,7 @@ func _rebuild_stats_pages() -> void:
 	))
 
 
-	_stats_left_v.add_child(_make_stat_progress_card(
+	_stats_right_v.add_child(_make_stat_progress_card(
 		"Cozy Bookshop",
 		GameState.is_room_completed("cozy_bookshop"),
 		GameState.book_sorted,
@@ -854,7 +854,19 @@ func _rebuild_stats_pages() -> void:
 		]
 	))
 
-	_stats_left_v.add_child(_make_mystery_stats_card())
+	_stats_left_v.add_child(_make_stat_progress_card(
+		"Arcade Prize Vault",
+		GameState.is_room_completed("arcade_vault"),
+		GameState.prize_sorted,
+		GameState.prize_total,
+		Color("4fc3e6"),
+		[
+			"Tickets: %d" % GameState.prize_tickets,
+			"Bundle size: up to %d" % GameState.get_prize_bundle_size(),
+		]
+	))
+
+	_stats_right_v.add_child(_make_mystery_stats_card())
 
 
 func _on_trinket_clicked(info: Dictionary) -> void:

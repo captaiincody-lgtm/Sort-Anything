@@ -407,6 +407,8 @@ func _process(delta: float) -> void:
 			_hud_sub.text = "[E] or [Left-Click] Visit Grandma White's Button Parlour"
 		elif aimed_door["id"] == "arcade_vault":
 			_hud_sub.text = "[E] or [Left-Click] Crack open the Arcade Prize Vault"
+		elif aimed_door["id"] == "cozy_bookshop":
+			_hud_sub.text = "[E] or [Left-Click] Step into the Moon & Moth Bookshop"
 		elif aimed_door["playable"]:
 			_hud_sub.text = "[E] or [Left-Click] Step Inside to Sort 10,000 Halloween Candies!"
 		else:

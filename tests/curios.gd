@@ -47,7 +47,7 @@ func _ready() -> void:
 		check(book._active_tab==tab,"Page switch failed")
 		if tab=="stats":
 			check(book._count_label.text.contains("/ 3"),"Aquarium missing from stats")
-			check(book._stats_left_v.get_child_count()==3,"Missing stats card")
+			check(book._stats_left_v.get_child_count()==3 and book._stats_right_v.get_child_count()==4,"Missing stats card")
 		if tab=="badges":
 			var n := book._badges_left_v.get_child_count()+book._badges_right_v.get_child_count()-2
 			check(n==GameState.BADGE_DEFS.size(),"Badge count changed")
