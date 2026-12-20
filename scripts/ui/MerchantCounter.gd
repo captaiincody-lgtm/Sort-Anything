@@ -3,16 +3,17 @@ extends CanvasLayer
 signal shop_closed()
 
 const GOODS := preload("res://assets/textures/merchants/goods.svg")
-const KEEPERS := ["Patch","Vesper","Captain Clink","Grandma White","Barnaby Quill"]
-const TITLES := ["Patch's Sweet Shop","Vesper's Remedies","Captain Clink's Dive Shop","Grandma White's Notions","Barnaby's Moon & Moth"]
-const CURRENCY := ["Sugar Cubes","Crystals","Doubloons","Thimbles","Bookmarks"]
-const PORTRAITS := ["patch","vesper","clink","grandma_white","barnaby_quill"]
+const KEEPERS := ["Patch","Vesper","Captain Clink","Grandma White","Barnaby Quill","TIX-E"]
+const TITLES := ["Patch's Sweet Shop","Vesper's Remedies","Captain Clink's Dive Shop","Grandma White's Notions","Barnaby's Moon & Moth","TIX-E's Prize Counter"]
+const CURRENCY := ["Sugar Cubes","Crystals","Doubloons","Thimbles","Bookmarks","Tickets"]
+const PORTRAITS := ["patch","vesper","clink","grandma_white","barnaby_quill","tixe"]
 const GREET := [
 	"I tried taking chocolate as payment once. Ate the profits.",
 	"Gloves for the spills, a monocle for the shelves. What troubles you, Alice?",
 	"Three pellets to a pack. Toss one with right click and watch who comes to supper.",
 	"Come in, dearie, mind the buttons. A thimble for every one you put away.",
-	"Hoo-hoo! Watch the rafters, Alice—the spellbooks have wings tonight."
+	"Hoo-hoo! Watch the rafters, Alice—the spellbooks have wings tonight.",
+	"BEEP BOOP! Tickets in, upgrades out. Every prize you sink pays out, combos pay double!"
 ]
 const STOCK := [
 	["finger_pull","hand_scoop","helper_rats","rat_speed","tidy_aura","comfy_socks",
@@ -20,9 +21,10 @@ const STOCK := [
 	["cigarettes","pour_gloves","crystal_sight","alchemist_boots","steady_tray","crystal_bonus"],
 	["wide_net","swim_fins","net_basket"],
 	["nimble_fingers","apron_pocket","teacup_scoop","spectacles","pocket_watch"],
-	["armful_strap","book_cart","bookmark_magnet","reading_lantern","quell_chime","owl_assistants"]
+	["armful_strap","book_cart","bookmark_magnet","reading_lantern","quell_chime","owl_assistants"],
+	["prize_vac","prize_sack","bundle_bags","magnet_hoops","grippy_claw","tixe_helper"]
 ]
-const DEPARTMENTS := [["Sorting","Helpers"],["Apothecary"],["Fish pellets","Dive gear"],["Notions"],["Bookshop"]]
+const DEPARTMENTS := [["Sorting","Helpers"],["Apothecary"],["Fish pellets","Dive gear"],["Notions"],["Bookshop"],["Upgrades"]]
 const HINTS := {
 	"finger_pull":"Hold LMB to collect a mix of different sweets.",
 	"hand_scoop":"Scoop a whole pile of matching sweets at once.",
@@ -54,14 +56,21 @@ const HINTS := {
 	"bookmark_magnet":"LMB pulls nearby matching volumes straight into your stack.",
 	"reading_lantern":"Q illuminates matching tomes and guides you to their shelf.",
 	"quell_chime":"A silver owl chime calms and lowers runaway flying tomes.",
-	"owl_assistants":"Recruit cozy owlets to swoop and shelve claimed genres."
+	"owl_assistants":"Recruit cozy owlets to swoop and shelve claimed genres.",
+	"prize_vac":"Hold LMB to vacuum prizes faster and from farther around.",
+	"prize_sack":"Carry more prizes to the Sort-O-Tron in one trip.",
+	"bundle_bags":"Toss several of the same prize at once. Bigger bundles, bigger payouts.",
+	"magnet_hoops":"Near misses get pulled into the matching hoop.",
+	"grippy_claw":"The claw grabs (and holds on to) jackpots more often.",
+	"tixe_helper":"TIX-E works overtime, tossing bundles from the hopper for you."
 }
 const PALETTES := [
 	["31142a","60203c","ff9467","ffd887","fff0da","a8314d"],
 	["1f1736","463169","c6a6ff","ffe09e","f6edff","694294"],
 	["0d2338","134761","79e4d8","ffd287","e2f6f4","116174"],
 	["2e1a2c","5a3a6e","f7a8c4","ffe08a","fff4e8","8f4a6e"],
-	["16241f","264237","5be296","ffd87a","f5f2e6","2e6e52"]
+	["16241f","264237","5be296","ffd87a","f5f2e6","2e6e52"],
+	["140c2e","35206e","4fe3ff","ffe45c","f2fbff","6b3fd6"]
 ]
 var kind: int
 var _base: Color
@@ -102,7 +111,10 @@ class Arcade extends Control:
 		for i in 8:
 			var p := Vector2(29 if i%2==0 else 251,120+19*i)
 			var r := 8. if i%3==0 else 4.
-			if kind==3:
+			if kind==5:
+				draw_rect(Rect2(p-Vector2(r,r*.6),Vector2(r*2,r*1.2)),gold)
+				draw_circle(p,r*.25,accent)
+			elif kind==3:
 				draw_circle(p,r*.9,accent)
 				for h in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
 					draw_circle(p+h*r*.25,r*.12,sky)
@@ -139,6 +151,7 @@ func _ready() -> void:
 		2: GameState.doubloons_changed.connect(_money_changed)
 		3: GameState.thimbles_changed.connect(_money_changed)
 		4: GameState.bookmarks_changed.connect(_money_changed)
+		5: GameState.tickets_changed.connect(_money_changed)
 
 
 func _money_changed(_amount: int) -> void:
@@ -225,7 +238,7 @@ func _build() -> void:
 	_panel(board,Rect2(9,9,1138,618),Color.TRANSPARENT,_mid,18)
 	_title = _label(board,Rect2(35,23,627,53),TITLES[kind],31,_paper,true)
 	_panel(board,Rect2(677,24,258,52),_mid,_ink,26)
-	var cur_tex: Texture2D = load("res://assets/textures/ui/icon_bookmark.png") if kind==4 else _badge(20+kind)
+	var cur_tex: Texture2D = load("res://assets/textures/ui/icon_bookmark.png") if kind==4 else (_badge(29) if kind==5 else _badge(20+kind))
 	_texture(board,Rect2(692,29,42,42),cur_tex)
 	_balance = _label(board,Rect2(736,25,193,49),"",18,_gold,false,true)
 	_close = _button(board,Rect2(952,26,174,47),"Leave   [T / Esc]")
@@ -244,7 +257,7 @@ func _build() -> void:
 	_label(board,Rect2(28,377,276,48),KEEPERS[kind],21,_gold,true,true)
 	_dialogue = _label(board,Rect2(40,436,255,110),"",18,_paper,false,true)
 	_dialogue.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_label(board,Rect2(30,566,272,32),["MIDNIGHT SWEETS","MOONLIT APOTHECARY","THE TIDE GALLERY","THE BUTTON PARLOUR","THE MOON & MOTH"][kind],14,_accent,false,true)
+	_label(board,Rect2(30,566,272,32),["MIDNIGHT SWEETS","MOONLIT APOTHECARY","THE TIDE GALLERY","THE BUTTON PARLOUR","THE MOON & MOTH","THE PRIZE VAULT"][kind],14,_accent,false,true)
 	var sections: Array = DEPARTMENTS[kind]
 	for i in sections.size():
 		if sections.size()==1:
@@ -253,7 +266,7 @@ func _build() -> void:
 		var tab := _button(board,Rect2(329+i*178,111,166,40),sections[i])
 		tab.pressed.connect(_select.bind(i))
 		_tabs.append(tab)
-	_label(board,Rect2(698,114,421,34),["Prices in Sugar Cubes","Prices in Crystals","Prices in Doubloons","Prices in Thimbles","Prices in Bookmarks"][kind],16,_paper).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_label(board,Rect2(698,114,421,34),["Prices in Sugar Cubes","Prices in Crystals","Prices in Doubloons","Prices in Thimbles","Prices in Bookmarks","Prices in Tickets"][kind],16,_paper).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_shelf = Control.new()
 	_put(board,_shelf,Rect2(328,167,798,438))
 
@@ -314,6 +327,7 @@ func _definition(key: String) -> Dictionary:
 		1: return GameState.POTION_UPGRADE_DEFS[key]
 		3: return GameState.BUTTON_UPGRADE_DEFS[key]
 		4: return GameState.BOOKSHOP_UPGRADE_DEFS[key]
+		5: return GameState.PRIZE_UPGRADE_DEFS[key]
 	return GameState.AQUARIUM_UPGRADE_DEFS[key]
 
 
@@ -327,7 +341,7 @@ func _upgrade(i: int, key: String) -> void:
 		var book_icons := [1, 6, 8, 13, 15, 28]
 		icon_id = book_icons[clampi(STOCK[4].find(key), 0, book_icons.size() - 1)]
 	else:
-		icon_id = [0,11,17,24][kind] + STOCK[kind].find(key)
+		icon_id = [0,11,17,24,0,30][kind] + STOCK[kind].find(key)
 	var offset := 113 if wide else 81
 	var icon_rect := Rect2(15,23,89,89) if wide else Rect2(9,12,65,65)
 	_texture(card,icon_rect,_badge(icon_id))
@@ -343,11 +357,11 @@ func _upgrade(i: int, key: String) -> void:
 
 
 func _wallet() -> int:
-	return [GameState.sugar_coins,GameState.potion_crystals,GameState.aquarium_doubloons,GameState.button_thimbles,GameState.book_bookmarks][kind]
+	return [GameState.sugar_coins,GameState.potion_crystals,GameState.aquarium_doubloons,GameState.button_thimbles,GameState.book_bookmarks,GameState.prize_tickets][kind]
 
 
 func _level(key: String) -> int:
-	var upgrades: Dictionary = [GameState.upgrades,GameState.potion_upgrades,GameState.aquarium_upgrades,GameState.button_upgrades,GameState.bookshop_upgrades][kind]
+	var upgrades: Dictionary = [GameState.upgrades,GameState.potion_upgrades,GameState.aquarium_upgrades,GameState.button_upgrades,GameState.bookshop_upgrades,GameState.prize_upgrades][kind]
 	return int(upgrades.get(key,0))
 
 
@@ -357,6 +371,7 @@ func _cost(key: String) -> int:
 		1: return GameState.get_potion_upgrade_cost(key)
 		3: return GameState.get_button_upgrade_cost(key)
 		4: return GameState.get_bookshop_upgrade_cost(key)
+		5: return GameState.get_prize_upgrade_cost(key)
 	return GameState.get_aquarium_upgrade_cost(key)
 
 
@@ -406,6 +421,7 @@ func _buy(key: String) -> void:
 			2: bought = GameState.buy_aquarium_upgrade(key)
 			3: bought = GameState.buy_button_upgrade(key)
 			4: bought = GameState.buy_bookshop_upgrade(key)
+			5: bought = GameState.buy_prize_upgrade(key)
 		reply = "%s is yours, Alice." % _definition(key).name
 		match key:
 			"helper_rats": reply = "One more spot on the crew! Pat a rat with E to recruit it."
@@ -425,6 +441,12 @@ func _buy(key: String) -> void:
 			"reading_lantern": reply = "Moon-moth glass! Press Q and matching tomes will glow for %ds." % int(GameState.get_book_lantern_duration())
 			"quell_chime": reply = "Hear that silver note? The runaway spellbooks are already fluttering lower."
 			"owl_assistants": reply = "Hoo-hoo! %d owlet helper(s) now swooping to shelve claimed genres!" % GameState.get_book_owl_count()
+			"prize_vac": reply = "VRRRMMM! %d prizes a second now. Mind your socks!" % int(GameState.get_prize_vac_rate())
+			"prize_sack": reply = "A bigger sack! Room for %d prizes." % GameState.get_prize_sack_capacity()
+			"bundle_bags": reply = "Up to %d of a kind in every toss. Combo city!" % GameState.get_prize_bundle_size()
+			"magnet_hoops": reply = "Hoops are magnetized. Close counts now!"
+			"grippy_claw": reply = "Grippy grippy! The claws should hold on tighter now."
+			"tixe_helper": reply = "Overtime approved! I'll toss from the hopper while you vacuum. BEEP!"
 	if bought:
 		_dialogue.text = reply
 		SoundManager.play_sfx("upgrade_buy",1.0,-3.0)

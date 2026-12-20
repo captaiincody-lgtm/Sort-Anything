@@ -3,9 +3,9 @@ extends Control
 ## Gameplay still owns the counters, prompts and message lifetimes.
 const Art := preload("res://scripts/ui/RibbonArt.gd")
 const ACCENTS := {"candy":Art.PINK, "fish":Art.TEAL, "buttons":Color("ffa189"),
-	"potions":Color("d7aeff"), "books":Color("5be296"), "home":Art.GOLD, "bedroom":Art.PINK}
-const TITLES := {"candy":"Candy", "fish":"Fish", "buttons":"Buttons", "potions":"Doses", "books":"Books"}
-const CURRENCY := {"candy":"Sugar cubes","fish":"Doubloons","buttons":"Thimbles","potions":"Crystals","books":"Bookmarks"}
+	"potions":Color("d7aeff"), "books":Color("5be296"), "prizes":Color("4fe3ff"), "home":Art.GOLD, "bedroom":Art.PINK}
+const TITLES := {"candy":"Candy", "fish":"Fish", "buttons":"Buttons", "potions":"Doses", "books":"Books", "prizes":"Prizes"}
+const CURRENCY := {"candy":"Sugar cubes","fish":"Doubloons","buttons":"Thimbles","potions":"Crystals","books":"Bookmarks","prizes":"Tickets"}
 const ICONS := {"candy":"icon_sugar_cube","fish":"icon_doubloon","potions":"icon_crystal","books":"icon_bookmark"}
 const FRAME := Color("2b1933f5")
 
@@ -34,6 +34,14 @@ class Badge extends Control:
 	func _draw() -> void:
 		if id=="star":
 			Art.gem(self,size*.5,8.,dye)
+		elif id=="ticket":
+			var p := size*.5
+			var pts := PackedVector2Array([p+Vector2(-11,-7),p+Vector2(11,-7),p+Vector2(11,-3),p+Vector2(8,0),p+Vector2(11,3),
+				p+Vector2(11,7),p+Vector2(-11,7),p+Vector2(-11,3),p+Vector2(-8,0),p+Vector2(-11,-3)])
+			draw_colored_polygon(pts,Art.GOLD)
+			draw_polyline(pts+PackedVector2Array([pts[0]]),Art.PLUM,1.5,true)
+			for j in 3: draw_line(p+Vector2(-4,-5+j*4),p+Vector2(-4,-3+j*4),Art.PLUM,1.2)
+			Art.gem(self,p+Vector2(3,0),3.5,Art.PINK)
 		elif id=="thimble":
 			var p := size*.5
 			var pts := PackedVector2Array([p+Vector2(-8,8),p+Vector2(-6,-6),p+Vector2(0,-10),p+Vector2(6,-6),p+Vector2(8,8)])
@@ -148,7 +156,7 @@ func mount(parent: Node, kind: String) -> void:
 	toast.hide()
 	hand = _panel(_center(1.,-16),accent,12,8)
 	tray = _row(hand,6)
-	if kind in ["candy","buttons","books"]:
+	if kind in ["candy","buttons","books","prizes"]:
 		held = label(tray,16,Art.MILK,true)
 	hand.hide()
 	_pass_mouse(self)
@@ -157,6 +165,8 @@ func mount(parent: Node, kind: String) -> void:
 func _money(row: HBoxContainer, kind: String) -> void:
 	if kind=="buttons":
 		_badge(row,"thimble",Art.GOLD,22)
+	elif kind=="prizes":
+		_badge(row,"ticket",Art.GOLD,24)
 	else:
 		var tex := TextureRect.new()
 		tex.texture = load("res://assets/textures/ui/%s.png" % ICONS[kind])

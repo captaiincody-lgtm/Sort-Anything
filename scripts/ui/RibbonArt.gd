@@ -71,6 +71,9 @@ static func icon(canvas: CanvasItem, id: String, p: Vector2, scale_factor: float
 			canvas.draw_rect(Rect2(-6,-12,12,3),GOLD)
 			canvas.draw_arc(Vector2(0,3),6.,-3.2,-2.,10,MILK,2.,true)
 			canvas.draw_circle(Vector2(3,5),1.6,MILK)
+		"prizes":
+			canvas.draw_colored_polygon(PackedVector2Array([Vector2(-12,-8),Vector2(12,-8),Vector2(12,-3),Vector2(9,0),Vector2(12,3),Vector2(12,8),Vector2(-12,8),Vector2(-12,3),Vector2(-9,0),Vector2(-12,-3)]),color)
+			gem(canvas,Vector2(0,0),5.,MILK)
 		"home":
 			canvas.draw_colored_polygon(PackedVector2Array([Vector2(-13,0),Vector2(0,-12),Vector2(13,0)]),color)
 			canvas.draw_rect(Rect2(-9,0,18,10),color)

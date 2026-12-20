@@ -51,6 +51,10 @@ func _load_bookshop_room() -> void:
 	_transition_to("res://scenes/BookshopRoom.tscn", "bookshop_room", false)
 
 
+func _load_arcade_room() -> void:
+	_transition_to("res://scenes/ArcadeRoom.tscn", "arcade_room", false)
+
+
 func _transition_to(scene_path: String, mode: String, with_start_menu: bool) -> void:
 	if _transitioning:
 		return
@@ -86,10 +90,12 @@ func _transition_to(scene_path: String, mode: String, with_start_menu: bool) -> 
 					_load_button_room()
 				elif room_id == "cozy_bookshop":
 					_load_bookshop_room()
+				elif room_id == "arcade_vault":
+					_load_arcade_room()
 				else:
 					_load_candy_room()
 			)
-		elif mode in ["candy_room", "potion_room", "aquarium_room", "button_room", "bookshop_room"]:
+		elif mode in ["candy_room", "potion_room", "aquarium_room", "button_room", "bookshop_room", "arcade_room"]:
 			_current_scene.connect("exit_to_hallway_requested", _load_hallway)
 
 	var tw2 := create_tween()

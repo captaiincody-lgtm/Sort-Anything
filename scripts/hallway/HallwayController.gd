@@ -2,7 +2,7 @@ class_name HallwayController
 extends Node3D
 
 ## First-Person Mode-Selection Hallway Hub!
-## Doors 1-4 are playable. Doors 5-6 preview upcoming rooms.
+## All six doors are playable.
 ## North end: archway into Alice's Living Room & Kitchen (see HouseInterior.gd)
 
 signal enter_room_requested(room_id: String)
@@ -60,8 +60,8 @@ const DOOR_DEFS: Array[Dictionary] = [
 	{
 		"id": "arcade_vault",
 		"title": "DOOR 5: ARCADE PRIZE VAULT",
-		"subtitle": "Coming Soon — Plushies & Tokens!",
-		"playable": false,
+		"subtitle": "9,999 Prizes, a Prize Toss & Three Claw Machines!",
+		"playable": true,
 		"side": -1,
 		"z": -10.5,
 		"accent": Color(1.0, 0.86, 0.22),
@@ -190,6 +190,8 @@ func _build_doors() -> void:
 				progress = "%d / %d BUTTONS" % [GameState.button_sorted, GameState.button_total]
 			"cozy_bookshop":
 				progress = "%d / %d BOOKS" % [GameState.book_sorted, GameState.book_total]
+			"arcade_vault":
+				progress = "%d / %d PRIZES" % [GameState.prize_sorted, GameState.prize_total]
 		var title := str(d["title"]).replace("DOOR ", "#")
 		DoorDesign.mount(door_root, d["id"], title, progress, accent)
 		add_child(door_root)
@@ -403,6 +405,8 @@ func _process(delta: float) -> void:
 			_hud_sub.text = "[E] or [Left-Click] Dive In and Fill the Fish Tanks"
 		elif aimed_door["id"] == "button_tin":
 			_hud_sub.text = "[E] or [Left-Click] Visit Grandma White's Button Parlour"
+		elif aimed_door["id"] == "arcade_vault":
+			_hud_sub.text = "[E] or [Left-Click] Crack open the Arcade Prize Vault"
 		elif aimed_door["playable"]:
 			_hud_sub.text = "[E] or [Left-Click] Step Inside to Sort 10,000 Halloween Candies!"
 		else:

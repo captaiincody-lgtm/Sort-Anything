@@ -88,6 +88,29 @@ The Wonderland nods: flamingo figurines on the mantel and a flamingo lamp, flami
 
 Models: `art_pipeline/parlour.py` (Blender 5, vertex-coloured, writes `assets/models/parlour/`). Music and sound effects: `art_pipeline/generate_parlour_audio.py`. Tests: `res://tests/button_room.tscn`. (The potion room's cat is now called Cheshire.)
 
+## The Arcade Prize Vault (Door 5)
+
+`ArcadeRoom.tscn` is a bank vault turned after-hours arcade: cosmic carpet, neon, marquee bulbs, a mirror ball, and a mountain of **9,999 prizes**. There are 30 kinds in six categories, each wearing a coloured ticket tag: **Plush** (pink), **Toys** (blue), **Sweets** (orange), **Gags** (green), **Bling** (purple) and **Retro** (gold). The other 99 are jackpots that live in the claw machines.
+
+The sorting works differently from the other rooms:
+
+1. **Prize Vac**: hold LMB on the floor to suck up a mixed sackful.
+2. **Sort-O-Tron 9000**: step behind the TOSS LINE and the sack empties into the hopper, which hands you one bundle at a time (NEXT UP in the bottom-right corner).
+3. **Prize Toss**: aim and click to throw each bundle into the matching neon hoop on the backboard. Every hit pays tickets and builds a combo (x1 to x5); 25 in a row sets off **FEVER** (double tickets, bigger hoops). A wrong hoop or a miss breaks the combo, and the prize rolls back into the hopper through the ball return. Sorted prizes fly up glass pneumatic tubes into the category display cases.
+4. **Keeping it fresh**: as the vault empties, the hoops start sliding, and every so often the board flashes red and the hoops **SHUFFLE**. A **bonus UFO** drifts across now and then; anything through its beam pays x5.
+
+**Claw machines** (25 tickets a play): WASD steers, Space or click drops. Each one holds 33 of one jackpot (Golden Trophy, Jumbo Unicorn, Crystal Crown).
+
+**TIX-E**, the CRT-headed ticket robot, runs the prize counter (`[E]` or `[T]`). His upgrades are Turbo Prize Vac, Prize Sack, Bundle Bags (up to 25 of a kind per toss), Magnet Hoops, Grippy Claw and TIX-E Overtime (he tosses from the hopper for you).
+
+The high-score cabinet by the door keeps your best combo, tickets won and jackpots, and it knows a certain famous code.
+
+Files:
+- Models: `art_pipeline/arcade.py` and `arcade_props.py` (Blender 5; `*_glow.glb` pieces render as neon).
+- Icons and TIX-E's portrait: `art_pipeline/arcade_icons.gd`.
+- Audio (chiptune loop and SFX): `art_pipeline/generate_arcade_audio.py`.
+- Tests: `res://tests/arcade_room.tscn`.
+
 ## Colorblind support
 
 Pause menu → **Color Vision**: pick a type with ◀ ▶ and set **Filter Strength** (0–200%, 100% recommended). It's saved with the game and applies everywhere, including the UI.

@@ -18,6 +18,8 @@ signal outfit_changed(outfit_id: String)
 signal shrink_potion_unlocked_changed(unlocked: bool)
 signal thimbles_changed(new_thimbles: int)
 signal button_progress_updated(sorted_count: int, total_count: int)
+signal tickets_changed(new_tickets: int)
+signal prize_progress_updated(sorted_count: int, total_count: int)
 signal bookmarks_changed(new_bookmarks: int)
 signal bookshop_progress_updated(sorted_count: int, total_count: int)
 
@@ -76,6 +78,13 @@ const BADGE_DEFS: Array[Dictionary] = [
 	{"id": "first_bookcase", "room": "Cozy Bookshop", "icon": "📚", "name": "Head Archivist", "desc": "Fill an entire 200-volume fantasy bookcase.", "secret": false},
 	{"id": "flying_tome", "room": "Cozy Bookshop", "icon": "🦋", "name": "Grimoire Catcher", "desc": "Catch a fluttering Enchanted Flying Book mid-air.", "secret": false},
 	{"id": "bookshop_complete", "room": "Cozy Bookshop", "icon": "🦉", "name": "Grand Librarian", "desc": "Shelve all 2,400 grimoires, scrolls & fairy tales in the Bookshop!", "secret": false},
+	{"id": "first_prize", "room": "Prize Vault", "icon": "🎟", "name": "Winner Winner", "desc": "Toss your first prize into the right hoop.", "secret": false},
+	{"id": "prize_combo", "room": "Prize Vault", "icon": "🔥", "name": "On Fire", "desc": "Hit a 50-toss combo at the Prize Toss.", "secret": false},
+	{"id": "prize_fever", "room": "Prize Vault", "icon": "🌈", "name": "Fever Pitch", "desc": "Start Prize FEVER with 25 hoops in a row.", "secret": false},
+	{"id": "prize_bonus", "room": "Prize Vault", "icon": "🛸", "name": "Close Encounter", "desc": "Toss a prize through the bonus UFO's beam.", "secret": false},
+	{"id": "prize_jackpot", "room": "Prize Vault", "icon": "🏆", "name": "Jackpot!", "desc": "Win a jackpot prize from a claw machine.", "secret": false},
+	{"id": "prize_complete", "room": "Prize Vault", "icon": "👾", "name": "High Score", "desc": "Sort all 9,999 prizes in the Arcade Prize Vault.", "secret": false},
+	{"id": "konami", "room": "Secret", "icon": "🕹", "name": "Up, Up, Down, Down", "desc": "Enter a certain famous code at the high-score cabinet.", "secret": true},
 	{"id": "eat_me", "room": "Secret", "icon": "🍰", "name": "Eat Me", "desc": "Eat the little cake on the tea table and see what happens.", "secret": true},
 	{"id": "kitty_puzzler", "room": "Bedroom", "icon": "🧩", "name": "Goth Kitty Puzzler", "desc": "Finish Alice's Goth Hello Kitty floor puzzle.", "secret": false},
 	{"id": "under_the_bed", "room": "Secret", "icon": "👁", "name": "Under the Bed...", "desc": "Crawl beneath Alice's bed and uncover the Polaroid hidden there.", "secret": true},
@@ -151,6 +160,32 @@ const BOOKSHOP_UPGRADE_DEFS: Dictionary = {
 		"values_label": ["Wild", "Gentle", "Calm", "Tame"]},
 	"owl_assistants": {"name": "Owlet Assistants", "max": 3, "costs": [180, 480, 980],
 		"values_label": ["0 owls", "1 owlet", "2 owlets", "3 owlets"]},
+}
+var prize_tickets: int = 0
+var prize_sorted: int = 0
+var prize_total: int = 9999
+var prize_room_state: Dictionary = {}
+var prize_upgrades: Dictionary = {
+	"prize_vac": 0,      # how fast and wide the Prize Vac pulls
+	"prize_sack": 0,     # how many prizes Alice can carry to the Sort-O-Tron
+	"bundle_bags": 0,    # how many of one kind go up in a single toss
+	"magnet_hoops": 0,   # aim assist toward the matching hoop
+	"grippy_claw": 0,    # claw machine grip
+	"tixe_helper": 0,    # TIX-E tosses bundles from the hopper on its own
+}
+const PRIZE_UPGRADE_DEFS: Dictionary = {
+	"prize_vac": {"name": "Turbo Prize Vac", "max": 4, "costs": [50, 200, 600, 1500],
+		"values_label": ["12 a second", "25 a second", "45 a second", "80 a second", "140 a second"]},
+	"prize_sack": {"name": "Prize Sack", "max": 4, "costs": [60, 250, 700, 1800],
+		"values_label": ["40 prizes", "100 prizes", "220 prizes", "480 prizes", "1000 prizes"]},
+	"bundle_bags": {"name": "Bundle Bags", "max": 4, "costs": [80, 300, 900, 2400],
+		"values_label": ["1 a toss", "up to 3", "up to 6", "up to 12", "up to 25"]},
+	"magnet_hoops": {"name": "Magnet Hoops", "max": 3, "costs": [120, 450, 1200],
+		"values_label": ["Off", "A nudge", "A pull", "A tractor beam"]},
+	"grippy_claw": {"name": "Grippy Claw", "max": 3, "costs": [150, 500, 1300],
+		"values_label": ["45% grip", "60% grip", "75% grip", "92% grip"]},
+	"tixe_helper": {"name": "TIX-E Overtime", "max": 4, "costs": [400, 1200, 3000, 6000],
+		"values_label": ["Off duty", "1 toss / 4s", "1 toss / 2s", "1 toss / 1s", "2 tosses / s"]},
 }
 var halloween_sorted: int = 0
 var halloween_total: int = 10000
@@ -664,6 +699,8 @@ func complete_room(room_id: String) -> String:
 		unlock_badge("halloween_complete")
 	elif room_id == "button_tin":
 		unlock_badge("button_complete")
+	elif room_id == "arcade_vault":
+		unlock_badge("prize_complete")
 	elif room_id == "cozy_bookshop":
 		unlock_badge("bookshop_complete")
 	elif room_id == "potion_pantry":
@@ -844,6 +881,69 @@ func get_book_owl_count() -> int:
 	return clampi(_book_lvl("owl_assistants"), 0, 3)
 
 
+func add_tickets(amount: int) -> void:
+	prize_tickets = maxi(0, prize_tickets + amount)
+	tickets_changed.emit(prize_tickets)
+
+
+func get_prize_upgrade_cost(key: String) -> int:
+	if not PRIZE_UPGRADE_DEFS.has(key):
+		return -1
+	var def: Dictionary = PRIZE_UPGRADE_DEFS[key]
+	var lvl: int = int(prize_upgrades.get(key, 0))
+	if lvl >= int(def["max"]):
+		return -1
+	return int((def["costs"] as Array)[lvl])
+
+
+func buy_prize_upgrade(key: String) -> bool:
+	var cost := get_prize_upgrade_cost(key)
+	if cost < 0 or prize_tickets < cost:
+		return false
+	prize_tickets -= cost
+	prize_upgrades[key] = int(prize_upgrades.get(key, 0)) + 1
+	tickets_changed.emit(prize_tickets)
+	upgrades_changed.emit()
+	save_game()
+	return true
+
+
+func _prize_lvl(key: String) -> int:
+	return int(prize_upgrades.get(key, 0))
+
+
+func get_prize_vac_rate() -> float:
+	return [12.0, 25.0, 45.0, 80.0, 140.0][clampi(_prize_lvl("prize_vac"), 0, 4)]
+
+
+func get_prize_vac_radius() -> float:
+	return 0.6 + 0.18 * _prize_lvl("prize_vac")
+
+
+func get_prize_sack_capacity() -> int:
+	return [40, 100, 220, 480, 1000][clampi(_prize_lvl("prize_sack"), 0, 4)]
+
+
+func get_prize_bundle_size() -> int:
+	return [1, 3, 6, 12, 25][clampi(_prize_lvl("bundle_bags"), 0, 4)]
+
+
+func get_prize_magnet() -> float:
+	return [0.0, 0.25, 0.45, 0.75][clampi(_prize_lvl("magnet_hoops"), 0, 3)]
+
+
+func get_prize_claw_grip() -> float:
+	return [0.45, 0.6, 0.75, 0.92][clampi(_prize_lvl("grippy_claw"), 0, 3)]
+
+
+func get_prize_tixe_interval() -> float:
+	return [0.0, 4.0, 2.0, 1.0, 0.5][clampi(_prize_lvl("tixe_helper"), 0, 4)]
+
+
+func get_prize_fever_time() -> float:
+	return 8.0
+
+
 func add_doubloons(amount: int) -> void:
 	aquarium_doubloons = maxi(0, aquarium_doubloons + amount)
 	doubloons_changed.emit(aquarium_doubloons)
@@ -1003,6 +1103,10 @@ func check_progress_badges() -> void:
 		unlock_badge("first_button")
 	if completed_rooms.has("button_tin"):
 		unlock_badge("button_complete")
+	if prize_sorted >= 1:
+		unlock_badge("first_prize")
+	if completed_rooms.has("arcade_vault"):
+		unlock_badge("prize_complete")
 	if book_sorted >= 1:
 		unlock_badge("first_book")
 	if book_flying_caught >= 1:
@@ -1055,6 +1159,10 @@ func save_game() -> void:
 		"button_sorted": button_sorted,
 		"button_upgrades": button_upgrades,
 		"button_room_state": button_room_state,
+		"prize_tickets": prize_tickets,
+		"prize_sorted": prize_sorted,
+		"prize_upgrades": prize_upgrades,
+		"prize_room_state": prize_room_state,
 		"book_bookmarks": book_bookmarks,
 		"book_sorted": book_sorted,
 		"book_flying_caught": book_flying_caught,
@@ -1225,6 +1333,14 @@ func load_game() -> void:
 			button_upgrades[k] = clampi(int(bu.get(k, 0)), 0, int(BUTTON_UPGRADE_DEFS[k]["max"]))
 	var brs = parsed.get("button_room_state", {})
 	button_room_state = brs if typeof(brs) == TYPE_DICTIONARY else {}
+	prize_tickets = int(parsed.get("prize_tickets", 0))
+	prize_sorted = int(parsed.get("prize_sorted", 0))
+	var przu = parsed.get("prize_upgrades", {})
+	if typeof(przu) == TYPE_DICTIONARY:
+		for k in prize_upgrades.keys():
+			prize_upgrades[k] = clampi(int(przu.get(k, 0)), 0, int(PRIZE_UPGRADE_DEFS[k]["max"]))
+	var przs = parsed.get("prize_room_state", {})
+	prize_room_state = przs if typeof(przs) == TYPE_DICTIONARY else {}
 	book_bookmarks = int(parsed.get("book_bookmarks", 0))
 	book_sorted = int(parsed.get("book_sorted", 0))
 	book_flying_caught = int(parsed.get("book_flying_caught", 0))
@@ -1251,6 +1367,11 @@ func reset_all_progress() -> void:
 	button_room_state = {}
 	for k in button_upgrades.keys():
 		button_upgrades[k] = 0
+	prize_tickets = 0
+	prize_sorted = 0
+	prize_room_state = {}
+	for k in prize_upgrades.keys():
+		prize_upgrades[k] = 0
 	book_bookmarks = 0
 	book_sorted = 0
 	book_flying_caught = 0
@@ -1294,6 +1415,7 @@ func reset_all_progress() -> void:
 	doubloons_changed.emit(0)
 	thimbles_changed.emit(0)
 	bookmarks_changed.emit(0)
+	tickets_changed.emit(0)
 	shrink_potion_unlocked_changed.emit(false)
 	upgrades_changed.emit()
 	progress_updated.emit(0, halloween_total)
