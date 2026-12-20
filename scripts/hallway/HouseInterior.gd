@@ -354,8 +354,7 @@ func _build_living_room() -> void:
 	_glb(fd,"hallway_door",Vector3.ZERO).name = "FrontDoor"
 	_inspect(fd, Vector3(0.6, 0.2, 0.6), Vector3(-0.05, 0.05, 0.4), "Mail Pile",
 		"Bills for Dad. A coupon book. A birthday card from Mom, two weeks late. Didn't open it. Not going to.")
-	_inspect(fd, Vector3(1.3, 2.4, 0.3), Vector3(0, 1.2, 0.12), "Front Door",
-		"Deadbolt's on. Chain's on. I checked twice. I always check twice.")
+	# The door itself is a StoryHotspot now (HouseExterior): it leads out to the yard and the garage.
 	var hook_bar := Vector3(-1.32,1.91,.108)
 	_inspect(fd, Vector3(0.8, 0.9, 0.3), hook_bar + Vector3(0, -0.3, 0.1), "Coat Hooks",
 		"My hoodie. Dad's spare keys. His hook's been empty for a while.")

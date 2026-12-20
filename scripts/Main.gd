@@ -12,12 +12,14 @@ var _transitioning: bool = false
 # Alice is somewhere else, and kept, so walking through a door only has to build the room.
 const WARM_ORDER := ["res://scenes/Hallway.tscn", "res://scenes/CandyRoom.tscn", "res://scenes/PotionRoom.tscn",
 	"res://scenes/AquariumRoom.tscn", "res://scenes/ButtonRoom.tscn", "res://scenes/BookshopRoom.tscn",
-	"res://scenes/ArcadeRoom.tscn", "res://scenes/PlayerBedroom.tscn"]
+	"res://scenes/ArcadeRoom.tscn", "res://scenes/GarageRoom.tscn", "res://scenes/PlayerBedroom.tscn"]
 const WARM_PARALLEL := 2
 var _warm := {}            # path -> Resource, held so the cache keeps it
 var _warm_queue: Array[String] = []
 var _warm_pending := {}    # path -> true while a worker loads it
 var _warm_started := false
+var _hall_spawn := ""      # where Alice appears in the house: "" (hallway), "garage_door", "garage_inside"
+var helen_call: HelenCall
 
 
 func _ready() -> void:
@@ -30,6 +32,11 @@ func _ready() -> void:
 	_fade_rect.color = Color(0.10, 0.06, 0.16, 1.0)
 	_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fade_layer.add_child(_fade_rect)
+
+	# Mom's call can come in any room once every memory is found.
+	helen_call = HelenCall.new()
+	helen_call.main = self
+	add_child(helen_call)
 
 	# Boot directly into Player's Personal Bedroom with the cozy Start Menu overlaid!
 	_load_player_bedroom(true)
@@ -98,6 +105,16 @@ func _load_hallway() -> void:
 	_transition_to("res://scenes/Hallway.tscn", "hallway", false)
 
 
+## Back to the house, outside by the big garage door or at the door from the garage.
+func _load_hallway_at(spot: String) -> void:
+	_hall_spawn = spot
+	_transition_to("res://scenes/Hallway.tscn", "hallway", false)
+
+
+func _load_garage_room() -> void:
+	_transition_to("res://scenes/GarageRoom.tscn", "garage_room", false)
+
+
 func _load_candy_room() -> void:
 	_transition_to("res://scenes/CandyRoom.tscn", "candy_room", false)
 
@@ -152,6 +169,9 @@ func _transition_to(scene_path: String, mode: String, with_start_menu: bool) -> 
 		_current_scene = packed.instantiate()
 		if mode == "bedroom" and _current_scene is PlayerBedroomController:
 			(_current_scene as PlayerBedroomController).show_start_menu_on_ready = with_start_menu
+		if mode == "hallway" and "spawn_spot" in _current_scene:
+			_current_scene.spawn_spot = _hall_spawn
+		_hall_spawn = ""
 		add_child(_current_scene)
 
 		if mode == "bedroom":
@@ -170,11 +190,16 @@ func _transition_to(scene_path: String, mode: String, with_start_menu: bool) -> 
 					_load_bookshop_room()
 				elif room_id == "arcade_vault":
 					_load_arcade_room()
+				elif room_id == "dads_garage":
+					_load_garage_room()
 				else:
 					_load_candy_room()
 			)
 		elif mode in ["candy_room", "potion_room", "aquarium_room", "button_room", "bookshop_room", "arcade_room"]:
 			_current_scene.connect("exit_to_hallway_requested", _load_hallway)
+		elif mode == "garage_room":
+			_current_scene.connect("exit_to_hallway_requested", _load_hallway_at.bind("garage_door"))
+			_current_scene.connect("exit_to_house_requested", _load_hallway_at.bind("garage_inside"))
 
 	var tw2 := create_tween()
 	tw2.tween_property(_fade_rect, "color:a", 0.0, 0.35)

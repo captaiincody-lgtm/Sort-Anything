@@ -78,6 +78,11 @@ const DOOR_DEFS: Array[Dictionary] = [
 ]
 
 
+## Set by Main before the scene enters the tree: "" (hallway), "garage_door" or "garage_inside".
+var spawn_spot := ""
+var exterior: HouseExterior
+
+
 func _ready() -> void:
 	SoundManager.enter_room("hallway")
 	_setup_environment()
@@ -87,6 +92,14 @@ func _ready() -> void:
 	add_child(_house)
 	_build_doors()
 	_setup_player()
+	exterior = HouseExterior.new()
+	exterior.name = "HouseExterior"
+	exterior.player = _player
+	exterior.toast = func(msg: String): _show_toast(msg, 4.0, true)
+	exterior.enter_garage_requested.connect(func(): enter_room_requested.emit("dads_garage"))
+	add_child(exterior)
+	if spawn_spot != "":
+		exterior.apply_spawn(spawn_spot)
 	_setup_ui()
 	_house.meals.thought.connect(_show_toast.bind(2.45))
 	GameState.settings_changed.connect(_sync_pixel_shader)
@@ -252,6 +265,8 @@ func _setup_player() -> void:
 	_player.show_bucket = false
 	_player.default_floor_surface = "wood"
 	_player.footstep_surface_resolver = func(pos: Vector3) -> Dictionary:
+		if HouseExterior.is_outside(pos):
+			return {"surface": HouseExterior.surface_at(pos)}
 		if HouseInterior.contains(pos):
 			return {"surface": _house.get_floor_surface(pos)}
 		var on_rug := (pos.y < 0.24 and absf(pos.x) <= 1.18 and pos.z >= -13.9 and pos.z <= 2.95)

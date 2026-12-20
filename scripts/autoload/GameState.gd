@@ -22,6 +22,9 @@ signal tickets_changed(new_tickets: int)
 signal prize_progress_updated(sorted_count: int, total_count: int)
 signal bookmarks_changed(new_bookmarks: int)
 signal bookshop_progress_updated(sorted_count: int, total_count: int)
+signal memory_found(memory_id: String)
+signal story_changed()
+signal all_memories_found()
 
 const SAVE_PATH := "user://sort_anything_save.json"
 
@@ -91,20 +94,78 @@ const BADGE_DEFS: Array[Dictionary] = [
 	{"id": "window_watcher", "room": "Secret", "icon": "⚡", "name": "Outside the Window", "desc": "Follow the lightning silhouette out the Halloween window and recover the second Polaroid.", "secret": true},
 ]
 
-const HIDDEN_PHOTO_DEFS: Dictionary = {
+## Memories: the real things hidden inside Alice's fantasy rooms (and the two real places).
+## Finding every one of them unlocks Mom's call and the final mission. Order = story order.
+## "kind": photo (a Polaroid) or item (an object Alice keeps). "room" is shown in the binder
+## while the memory is still hidden, so players know where to keep looking.
+const MEMORY_DEFS: Dictionary = {
 	"underbed_polaroid": {
+		"kind": "photo",
+		"room": "Alice's Bedroom",
 		"title": "Polaroid #1 — Under the Bed",
 		"location": "Alice's Bedroom (underneath her bed frame)",
 		"texture": "res://assets/textures/props/underbed_shadow_photo.png",
 		"caption": "...I don't remember taking this. Who is standing behind me?",
 	},
 	"halloween_window_polaroid": {
+		"kind": "photo",
+		"room": "Halloween Candy",
 		"title": "Polaroid #2 — Watching From Below",
 		"location": "Halloween Room Porch (outside the Left Window)",
 		"texture": "res://assets/textures/props/halloween_window_photo.png",
 		"caption": "\"she is always watching\" — It was taken from inside my room while I was asleep.",
 	},
+	"helens_prescription": {
+		"kind": "item",
+		"room": "Potion Pantry",
+		"title": "A Prescription Bottle",
+		"location": "Potion Pantry (the locked mirror cabinet)",
+		"texture": "res://assets/textures/story/helens_prescription.png",
+		"caption": "Sertraline, fifty milligrams. Same orange bottle as mine. Same dose. The name on it is Helen.\n...That's Mom's name.",
+	},
+	"wet_phone_number": {
+		"kind": "item",
+		"room": "Aquarium Gallery",
+		"title": "A Soaked Note",
+		"location": "Aquarium Gallery (the murky tank in the corner)",
+		"texture": "res://assets/textures/story/wet_phone_number.png",
+		"caption": "The ink ran, but the number's still there. 573-042-2576. I don't know whose it is.\nI think I used to.",
+	},
+	"wonderland_book": {
+		"kind": "item",
+		"room": "Button Parlour",
+		"title": "Alice's Adventures in Wonderland",
+		"location": "Button Parlour (Grandma White's bookshelf)",
+		"texture": "res://assets/textures/story/wonderland_book.png",
+		"caption": "Our copy. Cracked spine, the cover soft from being read. Somebody left a bookmark in it.\nI'm keeping this one.",
+	},
+	"birthday_bookmark": {
+		"kind": "item",
+		"room": "Cozy Bookshop",
+		"title": "The Bookmark",
+		"location": "Cozy Bookshop (the last gap on the shelves)",
+		"texture": "res://assets/textures/story/birthday_bookmark.png",
+		"caption": "Mom's handwriting. My party and an appointment on the same day, and she underlined the date twice.\n05/04. Dad uses dates for every lock in the house.",
+	},
+	"divorce_folder": {
+		"kind": "item",
+		"room": "Dad's Garage",
+		"title": "A Folder of Papers",
+		"location": "Dad's Garage (under everything, once it's clean)",
+		"texture": "res://assets/textures/story/divorce_folder.png",
+		"caption": "Dissolution of marriage. Dad kept it out here, under all of it.\nThe photo tucked inside is the three of us. Nobody's face is missing.",
+	},
 }
+## Older name, kept so existing code and tests still work.
+const HIDDEN_PHOTO_DEFS: Dictionary = MEMORY_DEFS
+## Items Alice carries between rooms (not memories): the claw-machine key.
+const STORY_ITEM_DEFS: Dictionary = {
+	"arcade_key": {"name": "A Small Brass Key", "desc": "Won from a claw machine in the Prize Vault. The paper tag just says H."},
+	"wonderland_book": {"name": "Alice's Adventures in Wonderland", "desc": "From Grandma White's parlour. It has a bookmark in it."},
+}
+## Helen's number (the soaked note) and the garage keypad code (the bookmark).
+const HELEN_NUMBER := "573-042-2576"
+const GARAGE_CODE := "0504"
 
 var sugar_coins: int = 0
 var moon_drops: int = 0
@@ -295,7 +356,10 @@ var unlocked_outfits: Array[String] = ["pajamas", "casual_goth"]
 var equipped_bedroom_outfit: String = "pajamas"
 var kitty_puzzle_completed: bool = false
 var discovered_underbed_secret: bool = false
-var discovered_photos: Array[String] = []
+var discovered_photos: Array[String] = []   # memory ids found (see MEMORY_DEFS)
+var story_items: Array[String] = []         # STORY_ITEM_DEFS ids Alice is carrying
+var story_flags: Dictionary = {}            # e.g. cabinet_open, book_shelved, garage_unlocked, helen_called
+var garage_state: Dictionary = {}           # the garage room's saved layout and ideas
 
 # Expanded tactile bedroom-sorting upgrades + 5 specialty high-tier Sugar Cube upgrades!
 var upgrades: Dictionary = {
@@ -1034,19 +1098,86 @@ func mark_underbed_secret_found() -> void:
 
 
 func record_photo_discovered(photo_id: String) -> bool:
-	if photo_id == "" or not HIDDEN_PHOTO_DEFS.has(photo_id):
+	return record_memory(photo_id)
+
+
+## Logs a memory as found. Returns false if it was already found. When the last one is found,
+## Helen's call becomes due (Main plays it; it waits through a quit and reload if need be).
+func record_memory(memory_id: String) -> bool:
+	if memory_id == "" or not MEMORY_DEFS.has(memory_id):
 		return false
-	if discovered_photos.has(photo_id):
+	if discovered_photos.has(memory_id):
 		return false
-	discovered_photos.append(photo_id)
-	if photo_id == "underbed_polaroid":
+	discovered_photos.append(memory_id)
+	if memory_id == "underbed_polaroid":
 		discovered_underbed_secret = true
 		unlock_badge("under_the_bed")
-	elif photo_id == "halloween_window_polaroid":
+	elif memory_id == "halloween_window_polaroid":
 		unlock_badge("window_watcher")
+	if all_memories_collected() and not story_flag("helen_called"):
+		story_flags["helen_call_due"] = true
 	badges_changed.emit()
+	memory_found.emit(memory_id)
+	story_changed.emit()
 	save_game()
+	if bool(story_flags.get("helen_call_due", false)) and not story_flag("helen_called"):
+		all_memories_found.emit()
 	return true
+
+
+func memories_found_count() -> int:
+	var n := 0
+	for id in MEMORY_DEFS:
+		if discovered_photos.has(id):
+			n += 1
+	return n
+
+
+func memories_total() -> int:
+	return MEMORY_DEFS.size()
+
+
+## The unlock check for Mom's House: every memory found and Helen has called.
+func all_memories_collected() -> bool:
+	return memories_found_count() >= memories_total()
+
+
+func is_moms_house_unlocked() -> bool:
+	return all_memories_collected() and story_flag("helen_called")
+
+
+func helen_call_due() -> bool:
+	return bool(story_flags.get("helen_call_due", false)) and not story_flag("helen_called")
+
+
+func story_flag(flag: String) -> bool:
+	return bool(story_flags.get(flag, false))
+
+
+func set_story_flag(flag: String, value := true) -> void:
+	if story_flag(flag) == value:
+		return
+	story_flags[flag] = value
+	story_changed.emit()
+	save_game()
+
+
+func has_story_item(item_id: String) -> bool:
+	return story_items.has(item_id)
+
+
+func give_story_item(item_id: String) -> void:
+	if not story_items.has(item_id):
+		story_items.append(item_id)
+		story_changed.emit()
+		save_game()
+
+
+func take_story_item(item_id: String) -> void:
+	if story_items.has(item_id):
+		story_items.erase(item_id)
+		story_changed.emit()
+		save_game()
 
 
 func has_discovered_photo(photo_id: String) -> bool:
@@ -1197,6 +1328,9 @@ func save_game() -> void:
 		"kitty_puzzle_completed": kitty_puzzle_completed,
 		"discovered_underbed_secret": discovered_underbed_secret,
 		"discovered_photos": discovered_photos,
+		"story_items": story_items,
+		"story_flags": story_flags,
+		"garage_state": garage_state,
 		"upgrades": upgrades,
 		"settings": {
 			"pet_chaos_enabled": pet_chaos_enabled,
@@ -1302,6 +1436,16 @@ func load_game() -> void:
 				discovered_photos.append(pid)
 	if discovered_underbed_secret and not discovered_photos.has("underbed_polaroid"):
 		discovered_photos.append("underbed_polaroid")
+	story_items.clear()
+	var si = parsed.get("story_items", [])
+	if typeof(si) == TYPE_ARRAY:
+		for item in si:
+			if STORY_ITEM_DEFS.has(str(item)) and not story_items.has(str(item)):
+				story_items.append(str(item))
+	var sf = parsed.get("story_flags", {})
+	story_flags = sf if typeof(sf) == TYPE_DICTIONARY else {}
+	var gs = parsed.get("garage_state", {})
+	garage_state = gs if typeof(gs) == TYPE_DICTIONARY else {}
 	var rds = parsed.get("rat_drop_spots", {})
 	rat_drop_spots = rds if typeof(rds) == TYPE_DICTIONARY else {}
 	var u = parsed.get("upgrades", {})
@@ -1416,6 +1560,9 @@ func reset_all_progress() -> void:
 	kitty_puzzle_completed = false
 	discovered_underbed_secret = false
 	discovered_photos.clear()
+	story_items.clear()
+	story_flags = {}
+	garage_state = {}
 	for k in upgrades.keys():
 		upgrades[k] = 0
 	saved_room_state = {}

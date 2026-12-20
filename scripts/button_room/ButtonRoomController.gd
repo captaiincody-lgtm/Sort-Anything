@@ -53,8 +53,16 @@ func _ready() -> void:
 	GameState.button_progress_updated.connect(func(_s, _t): _refresh_hud())
 	_sync_pixel_shader()
 	_completed = GameState.completed_rooms.has("button_tin")
+	# story: the Wonderland book on Grandma's top shelf, once every button is home
+	wonderland = WonderlandBook.new()
+	wonderland.name = "WonderlandBook"
+	wonderland.position = Vector3(2.3, 1.535, -6.24)
+	add_child(wonderland)
 	_refresh_hud()
 	_hud.show_toast("Welcome to Grandma White's parlour! [LMB] Pick up buttons and file them in the sewing cabinet. Mind the cake...", 5.5)
+
+
+var wonderland: WonderlandBook
 
 
 func _setup_environment() -> void:
@@ -201,6 +209,8 @@ func _refresh_hud() -> void:
 		SoundManager.play_sfx("set_complete", 1.0, 0.0)
 		_hud.show_toast("★ EVERY BUTTON IN ITS DRAWER! Grandma White is delighted%s ★" % ("! Unlocked '%s'" % unlocked if unlocked != "" else ""), 6.5, CuteUI.GOLD_BORDER)
 		parlour.grandma.say("Every last one! You're a dear.")
+		if wonderland:
+			wonderland.sync()
 
 
 func _on_held_changed() -> void:

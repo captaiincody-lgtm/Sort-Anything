@@ -4,7 +4,7 @@ Re-run after adding a room or new assets:   python3 tools/record_preload_manifes
 """
 import os, re, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-AREAS = ["PlayerBedroom", "Hallway", "CandyRoom", "PotionRoom", "AquariumRoom", "ButtonRoom", "BookshopRoom", "ArcadeRoom"]
+AREAS = ["PlayerBedroom", "Hallway", "CandyRoom", "PotionRoom", "AquariumRoom", "ButtonRoom", "BookshopRoom", "ArcadeRoom", "GarageRoom"]
 PROBE = '''extends Node
 func _ready() -> void:
 	await get_tree().process_frame

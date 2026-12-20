@@ -78,6 +78,17 @@ static func icon(canvas: CanvasItem, id: String, p: Vector2, scale_factor: float
 			canvas.draw_colored_polygon(PackedVector2Array([Vector2(-13,0),Vector2(0,-12),Vector2(13,0)]),color)
 			canvas.draw_rect(Rect2(-9,0,18,10),color)
 			canvas.draw_rect(Rect2(-3,3,6,7),INK)
+		"garage":
+			# an open-end wrench
+			canvas.draw_line(Vector2(-9,9),Vector2(6,-6),color,5.,true)
+			canvas.draw_circle(Vector2(8,-8),6.,color)
+			canvas.draw_colored_polygon(PackedVector2Array([Vector2(7,-9),Vector2(13,-15),Vector2(15,-13),Vector2(9,-7)]),INK)
+			canvas.draw_circle(Vector2(-10,10),4.,color)
+		"idea":
+			canvas.draw_circle(Vector2(0,-3),8.,color)
+			canvas.draw_rect(Rect2(-4,4,8,6),GOLD.darkened(0.3))
+			canvas.draw_line(Vector2(-4,7),Vector2(4,7),INK,1.,true)
+			canvas.draw_arc(Vector2(0,-3),4.5,-2.6,-1.2,10,MILK,2.,true)
 		"books":
 			canvas.draw_colored_polygon(PackedVector2Array([Vector2(-12,-7),Vector2(-1,-4),Vector2(-1,9),Vector2(-12,6)]),color)
 			canvas.draw_colored_polygon(PackedVector2Array([Vector2(12,-7),Vector2(1,-4),Vector2(1,9),Vector2(12,6)]),color.lightened(0.18))

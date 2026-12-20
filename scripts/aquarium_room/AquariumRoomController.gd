@@ -139,6 +139,7 @@ func _ready() -> void:
 	_build_grand_mermaid_gallery_hall()
 	_build_giant_back_wall_aquarium_and_ladders()
 	_build_ten_crystal_exhibit_aquariums()
+	_build_murky_tank()
 	_restore_saved_state()
 	_spawn_schooling_fish()
 	_setup_player()
@@ -797,6 +798,19 @@ func _build_ten_crystal_exhibit_aquariums() -> void:
 		})
 
 
+## The quarantine tank in the south-west corner (story: Helen's number on a soaked note).
+var _murky_tank: MurkyTank
+
+
+func _build_murky_tank() -> void:
+	_murky_tank = MurkyTank.new()
+	_murky_tank.name = "MurkyTank"
+	_murky_tank.position = Vector3(-10.45, 0.0, 10.25)
+	_murky_tank.rotation_degrees.y = 90.0
+	_murky_tank.toast = func(msg: String): _show_toast(msg, 3.5)
+	add_child(_murky_tank)
+
+
 func _restore_saved_state() -> void:
 	"""Re-applies saved exhibit claims, exhibit fish & the net basket from GameState."""
 	var st: Dictionary = GameState.aquarium_room_state
@@ -1359,6 +1373,8 @@ func _update_hud_counters() -> void:
 		_room_completed_triggered = true
 		var unlocked := GameState.complete_room("aquarium_gallery")
 		SoundManager.play_sfx("set_complete", 1.0, 0.0)
+		if _murky_tank:
+			get_tree().create_timer(4.0).timeout.connect(_murky_tank.turn)
 		_show_toast("★ AQUARIUM GALLERY COMPLETE! Permanently unlocked '%s' in Alice's Bedroom Closet! ★" % (unlocked if unlocked != "" else "Mermaid Diving Suit"), 6.2)
 
 

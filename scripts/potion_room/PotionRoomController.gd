@@ -95,6 +95,7 @@ func _ready() -> void:
 	_build_door_cigarette_table_and_cheshire()
 	_spawn_mixed_and_empty_vials()
 	_build_giant_collector_vials()
+	_build_mirror_cabinet()
 	_restore_saved_state()
 	_setup_player()
 	_setup_held_vial_viewmodels()
@@ -496,6 +497,16 @@ func _build_giant_collector_vials() -> void:
 	banner.outline_size = 6
 	banner.shaded = false
 	add_child(banner)
+
+
+## A bathroom medicine cabinet that has no business being here (story: Helen's prescription).
+func _build_mirror_cabinet() -> void:
+	var cab := MirrorCabinet.new()
+	cab.name = "MirrorCabinet"
+	cab.position = Vector3(-7.05, 1.25, 8.2)
+	cab.rotation_degrees.y = 180.0
+	cab.toast = func(msg: String): _show_toast(msg, 3.5)
+	add_child(cab)
 
 
 func _restore_saved_state() -> void:

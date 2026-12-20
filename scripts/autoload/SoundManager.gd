@@ -239,6 +239,11 @@ func _load_streams() -> void:
 		"book_thwack_0", "book_thwack_1", "book_thwack_2",
 		"page_flutter_0", "page_flutter_1",
 		"owl_hoot", "cart_roll",
+		"phone_ring", "phone_answer", "phone_end", "text_chime",
+		"keypad_beep", "keypad_ok", "keypad_no", "key_turn", "cabinet_creak", "pill_rattle",
+		"murky_glug", "flicker_hum", "garage_door",
+		"tool_clank_0", "tool_clank_1", "tool_clank_2", "screw_rattle",
+		"trash_bag", "bin_drop", "tape_rip", "marker_squeak", "idea_ding", "broom_sweep",
 	]
 	for n in names:
 		var path := "res://assets/audio/%s.wav" % n

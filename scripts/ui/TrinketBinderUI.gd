@@ -657,8 +657,11 @@ func _make_stat_progress_card(title: String, completed: bool, cur_val: int, max_
 
 
 func _make_mystery_stats_card() -> PanelContainer:
-	var found_photos: Array[String] = GameState.discovered_photos
-	var unlocked := not found_photos.is_empty()
+	## Memories: the real things hidden in Alice's rooms. Found ones open on click; the rest show
+	## which room still hides one. Finding them all is what brings Mom's call.
+	var found := GameState.memories_found_count()
+	var total := GameState.memories_total()
+	var unlocked := found > 0
 
 	var card := PanelContainer.new()
 	card.name = "MysteryStatsCard"
@@ -670,64 +673,87 @@ func _make_mystery_stats_card() -> PanelContainer:
 	sb.content_margin_left = 14
 	sb.content_margin_right = 14
 	sb.content_margin_top = 5
-	sb.content_margin_bottom = 5
+	sb.content_margin_bottom = 6
 	card.add_theme_stylebox_override("panel", sb)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 3)
+	v.add_theme_constant_override("separation", 4)
 	card.add_child(v)
 
 	var hdr := Label.new()
+	hdr.text = "Memories  %d / %d" % [found, total] if unlocked else "Sealed memories"
 	if not unlocked:
-		hdr.text = "Sealed photographs"
 		hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		CuteUI.apply_display_font(hdr, 16, BinderArt.VELLUM)
-		v.add_child(hdr)
+	CuteUI.apply_display_font(hdr, 14 if unlocked else 16, Color(0.95, 0.56, 0.64) if unlocked else BinderArt.VELLUM)
+	v.add_child(hdr)
+	if not unlocked:
 		return card
 
-	hdr.text = "Found Photographs (%d / %d)" % [found_photos.size(), GameState.HIDDEN_PHOTO_DEFS.size()]
-	CuteUI.apply_display_font(hdr, 14, Color(0.95, 0.56, 0.64))
-	v.add_child(hdr)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	v.add_child(row)
+	var hidden_rooms: Array[String] = []
+	for mid in GameState.MEMORY_DEFS:
+		var mdef: Dictionary = GameState.MEMORY_DEFS[mid]
+		if GameState.has_discovered_photo(mid):
+			var b := Button.new()
+			b.custom_minimum_size = Vector2(38, 46)
+			b.focus_mode = Control.FOCUS_NONE
+			b.tooltip_text = str(mdef.get("title", ""))
+			var bs := StyleBoxFlat.new()
+			bs.bg_color = Color("f5ecd9")
+			bs.set_corner_radius_all(3)
+			bs.content_margin_left = 3
+			bs.content_margin_right = 3
+			bs.content_margin_top = 3
+			bs.content_margin_bottom = 7
+			b.add_theme_stylebox_override("normal", bs)
+			var hv := bs.duplicate() as StyleBoxFlat
+			hv.bg_color = Color("ffd2c0")
+			b.add_theme_stylebox_override("hover", hv)
+			b.add_theme_stylebox_override("pressed", hv)
+			var thumb := TextureRect.new()
+			thumb.set_anchors_preset(Control.PRESET_FULL_RECT)
+			thumb.offset_left = 3
+			thumb.offset_top = 3
+			thumb.offset_right = -3
+			thumb.offset_bottom = -7
+			thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var tpath: String = str(mdef.get("texture", ""))
+			if ResourceLoader.exists(tpath):
+				thumb.texture = load(tpath)
+			b.add_child(thumb)
+			var mcopy := mdef.duplicate()
+			b.pressed.connect(func(): _open_binder_photo_viewer(mcopy))
+			row.add_child(b)
+		else:
+			hidden_rooms.append(str(mdef.get("room", "?")))
+			var slot := Label.new()
+			slot.text = "?"
+			slot.custom_minimum_size = Vector2(38, 46)
+			slot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			slot.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			slot.tooltip_text = str(mdef.get("room", ""))
+			slot.mouse_filter = Control.MOUSE_FILTER_STOP
+			var ss := StyleBoxFlat.new()
+			ss.bg_color = Color(1, 1, 1, 0.06)
+			ss.border_color = Color(0.68, 0.16, 0.28, 0.6)
+			ss.set_border_width_all(1)
+			ss.set_corner_radius_all(3)
+			slot.add_theme_stylebox_override("normal", ss)
+			CuteUI.apply_display_font(slot, 16, Color(0.7, 0.5, 0.6))
+			row.add_child(slot)
 
-	for pid in found_photos:
-		var pdef: Dictionary = GameState.HIDDEN_PHOTO_DEFS.get(pid, {})
-		if pdef.is_empty():
-			continue
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		v.add_child(row)
-
-		var thumb := TextureRect.new()
-		thumb.custom_minimum_size = Vector2(30, 36)
-		thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		var tpath: String = str(pdef.get("texture", ""))
-		if ResourceLoader.exists(tpath):
-			thumb.texture = load(tpath)
-		row.add_child(thumb)
-
-		var tv := VBoxContainer.new()
-		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(tv)
-
-		var tl := Label.new()
-		tl.text = str(pdef.get("title", "???"))
-		CuteUI.apply_display_font(tl, 12, Color(0.96, 0.90, 0.94))
-		tv.add_child(tl)
-
-		var loc := Label.new()
-		loc.text = str(pdef.get("location", ""))
-		CuteUI.apply_body_font(loc, 10, Color(0.76, 0.68, 0.78))
-		tv.add_child(loc)
-
-		var view_btn := Button.new()
-		view_btn.text = "Inspect"
-		view_btn.custom_minimum_size = Vector2(72, 30)
-		CuteUI.style_jelly_button(view_btn, Color("ffd2c0"), Color(0.76, 0.24, 0.38), 11, false, 10)
-		var pcopy := pdef.duplicate()
-		view_btn.pressed.connect(func(): _open_binder_photo_viewer(pcopy))
-		row.add_child(view_btn)
-
+	var foot := Label.new()
+	foot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if hidden_rooms.is_empty():
+		foot.text = "Mom called." if GameState.story_flag("helen_called") else "All of them. My phone's about to ring, isn't it."
+	else:
+		foot.text = "Still hidden in: " + ", ".join(hidden_rooms)
+	CuteUI.apply_body_font(foot, 10, Color(0.76, 0.68, 0.78))
+	v.add_child(foot)
 	return card
 
 
@@ -767,7 +793,7 @@ func _open_binder_photo_viewer(pdef: Dictionary) -> void:
 	vbox.add_child(cap)
 
 	var close_btn := Button.new()
-	close_btn.text = "Put Photo Away"
+	close_btn.text = "Put It Away"
 	close_btn.custom_minimum_size = Vector2(190, 40)
 	CuteUI.style_jelly_button(close_btn, Color("ffd2c0"), Color(0.62, 0.28, 0.44), 13, false, 14)
 	close_btn.pressed.connect(func():

@@ -54,6 +54,26 @@ func _ready() -> void:
 		_check(av != null and av.get_instance_id() == first_id, "%s reuses the same Alice (%d ms)" % [fn, Time.get_ticks_msec() - t])
 		_check(av != null and av.is_inside_tree() and av.get_parent() is FirstPersonController, "%s: Alice is attached to the player" % fn)
 
+	# Dad's garage: in through the big door, back out to the driveway, then via the house door
+	await _go(main, "_load_garage_room")
+	_check(main._current_scene is GarageRoomController, "the garage loads")
+	main._current_scene._leave_outside()
+	await get_tree().process_frame
+	while main._transitioning:
+		await get_tree().process_frame
+	await get_tree().process_frame
+	var hp: Vector3 = main._current_scene.find_children("*", "FirstPersonController", true, false)[0].global_position
+	_check(hp.distance_to(HouseExterior.GARAGE_DOOR_SPOT) < 0.5, "leaving the garage puts Alice on the driveway (%s)" % hp)
+	await _go(main, "_load_garage_room")
+	main._current_scene._leave_to_house()
+	await get_tree().process_frame
+	while main._transitioning:
+		await get_tree().process_frame
+	await get_tree().process_frame
+	hp = main._current_scene.find_children("*", "FirstPersonController", true, false)[0].global_position
+	_check(hp.distance_to(HouseExterior.GARAGE_INSIDE_SPOT) < 0.5 and GameState.story_flag("garage_house_door"), "the house door puts Alice in the living room and stays unlocked")
+	await _go(main, "_load_bookshop_room")
+
 	var room: Node = main._current_scene
 	var pause: Node = room.get("_pause_ui")
 	_check(pause != null, "bookshop builds its pause menu")

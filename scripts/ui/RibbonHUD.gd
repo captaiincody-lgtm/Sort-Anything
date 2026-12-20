@@ -3,9 +3,9 @@ extends Control
 ## Gameplay still owns the counters, prompts and message lifetimes.
 const Art := preload("res://scripts/ui/RibbonArt.gd")
 const ACCENTS := {"candy":Art.PINK, "fish":Art.TEAL, "buttons":Color("ffa189"),
-	"potions":Color("d7aeff"), "books":Color("5be296"), "prizes":Color("4fe3ff"), "home":Art.GOLD, "bedroom":Art.PINK}
-const TITLES := {"candy":"Candy", "fish":"Fish", "buttons":"Buttons", "potions":"Doses", "books":"Books", "prizes":"Prizes"}
-const CURRENCY := {"candy":"Sugar cubes","fish":"Doubloons","buttons":"Thimbles","potions":"Crystals","books":"Bookmarks","prizes":"Tickets"}
+	"potions":Color("d7aeff"), "books":Color("5be296"), "prizes":Color("4fe3ff"), "home":Art.GOLD, "bedroom":Art.PINK, "garage":Color("f0a85a")}
+const TITLES := {"candy":"Candy", "fish":"Fish", "buttons":"Buttons", "potions":"Doses", "books":"Books", "prizes":"Prizes", "garage":"Put away"}
+const CURRENCY := {"candy":"Sugar cubes","fish":"Doubloons","buttons":"Thimbles","potions":"Crystals","books":"Bookmarks","prizes":"Tickets","garage":"Ideas"}
 const ICONS := {"candy":"icon_sugar_cube","fish":"icon_doubloon","potions":"icon_crystal","books":"icon_bookmark"}
 const FRAME := Color("2b1933f5")
 
@@ -167,6 +167,8 @@ func _money(row: HBoxContainer, kind: String) -> void:
 		_badge(row,"thimble",Art.GOLD,22)
 	elif kind=="prizes":
 		_badge(row,"ticket",Art.GOLD,24)
+	elif kind=="garage":
+		_badge(row,"idea",Color("ffe9a0"),22)
 	else:
 		var tex := TextureRect.new()
 		tex.texture = load("res://assets/textures/ui/%s.png" % ICONS[kind])

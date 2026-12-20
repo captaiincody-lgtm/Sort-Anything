@@ -8,6 +8,7 @@ signal play_started()
 signal won(type_idx: int)
 signal missed(reason: String)
 signal finished()
+signal won_key()
 
 enum P { IDLE, AIM, DROP, GRAB, LIFT, CARRY, RELEASE, RETURN }
 
@@ -45,6 +46,7 @@ var _falling: Array = []
 var _bob := 0.0
 var rng := RandomNumberGenerator.new()
 var timer_label: Label3D
+var _key: Node3D = null      # the story key (Helen's cabinet), once the vault is spotless
 
 
 func build(kind: int, v: int, left: int) -> void:
@@ -163,7 +165,37 @@ func _pose() -> void:
 
 
 func can_play() -> bool:
-	return phase == P.IDLE and remaining > 0
+	return phase == P.IDLE and (remaining > 0 or has_key())
+
+
+func has_key() -> bool:
+	return _key != null and is_instance_valid(_key)
+
+
+## A small brass key on a paper tag, sitting on top of the heap (story item, free play).
+func add_key() -> void:
+	if has_key():
+		return
+	_key = Node3D.new()
+	_key.set_meta("story_key", true)
+	var k := StoryPieces.piece("story/brass_key", 0.0)
+	k.scale = Vector3.ONE * 2.1
+	_key.add_child(k)
+	var glint := OmniLight3D.new()
+	glint.light_color = Color("ffe6a0")
+	glint.light_energy = 1.4
+	glint.omni_range = 0.6
+	glint.position = Vector3(0, 0.08, 0)
+	_key.add_child(glint)
+	add_child(_key)
+	# on top of the heap, toward the glass, where Alice can see it
+	var top := FLOOR + 0.04
+	for p in _prizes:
+		if p != _key and Vector2(p.position.x - 0.15, p.position.z - 0.18).length() < 0.3:
+			top = maxf(top, p.position.y + 0.16)
+	_key.position = Vector3(0.15, top, 0.18)
+	_key.rotation = Vector3(1.15, 0.25, 0.1)   # leaning up off the heap, toward the glass
+	_prizes.append(_key)
 
 
 func start() -> void:
@@ -243,12 +275,14 @@ func _process(delta: float) -> void:
 				if target:
 					var d := Vector2(target.position.x - claw.x, target.position.z - claw.y).length()
 					chance *= clampf(1.15 - d * 3.0, 0.35, 1.0)
+					if target.has_meta("story_key"):
+						chance = maxf(chance, 0.8)
 				if target and rng.randf() < chance:
 					_held = target
 					_prizes.erase(target)
 					_heap.remove(_holders.find(target))
 					_slip_at = -1.0
-					if rng.randf() < (1.0 - GameState.get_prize_claw_grip()) * 0.45:
+					if rng.randf() < (1.0 - GameState.get_prize_claw_grip()) * 0.45 and not target.has_meta("story_key"):
 						_slip_at = rng.randf_range(1.3, 1.65)
 					SoundManager.play_sfx("claw_grab", 1.0, -3.0)
 				else:
@@ -278,8 +312,9 @@ func _process(delta: float) -> void:
 			timer -= delta
 			if timer <= 0.0 and _held:
 				_falling.append([_held, 0.0])
+				if not _held.has_meta("story_key"):
+					remaining -= 1
 				_held = null
-				remaining -= 1
 				SoundManager.play_sfx("prize_chute", 1.0, -3.0)
 			if timer <= -0.6:
 				phase = P.IDLE
@@ -315,8 +350,13 @@ func _update_falls(delta: float) -> void:
 		f[1] += delta
 		p.position.y -= delta * (1.2 + f[1] * 6.0)
 		if p.position.y < 0.5:
+			var was_key := p.has_meta("story_key")
 			p.queue_free()
-			won.emit(jackpot)
+			if was_key:
+				_key = null
+				won_key.emit()
+			else:
+				won.emit(jackpot)
 			continue
 		keep.append(f)
 	_falling = keep

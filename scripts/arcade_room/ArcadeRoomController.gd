@@ -58,6 +58,7 @@ func _ready() -> void:
 	GameState.tickets_changed.connect(func(_t): _refresh_hud(); if _phone != null: _phone.refresh_badge())
 	_sync_pixel_shader()
 	_completed = GameState.completed_rooms.has("arcade_vault")
+	_sync_story_key()
 	_tickets_won = int(GameState.prize_room_state.get("tickets_won", 0))
 	station.best_combo = int(GameState.prize_room_state.get("best_combo", 0))
 	for d in vault.displays:
@@ -128,6 +129,7 @@ func _setup_prizes() -> void:
 		cm.won.connect(_on_jackpot)
 		cm.missed.connect(func(reason: String): _hud.show_toast(reason, 2.2, Color("ff6fb1")))
 		cm.finished.connect(_on_claw_finished)
+		cm.won_key.connect(_on_key_won)
 	_level_update()
 
 
@@ -189,6 +191,7 @@ func _refresh_hud() -> void:
 		_hud.show_toast("★ ALL 9,999 PRIZES SORTED! The vault is spotless%s ★" % ("! Unlocked '%s'" % unlocked if unlocked != "" else ""), 6.5, CuteUI.GOLD_BORDER)
 		vault.tixe.say("NEW HIGH SCORE! You're the champ, Alice!")
 		vault.tixe.cheer()
+		_sync_story_key()
 
 
 func _level_update() -> void:
@@ -378,14 +381,30 @@ func _close_pause() -> void:
 	_player.set_mouse_captured(true)
 
 
+## Story: once the vault is spotless, a little brass key turns up in the first claw machine.
+## It opens the mirrored cabinet in the Potion Pantry. Playing for it is free.
+func _sync_story_key() -> void:
+	var wants := _completed and not GameState.has_story_item("arcade_key") and not GameState.story_flag("cabinet_open")
+	if wants and not vault.claws.is_empty():
+		(vault.claws[0] as ClawMachine).add_key()
+
+
+func _on_key_won() -> void:
+	GameState.give_story_item("arcade_key")
+	SoundManager.play_sfx("prize_chute", 0.8, -4.0)
+	_hud.show_toast("A little brass key on a paper tag. Just the letter H. That's not a prize.", 4.5, Color("ffe45c"))
+
+
 func _enter_claw(cm: ClawMachine) -> void:
-	if cm.remaining <= 0:
+	if cm.remaining <= 0 and not cm.has_key():
 		_hud.show_toast("This claw machine is empty. You got them all!", 2.4)
 		return
-	if GameState.prize_tickets < ClawMachine.COST:
+	var free := cm.has_key()
+	if not free and GameState.prize_tickets < ClawMachine.COST:
 		_hud.show_toast("A play costs %d tickets. Sink some prizes first!" % ClawMachine.COST, 2.4, Color("ff6fb1"))
 		return
-	GameState.add_tickets(-ClawMachine.COST)
+	if not free:
+		GameState.add_tickets(-ClawMachine.COST)
 	_claw = cm
 	_player.input_locked = true
 	_player.visible = false
@@ -469,8 +488,9 @@ func _process(delta: float) -> void:
 		_claw.drive(delta)
 		if not _claw.playing():
 			_hud.set_prompt("CLAW MACHINE", "[E] Play again (%d tickets)   [Esc] Step away   %d left inside" % [ClawMachine.COST, _claw.remaining], Color("3fd8ff"))
-			if Input.is_action_just_pressed("interact") and _claw.can_play() and GameState.prize_tickets >= ClawMachine.COST:
-				GameState.add_tickets(-ClawMachine.COST)
+			if Input.is_action_just_pressed("interact") and _claw.can_play() and (_claw.has_key() or GameState.prize_tickets >= ClawMachine.COST):
+				if not _claw.has_key():
+					GameState.add_tickets(-ClawMachine.COST)
 				_claw.start()
 		_hud.set_toss(false, station, 0)
 		return
@@ -584,8 +604,10 @@ func _aim(delta: float) -> void:
 		return
 	if col and col.has_meta("claw"):
 		var cm: ClawMachine = vault.claws[int(col.get_meta("claw"))]
-		_hud.set_prompt("Claw Machine: %s" % PrizeCatalog.display_name(cm.jackpot),
-			("[E] Play for %d tickets   (%d left inside)" % [ClawMachine.COST, cm.remaining]) if cm.remaining > 0 else "Cleaned out!", Color("3fd8ff"))
+		var line := ("[E] Play for %d tickets   (%d left inside)" % [ClawMachine.COST, cm.remaining]) if cm.remaining > 0 else "Cleaned out!"
+		if cm.has_key():
+			line = "[E] Play  (free)   ...is that a key in there?"
+		_hud.set_prompt("Claw Machine: %s" % PrizeCatalog.display_name(cm.jackpot), line, Color("3fd8ff"))
 		if Input.is_action_just_pressed("interact"):
 			_enter_claw(cm)
 		return

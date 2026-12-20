@@ -23,6 +23,11 @@ const FLYING_COUNT := 24
 const FORMS := ["grimoire", "scroll", "folio", "pocket"]
 
 # 12 Bookcases: 6 Ground Floor + 6 Upper Mezzanine
+## Story: the bookcase and shelf that end up one book short (see ShelfGap).
+const STORY_CASE := 2
+const STORY_TIER := 2
+var _gap: ShelfGap
+
 const BOOKCASE_SPECS: Array[Dictionary] = [
 	{"pos": Vector3(-11.55, 0.0, -6.2), "rot_y": PI * 0.5, "floor": "Ground West"},
 	{"pos": Vector3(-11.55, 0.0, -1.6), "rot_y": PI * 0.5, "floor": "Ground West"},
@@ -556,6 +561,15 @@ func _build_bookcases() -> void:
 			"mmi": mmi,
 			"beacon": beacon,
 		})
+		if i == STORY_CASE:
+			_gap = ShelfGap.new()
+			_gap.name = "ShelfGap"
+			_gap.position = Vector3(0.0, 0.22 + float(STORY_TIER) * 0.58 + 0.035, 0.06)
+			_gap.toast = func(msg: String): _hud.show_toast(msg, 4.0, Color("ffd87a"))
+			_gap.shelved.connect(func():
+				_refresh_bookcase_visuals(STORY_CASE)
+				_refresh_hud())
+			root.add_child(_gap)
 
 
 func _build_cart() -> void:
@@ -1802,6 +1816,9 @@ func _shelve_direct(ci: int, g_idx: int, amount: int, by_owl: bool) -> void:
 	if GameState.book_sorted >= GameState.book_total and not _completed:
 		_completed = true
 		var outfit_name := GameState.complete_room("cozy_bookshop")
+		if _gap:
+			_gap.sync()
+			_refresh_bookcase_visuals(STORY_CASE)
 		SoundManager.play_sfx("set_complete", 1.08, -1.0)
 		var msg := "ALL 2,400 FANTASY VOLUMES SORTED! Barnaby Quill is overjoyed!"
 		if outfit_name != "":
@@ -1821,7 +1838,8 @@ func _refresh_bookcase_visuals(ci: int) -> void:
 		plaque.modulate = Color("fff2d4")
 		return
 	var g := BookCatalog.get_genre(g_idx)
-	plaque.text = "%s\n%d / %d" % [str(g["name"]), cnt, BookCatalog.BOOKS_PER_GENRE]
+	var shown := cnt + (1 if ci == STORY_CASE and ShelfGap.filled() else 0)
+	plaque.text = "%s\n%d / %d" % [str(g["name"]), shown, BookCatalog.BOOKS_PER_GENRE]
 	plaque.modulate = g["trim"]
 
 	var mm := (bc["mmi"] as MultiMeshInstance3D).multimesh
@@ -1832,6 +1850,9 @@ func _refresh_bookcase_visuals(ci: int) -> void:
 			var tier := int(slot / BookCatalog.BOOKS_PER_TIER)
 			var col_i := slot % BookCatalog.BOOKS_PER_TIER
 			var x := -1.42 + float(col_i) * 0.0728
+			if ci == STORY_CASE and tier == STORY_TIER and ShelfGap.active():
+				# squeeze this shelf a little so there's room for exactly one more book
+				x = -1.42 + float(col_i) * 0.071 + (0.071 if col_i >= 20 else 0.0)
 			var y := 0.255 + float(tier) * 0.58 + 0.19
 			var h_scale := 0.88 + float((slot * 17) % 10) * 0.028
 			var lean := (float((slot * 13) % 7) - 3.0) * 0.012
@@ -1855,7 +1876,7 @@ func _refresh_hud() -> void:
 	for bc in _bookcases:
 		if int(bc["count"]) >= BookCatalog.BOOKS_PER_GENRE:
 			done_cases += 1
-	_hud.set_progress(GameState.book_sorted, GameState.book_total, done_cases, _bookcases.size())
+	_hud.set_progress(GameState.book_sorted + (1 if ShelfGap.filled() else 0), GameState.book_total, done_cases, _bookcases.size())
 	_hud.set_bookmarks(GameState.book_bookmarks)
 
 	var flying_left := 0

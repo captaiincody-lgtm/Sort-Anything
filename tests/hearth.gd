@@ -40,7 +40,8 @@ func _ready() -> void:
 					break
 			check(accessible,"Blocked interaction at "+nameplate)
 			examined += 1
-	check(doors==7 and examined==14,"Missing door or inspection point")
+	# The front door is a StoryHotspot now (it leads outside), so 13 inspect points remain.
+	check(doors==7 and examined==13,"Missing door or inspection point")
 	for x in [-.37,0.,.37]:
 		for y in [.16,1.54]:
 			var ray := PhysicsRayQueryParameters3D.create(Vector3(x,y,2.3),Vector3(x,y,-19.4),1,exclude)

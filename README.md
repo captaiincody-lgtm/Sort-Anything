@@ -124,6 +124,16 @@ Pause menu → **Color Vision**: pick a type with ◀ ▶ and set **Filter Stren
 
 How it works: `scripts/autoload/ColorVision.gd` draws one full-screen pass (`assets/shaders/color_vision.gdshader`) on top of everything. In Oklab it moves the color differences a viewer can't see onto ones they can (red-green → lightness + blue-yellow, blue-yellow → lightness + red-green, and for monochromacy hue → brightness). The amounts were fitted to the candy, potion and fish palettes. The classic "daltonize" correction made these palettes *more* confusable, so it isn't used. **Preview** (not saved) simulates the chosen type so anyone can check it. At 0% you see the uncorrected view; at 100% you see what the corrected game looks like to that player. Tests: `res://tests/color_vision.tscn`.
 
+## The story: memories, Dad's garage and Mom's call
+
+The six doors are fantasies Alice builds to cope; the garage and Mom's House are real. The full design is in `docs/STORY.md`.
+
+- **Seven memories** are hidden across the rooms: the two Polaroids, Helen's prescription (the mirrored cabinet in the Potion Pantry, opened with the key from a Prize Vault claw machine), a soaked note with a phone number (the corner tank in the Aquarium turns murky once it's complete), *Alice's Adventures in Wonderland* (glows on Grandma White's top shelf once the parlour is done), the bookmark inside it (shelve the book in the one gap left in the finished Bookshop: 2,401 / 2,400), and the divorce folder in Dad's garage. The binder's stats page tracks them and says which rooms still hide one.
+- **Outside**: the living room's front door leads to the front yard, Alice's car and Dad's garage. The keypad on the big door takes the date underlined on the bookmark.
+- **Dad's garage** (`scenes/GarageRoom.tscn`): 628 real things to put away or throw out and 8 stains to clean, no shopkeeper. Putting things away earns *ideas*, and better ways to sort occur to Alice as she struggles ([T] notebook): both hands, a muffin tin for screws, masking-tape labels, a traced pegboard, contractor bags, a magnet, kitty litter, a work light. [LMB]/[E] pick up and put away, hold [E] to clean, [RMB] put down.
+- **Mom's call**: finding the seventh memory makes Alice's phone ring, from the number in the tank. Afterwards the car is the way to Mom's House (`docs/moms_house_design.md`; not hooked up yet).
+- Art and sound for all of this are generated: `art_pipeline/garage.py` (models), `story_notes.py` (close-ups; replace any PNG in `assets/textures/story/` with real art under the same name) and `story_audio.py`. Tests: `tests/story_chain.tscn`, `tests/garage_room.tscn`.
+
 ## Loading & performance
 
 Moving between rooms should take about as long as the fade itself:
