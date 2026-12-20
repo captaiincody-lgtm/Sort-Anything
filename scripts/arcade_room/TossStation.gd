@@ -82,32 +82,17 @@ func _make_hoop(cat: int, slot: int) -> void:
 	root.name = "Hoop_%s" % PrizeCatalog.CATEGORIES[cat]["id"]
 	add_child(root)
 	var col: Color = PrizeCatalog.cat_color(cat)
-	# the hole: a dark well with a glowing lip
-	var well := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = HOOP_R
-	cyl.bottom_radius = HOOP_R * 0.7
-	cyl.height = 0.5
-	cyl.radial_segments = 32
-	cyl.cap_top = false
-	var wm := StandardMaterial3D.new()
-	wm.albedo_color = Color("07040f")
-	wm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	cyl.material = wm
-	well.mesh = cyl
-	well.rotation.x = PI * 0.5
-	well.position.z = -0.2
-	root.add_child(well)
-	var inner := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = HOOP_R * 0.55
-	tm.outer_radius = HOOP_R * 0.6
-	tm.rings = 32
-	inner.mesh = tm
-	inner.rotation.x = PI * 0.5
-	inner.position.z = -0.42
-	inner.material_override = neon(col.darkened(0.3), 1.2)
-	root.add_child(inner)
+	# The moving disk stands just proud of the backboard and tracks the scoring radius.
+	var face := MeshInstance3D.new()
+	var disk := CylinderMesh.new()
+	disk.height = 0.056
+	disk.top_radius = HOOP_R
+	disk.bottom_radius = HOOP_R
+	disk.material = neon(Color("110b27"), 0.15)
+	face.mesh = disk
+	face.rotation.x = PI * 0.5
+	face.position.z = -0.020
+	root.add_child(face)
 	var ring := MeshInstance3D.new()
 	var rt := TorusMesh.new()
 	rt.inner_radius = HOOP_R
@@ -129,7 +114,7 @@ func _make_hoop(cat: int, slot: int) -> void:
 	var bez := MeshInstance3D.new()
 	var bt := TorusMesh.new()
 	bt.inner_radius = HOOP_R + 0.08
-	bt.outer_radius = HOOP_R + 0.2
+	bt.outer_radius = HOOP_R + 0.135
 	bt.rings = 40
 	bez.mesh = bt
 	bez.rotation.x = PI * 0.5
@@ -142,13 +127,12 @@ func _make_hoop(cat: int, slot: int) -> void:
 	var label := Label3D.new()
 	label.text = PrizeCatalog.CATEGORIES[cat]["hoop"]
 	label.font = CuteUI.get_display_font()
-	label.font_size = 96
 	label.pixel_size = 0.0035
 	label.modulate = col.lightened(0.25)
-	label.outline_size = 22
+	label.outline_size = 17
 	label.outline_modulate = Color("150b26")
-	label.position = Vector3(0, -HOOP_R - 0.3, 0.06)
-	label.font_size = 84
+	label.position = Vector3(0, -0.334, 0.085)
+	label.font_size = 55
 	label.no_depth_test = false
 	root.add_child(label)
 	var icon := Sprite3D.new()
@@ -156,8 +140,8 @@ func _make_hoop(cat: int, slot: int) -> void:
 	if icon.texture:
 		icon.region_enabled = true
 		icon.region_rect = Rect2((cat % 6) * 128, 6 * 128, 128, 128)
-	icon.pixel_size = 0.0058
-	icon.position = Vector3(0, 0, -0.12)
+	icon.pixel_size = 0.0052
+	icon.position = Vector3(0, 0.095, 0.025)
 	icon.shaded = false
 	root.add_child(icon)
 	var p := _slot_pos(slot)
@@ -452,7 +436,7 @@ func _update_ufo(delta: float) -> void:
 		ufo_pos = _ufo_at(_time)
 		ufo.position = ufo_pos
 		ufo.rotation.z = 0.08 * sin(_time * 3.0)
-		ufo_ring.rotation.y = _time * 2.0
+		ufo_ring.rotation.y = 0.24 * sin(_time * 2.0)
 		if ufo_life <= 0.0:
 			ufo.visible = false
 			ufo_t = rng.randf_range(30.0, 55.0)
@@ -538,7 +522,26 @@ func _resolve(f: Dictionary) -> void:
 				hit_hoop["flash"] = 0.45
 				hit_hoop["flash_col"] = Color("ff2a3a")
 			_falls.append({"node": node, "type": t, "n": n, "vel": Vector3(rng.randf_range(-0.6, 0.6), 0.6, 1.6), "t": 0.0})
+	if result == "hit" or result == "bonus":
+		_score_burst(at, PrizeCatalog.color(t))
 	landed.emit(t, n, result, tickets, at)
+
+
+func _score_burst(at: Vector3, color: Color) -> void:
+	var spark := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2.65, 2.65)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://assets/shaders/arcade_sparks.gdshader")
+	mat.set_shader_parameter("tint", color)
+	spark.mesh = quad
+	spark.material_override = mat
+	spark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	spark.position = at + Vector3(0, 0, 0.18)
+	add_child(spark)
+	var tween := spark.create_tween()
+	tween.tween_method(func(t: float): mat.set_shader_parameter("progress", t), 0.0, 1.0, 0.37)
+	tween.tween_callback(spark.queue_free)
 
 
 func _update_falls(delta: float) -> void:

@@ -34,6 +34,7 @@ func build() -> void:
 	head = ArcadePieces.piece("tixe_head")
 	head.position = Vector3(0, 0.72, 0)
 	body.add_child(head)
+	head.add_child(ArcadePieces.piece("orbit_cap"))
 	var screen := MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(0.3, 0.22)
@@ -58,7 +59,7 @@ func build() -> void:
 	bubble.modulate = Color("e9fff0")
 	bubble.outline_modulate = Color("15361f")
 	bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	bubble.position = Vector3(0, 1.45, 0.1)
+	bubble.position = Vector3(0, 1.352, 0.52)
 	bubble.width = 600
 	bubble.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bubble.visible = false

@@ -33,7 +33,7 @@ var _screens: Array[ShaderMaterial] = []
 var _bulbs: Array = []           # [MultiMesh, phase]
 var _spin: Array[Node3D] = []
 var _clock := 0.0
-var _sorter_glass: MeshInstance3D
+var _rotor: Node3D
 var ticket_strip: MeshInstance3D
 var _strip_t := 0.0
 var shuffle_light: OmniLight3D
@@ -148,20 +148,26 @@ func _architecture() -> void:
 	var door := put("vault_door", Vector3(2.0, 0, HALF_Z - 0.25), 28.0)
 	door.name = "VaultDoor"
 	solid(Vector3(3.4, 3.2, 0.9), door.position + Vector3(1.45, 1.5, -0.75), 28.0)
-	neon_sign("VAULT", 60, Color("ffd23c"), Vector3(0, 3.62, HALF_Z - 0.17), 180.0).pixel_size = 0.005
-	# neon PRIZE VAULT over the door, inside
-	var pv := neon_sign("★ PRIZE VAULT ★", 150, Color("ff6fb1"), Vector3(0, 4.55, HALF_Z - 0.1), 180.0)
-	pv.pixel_size = 0.006
+	for side in [-1, 1]:
+		put("orbit_wall", Vector3(side * HALF_X, 0, 0), -90.0 * side)
+	put("orbit_roof", Vector3.ZERO)
+	put("orbit_exit", Vector3(0, 0, HALF_Z), 180)
+	# Carry the skyline over the south wall without filling in the vault opening.
+	for side in [-1, 1]:
+		_slab(Vector3(6.10, 5.22, 0.012), Vector3(side * 4.95, 2.61, HALF_Z - 0.017), finish(1))
+	_slab(Vector3(3.80, 1.92, 0.012), Vector3(0, 4.26, HALF_Z - 0.017), finish(1))
+	var wheel := ArcadePieces.piece("orbit_wheel")
+	door.add_child(wheel)
+	wheel.position = Vector3(2.12, 1.5, -0.636)
+	wheel.rotation.y = PI
 
 
 # ── the Prize Toss ─────────────────────────────────────────────────────
 
 func _toss_lane(mgr: PrizeManager) -> void:
-	put("backboard", Vector3(0, 0, BOARD_Z))
+	put("orbit_stage", Vector3(0, 0, BOARD_Z))
 	solid(Vector3(10.4, 5.0, 0.8), Vector3(0, 2.5, BOARD_Z - 0.05))
-	var marquee := neon_sign("PRIZE TOSS", 200, Color("ffe45c"), Vector3(0, 5.3, BOARD_Z + 0.27))
-	marquee.pixel_size = 0.0055
-	neon_sign("Match the tag to the hoop!", 60, Color("8ff0c8"), Vector3(0, 0.98, BOARD_Z + 0.72)).pixel_size = 0.004
+	neon_sign("Match the tag to the hoop!", 56, Color("ffe8ae"), Vector3(0, 0.57, BOARD_Z + 0.87)).pixel_size = 0.004
 	# chasing bulbs around the board
 	_bulb_frame(Rect2(-4.35, 0.85, 8.7, 4.0), BOARD_Z + 0.1, 0.22)
 	# the lane
@@ -169,6 +175,7 @@ func _toss_lane(mgr: PrizeManager) -> void:
 	lane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# toss rail and the glowing line
 	put("toss_rail", Vector3(0, 0, RAIL_Z))
+	put("orbit_line", Vector3(0, 0, RAIL_Z))
 	solid(Vector3(6.1, 0.6, 0.12), Vector3(0, 0.3, RAIL_Z))
 	var line := MeshInstance3D.new()
 	var lb := BoxMesh.new()
@@ -181,41 +188,31 @@ func _toss_lane(mgr: PrizeManager) -> void:
 	tl.rotation_degrees.x = -90
 	tl.pixel_size = 0.005
 	# Sort-O-Tron, pedestal, ticket machine
-	put("sorter", SORTER, 90.0)
+	put("sorter", SORTER, 90.0).add_child(ArcadePieces.piece("orbit_sorter"))
 	solid(Vector3(1.0, 2.0, 1.4), SORTER + Vector3(0, 1.0, 0), 0.0, "sorter")
-	var s1 := neon_sign("SORT-O-TRON 9000", 46, Color("8ff0c8"), SORTER + Vector3(0.39, 1.25, 0), 90.0)
-	s1.pixel_size = 0.0028
-	sorter_counter = neon_sign("0", 40, Color("ffe45c"), SORTER + Vector3(0.39, 1.13, 0), 90.0)
+	var s1 := neon_sign("SORT-O-TRON 9000", 46, Color("8ff0c8"), SORTER + Vector3(0.412, 1.367, 0), 90.0)
+	s1.pixel_size = 0.00215
+	sorter_counter = neon_sign("0", 40, Color("ffe45c"), SORTER + Vector3(0.412, 1.13, 0), 90.0)
 	sorter_counter.pixel_size = 0.0026
-	# churning window
-	_sorter_glass = MeshInstance3D.new()
-	var dm := CylinderMesh.new()
-	dm.top_radius = 0.235
-	dm.bottom_radius = 0.235
-	dm.height = 0.01
-	_sorter_glass.mesh = dm
-	_sorter_glass.material_override = ArcadePieces.glass(Color(0.7, 0.95, 1.0, 0.25))
-	_sorter_glass.rotation.z = PI * 0.5
-	_sorter_glass.position = SORTER + Vector3(0.51, 0.5, 0.22)
-	add_child(_sorter_glass)
+	_rotor = put("orbit_rotor", SORTER + Vector3(0.504, 0.5, 0.22), 90.0)
+	ArcadePieces.pane(Vector2(0.442, 0.442), SORTER + Vector3(0.55, 0.5, 0.22), 90.0, self)
 	put("pedestal", PEDESTAL)
 	solid(Vector3(0.75, 1.1, 0.75), PEDESTAL + Vector3(0, 0.55, 0), 0.0, "pedestal")
-	put("ticket_machine", TICKETS, -20.0)
+	put("ticket_machine", TICKETS, -20.0).add_child(ArcadePieces.piece("orbit_pay"))
 	solid(Vector3(0.45, 1.2, 0.4), TICKETS + Vector3(0, 0.6, 0), -20.0, "ticket_machine")
 	ticket_strip = MeshInstance3D.new()
 	var tq := QuadMesh.new()
 	tq.size = Vector2(0.09, 1.0)
 	tq.center_offset = Vector3(0, -0.5, 0)
 	ticket_strip.mesh = tq
-	var tmat := StandardMaterial3D.new()
-	tmat.albedo_color = Color("ffd23c")
-	tmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var tmat := ShaderMaterial.new()
+	tmat.shader = preload("res://assets/shaders/arcade_tickets.gdshader")
 	ticket_strip.material_override = tmat
 	var mach := Node3D.new()
 	mach.position = TICKETS
 	mach.rotation_degrees.y = -20.0
 	add_child(mach)
-	ticket_strip.position = Vector3(0, 0.62, 0.17)
+	ticket_strip.position = Vector3(0, 0.62, 0.213)
 	ticket_strip.scale = Vector3(1, 0.001, 1)
 	mach.add_child(ticket_strip)
 	# glass tube from the Sort-O-Tron outlet over to the pedestal cradle
@@ -349,7 +346,7 @@ func _display_cases() -> void:
 
 
 func _tubes() -> void:
-	var manifold := Vector3(0, 5.85, BOARD_Z + 0.2)
+	var manifold := Vector3(0, 5.85, BOARD_Z - 0.04)
 	var hub := MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = 0.32
@@ -369,8 +366,8 @@ func _tubes() -> void:
 		var west := c < 3
 		var cv := Curve3D.new()
 		# rise out of the hoop's side of the board, run along the ceiling, drop into the case
-		var start := Vector3([-2.7, 0.0, 2.7][c % 3] * 0.6, 5.0, BOARD_Z + 0.25)
-		cv.add_point(start, Vector3.ZERO, Vector3(0, 0.5, 0.2))
+		var start := Vector3([-2.7, 0.0, 2.7][c % 3] * 0.6, 5.43, BOARD_Z - 0.15)
+		cv.add_point(start, Vector3.ZERO, Vector3(0, 0.45, 0))
 		cv.add_point(manifold + Vector3((-0.25 if west else 0.25) * (c % 3 + 1), -0.05, 0.3), Vector3(0, 0, -0.4), Vector3((-1.0 if west else 1.0), 0, 0.6))
 		cv.add_point(Vector3(inlet.x * 0.55, 5.7, inlet.z * 0.7 + BOARD_Z * 0.3), Vector3((1.0 if west else -1.0), 0, -0.5), Vector3((-1.0 if west else 1.0), 0, 0.5))
 		cv.add_point(inlet + Vector3(0, 1.2, 0), Vector3(0, 0.6, 0), Vector3(0, -0.6, 0))
@@ -395,8 +392,7 @@ func _claw_zone() -> void:
 		cm.build(PrizeCatalog.REGULAR + k, k, clampi(n, 0, PrizeCatalog.PER_JACKPOT))
 		claws.append(cm)
 		solid(Vector3(1.15, 2.6, 1.1), cm.position + Vector3(0, 1.3, 0), 90.0, "claw", k)
-	var cz := neon_sign("CLAW ZONE", 120, Color("3fd8ff"), Vector3(-HALF_X + 0.05, 3.55, CLAW_Z[1]), 90.0)
-	cz.pixel_size = 0.005
+	put("orbit_cranes", Vector3(-HALF_X + 0.09, 0, CLAW_Z[1]), 90.0)
 
 
 func _counter() -> void:
@@ -405,8 +401,8 @@ func _counter() -> void:
 	solid(Vector3(0.8, 1.4, 3.5), COUNTER + Vector3(0, 0.7, 0), 0.0, "prize_counter")
 	ArcadePieces.pane(Vector2(3.3, 0.42), COUNTER + Vector3(-0.37, 1.12, 0), 90.0, self)
 	ArcadePieces.pane(Vector2(3.3, 0.72), COUNTER + Vector3(0, 1.345, 0), 0.0, self).rotation_degrees = Vector3(-90, 90, 0)
-	var head := neon_sign("TIX-E's PRIZE COUNTER", 110, Color("9be84a"), Vector3(HALF_X - 0.08, 3.45, COUNTER.z), -90.0)
-	head.pixel_size = 0.0045
+	put("orbit_booth", Vector3(HALF_X - 0.2, 0, COUNTER.z), -90.0)
+	_slab(Vector3(0.69, 0.84, 0.95), COUNTER + Vector3(0.79, 0.42, -0.4), finish(2))
 	# real prizes on the wall shelves and in the glass case
 	var r := RandomNumberGenerator.new()
 	r.seed = 4242
@@ -414,8 +410,9 @@ func _counter() -> void:
 		var y: float = [0.52, 1.12, 1.72, 2.32][shelf]
 		for k in 12:
 			var t := r.randi_range(0, PrizeCatalog.REGULAR - 1)
+			if shelf >= 2 and k in [3, 4, 5]: continue  # Leave the space behind TIX-E clear.
 			var p := PrizeCatalog.make_node(t, 1.25)
-			p.position = Vector3(HALF_X - 0.3, y, COUNTER.z - 1.6 + k * 0.29) - PrizeCatalog.center_of(t) * 0
+			p.position = Vector3(HALF_X - 0.39, y, COUNTER.z - 1.6 + k * 0.29)
 			p.rotation_degrees.y = -90.0 + r.randf_range(-20, 20)
 			add_child(p)
 	for k in 9:
@@ -424,9 +421,9 @@ func _counter() -> void:
 		p.position = COUNTER + Vector3(r.randf_range(-0.2, 0.15), 0.94, -1.4 + k * 0.33)
 		p.rotation_degrees.y = -90.0 + r.randf_range(-30, 30)
 		add_child(p)
-	# jackpot pedestals beside the counter show what the claws have paid out
+	# TIX-E stands on the raised platform behind the case.
 	tixe = TixeBot.new()
-	tixe.position = COUNTER + Vector3(0.85, 0.3, -0.4)
+	tixe.position = COUNTER + Vector3(0.75, 0.84, -0.4)
 	tixe.rotation_degrees.y = -90.0
 	tixe.scale = Vector3.ONE * 1.3
 	add_child(tixe)
@@ -450,49 +447,49 @@ func _counter() -> void:
 func _decor() -> void:
 	# arcade cabinets along the south wall, facing into the room
 	var spots := [[Vector3(-6.9, 0, 8.45), 180.0, 0], [Vector3(-6.05, 0, 8.45), 180.0, 1], [Vector3(-4.2, 0, 8.45), 180.0, 2],
-		[Vector3(4.6, 0, 8.45), 180.0, 3], [Vector3(5.45, 0, 8.45), 180.0, 0], [Vector3(-HALF_X + 0.5, 0, 7.2), 90.0, 3]]
-	var r := RandomNumberGenerator.new()
-	r.seed = 77
+		[Vector3(-5.12, 0, 8.45), 180.0, 3], [Vector3(-3.29, 0, 8.45), 180.0, 0], [Vector3(-HALF_X + 0.5, 0, 7.2), 90.0, 3]]
 	for i in spots.size():
 		var sp: Array = spots[i]
-		put("arcade_cabinet_%d" % sp[2], sp[0], sp[1])
+		var cabinet := put("arcade_cabinet_%d" % sp[2], sp[0], sp[1])
+		cabinet.add_child(ArcadePieces.piece("orbit_cab%d" % sp[2]))
 		solid(Vector3(0.76, 1.9, 0.82), sp[0] + Vector3(0, 0.95, 0), sp[1], "arcade_cabinet", i)
-		_screen(sp[0], sp[1], i)
+		_screen(cabinet, Vector3(0, 1.21, 0.302), Vector2(0.61, 0.377), 4 if i == 2 else sp[2], i, 17.0)
 	hiscore = Label3D.new()
 	hiscore.font = CuteUI.get_display_font()
 	hiscore.font_size = 30
-	hiscore.pixel_size = 0.0016
+	hiscore.pixel_size = 0.00132
 	hiscore.modulate = Color("9be84a")
 	hiscore.outline_size = 0
 	var hs_cab: Vector3 = spots[2][0]
-	hiscore.position = hs_cab + Vector3(0, 1.24, -(0.4 - 0.115))
+	hiscore.position = hs_cab + Vector3(0, 1.215, -0.312)
 	hiscore.rotation_degrees = Vector3(17, 180, 0)
 	add_child(hiscore)
-	put("pinball", Vector3(-6.4, 0, 0.9), 70.0)
+	put("pinball", Vector3(-6.4, 0, 0.9), 70.0).add_child(ArcadePieces.piece("orbit_pin"))
 	solid(Vector3(0.75, 1.7, 1.45), Vector3(-6.4, 0.85, 0.9), 70.0, "pinball")
-	put("crt_bank", Vector3(HALF_X - 0.6, 0, 7.9), -135.0)
+	var tvs := put("crt_bank", Vector3(HALF_X - 0.6, 0, 7.9), -135.0)
+	var faces := [Vector3(-0.42, 0.3, 0.26), Vector3(0.32, 0.28, 0.28), Vector3(-0.1, 0.8, 0.26),
+		Vector3(0.5, 0.74, 0.24), Vector3(0.2, 1.24, 0.26)]
+	var sizes := [Vector2(0.46, 0.36), Vector2(0.42, 0.331), Vector2(0.5, 0.37), Vector2(0.341, 0.284), Vector2(0.393, 0.3)]
+	for k in faces.size():
+		_screen(tvs, faces[k], sizes[k], k % 4, 6 + k)
 	solid(Vector3(1.4, 1.5, 0.8), Vector3(HALF_X - 0.6, 0.75, 7.9), -135.0)
 	for spec in [[Vector3(-4.6, 0, 6.6), 20.0], [Vector3(5.0, 0, 0.6), 160.0]]:
 		put("prize_bin", spec[0], spec[1])
 		solid(Vector3(1.0, 0.95, 0.95), spec[0] + Vector3(0, 0.45, 0), spec[1])
 
 
-func _screen(at: Vector3, yaw: float, i: int) -> void:
+func _screen(holder: Node3D, at: Vector3, size: Vector2, game: int, i: int, tilt := 0.0) -> void:
 	var mi := MeshInstance3D.new()
 	var q := QuadMesh.new()
-	q.size = Vector2(0.6, 0.38)
+	q.size = size
 	mi.mesh = q
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://assets/shaders/arcade_screen.gdshader")
-	mat.set_shader_parameter("game", 4 if i == 2 else i % 4)
+	mat.set_shader_parameter("game", game)
 	mat.set_shader_parameter("seed", float(i) * 1.7)
 	mi.material_override = mat
-	var holder := Node3D.new()
-	holder.position = at
-	holder.rotation_degrees.y = yaw
-	add_child(holder)
-	mi.position = Vector3(0, 1.21, 0.4 - 0.115)
-	mi.rotation_degrees.x = -17.0
+	mi.position = at
+	mi.rotation_degrees.x = tilt
 	holder.add_child(mi)
 	_screens.append(mat)
 
@@ -501,14 +498,14 @@ func _lights() -> void:
 	var key := DirectionalLight3D.new()
 	key.rotation_degrees = Vector3(-62, 25, 0)
 	key.light_color = Color(0.85, 0.8, 1.0)
-	key.light_energy = 0.35
+	key.light_energy = 0.23
 	key.shadow_enabled = true
 	key.directional_shadow_max_distance = 26.0
 	add_child(key)
 	for spec in [[Vector3(-4.5, 4.6, -5.5), Color("ff5fa2"), 2.0, 8.0], [Vector3(4.5, 4.6, -5.5), Color("3fd8ff"), 2.0, 8.0],
-			[Vector3(0, 4.8, -2.0), Color("ffe9c0"), 2.2, 9.0], [Vector3(-4.0, 4.6, 4.0), Color("b07cff"), 1.6, 8.0],
-			[Vector3(4.0, 4.6, 4.0), Color("ff9a3c"), 1.4, 8.0], [Vector3(0, 4.6, 6.5), Color("ffe9c0"), 1.6, 8.0],
-			[Vector3(0, 2.4, 3.6), Color("ffd0f0"), 1.0, 6.0]]:
+			[Vector3(0, 4.8, -2.0), Color("a7b5ff"), 1.3, 9.0], [Vector3(-4.0, 4.6, 4.0), Color("b07cff"), 1.6, 8.0],
+			[Vector3(4.0, 4.6, 4.0), Color("ff528c"), 1.5, 8.0], [Vector3(0, 4.6, 6.5), Color("94dafe"), 1.32, 8.0],
+			[Vector3(0, 2.4, 3.6), Color("ffd0f0"), 0.69, 6.0]]:
 		var l := OmniLight3D.new()
 		l.position = spec[0]
 		l.light_color = spec[1]
@@ -519,7 +516,7 @@ func _lights() -> void:
 		var spot := SpotLight3D.new()
 		spot.position = Vector3(x, 5.6, -3.0)
 		spot.light_color = Color("fff4e0")
-		spot.light_energy = 3.0
+		spot.light_energy = 1.28
 		spot.spot_range = 9.0
 		spot.spot_angle = 28.0
 		spot.shadow_enabled = false
@@ -536,28 +533,7 @@ func _lights() -> void:
 	fever_light.light_energy = 0.0
 	fever_light.omni_range = 12.0
 	add_child(fever_light)
-	# a grid of ceiling marquee bulbs
-	var pts: Array[Vector3] = []
-	for i in 15:
-		for j in 8:
-			pts.append(Vector3(-7.0 + i * 1.0, CEIL - 0.06, -8.0 + j * 2.3))
-	_bulbs_at(pts)
-	# mirror ball over the prize mountain
-	var ball := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.38
-	sm.height = 0.76
-	sm.radial_segments = 16
-	sm.rings = 10
-	ball.mesh = sm
-	var bm := StandardMaterial3D.new()
-	bm.albedo_color = Color("dfe6f5")
-	bm.metallic = 1.0
-	bm.roughness = 0.08
-	ball.material_override = bm
-	ball.position = Vector3(0, CEIL - 0.9, 3.4)
-	add_child(ball)
-	_spin.append(ball)
+	_spin.append(put("orbit_saturn", Vector3(0, CEIL - 1.19, 3.4)))
 
 
 # ── animation ──────────────────────────────────────────────────────────
@@ -571,7 +547,7 @@ func animate(delta: float, fever: bool, shuffle_warn: bool) -> void:
 	for b in _bulbs:
 		var mm: MultiMesh = b[0]
 		for i in mm.instance_count:
-			var on := fmod(float(i) * 0.37 + _clock * (7.0 if fever else 3.0), 3.0) < 1.6
+			var on := fposmod(floorf(i * 0.5) - _clock * (14.0 if fever else 6.0), 6.0) < 3.0
 			var col := Color("ffe9a0")
 			if fever:
 				col = Color.from_hsv(fposmod(float(i) * 0.05 + _clock * 0.6, 1.0), 0.7, 1.0)
@@ -583,8 +559,7 @@ func animate(delta: float, fever: bool, shuffle_warn: bool) -> void:
 		s.rotation.y += delta * 0.6
 	for mat in _screens:
 		mat.set_shader_parameter("clock", _clock)
-	if _sorter_glass:
-		_sorter_glass.rotation.x += delta * 2.0
+	_rotor.rotate_object_local(Vector3.BACK, delta * (2.1 if station.mgr.hopper_total > 0 else 0.37))
 	_strip_t = maxf(0.0, _strip_t - delta * 0.35)
 	if ticket_strip:
 		ticket_strip.scale.y = maxf(0.001, minf(_strip_t, 0.58))

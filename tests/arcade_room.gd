@@ -37,6 +37,13 @@ func _ready() -> void:
 	check(m.visible_count() < 7000 and m.visible_count() > 2000, "Buried prizes aren't drawn (%d drawn)" % m.visible_count())
 	check(room.vault.claws.size() == 3 and room.vault.claws[0].remaining == 33, "Three full claw machines")
 	check(room.vault.displays.size() == 6 and st.hoops.size() == 6, "Six cases and six hoops")
+	for id in ["orbit_stage", "orbit_wall", "orbit_exit", "orbit_saturn", "orbit_booth", "orbit_cranes", "orbit_roof"]:
+		var prop := room.vault.get_node_or_null(id)
+		check(prop != null and prop.find_children("*", "MeshInstance3D", true, false).size() >= 2, "Missing art or lit inlays for " + id)
+	check(room.vault._screens.size() == 11, "Six cabinet displays and five working CRTs")
+	for hoop in st.hoops:
+		var icon: Sprite3D = hoop["node"].find_children("*", "Sprite3D", true, false)[0]
+		check(icon.texture != null and icon.global_position.z > st.board_z, "Target icon in front of backboard")
 	for meta in ["hallway_exit", "sorter", "prize_counter", "claw", "display_case", "arcade_cabinet", "pinball", "ticket_machine"]:
 		check(room.vault.find_children("*", "StaticBody3D", true, false).any(func(b): return b.has_meta(meta)), "Missing %s" % meta)
 	var ui := ArcadeShopUI.new()
@@ -62,6 +69,9 @@ func _ready() -> void:
 	p.global_position = Vector3(0.3, 0.1, -0.4)
 	await frames(6)
 	await get_tree().process_frame
+	var instruction := room._hud._view.prompt.get_global_rect()
+	check(instruction.position.y > get_viewport().get_visible_rect().size.y * 0.7, "Toss prompt out of the aiming area")
+	check(not instruction.intersects(room._hud._toss.get_global_rect()), "Prompt clears the next prize")
 	check(room._in_zone and m.sack_total == 0, "Sack emptied at the toss line")
 	check(m.hopper_total + st.queued_total() == carried, "Hopper holds the load (%d + %d vs %d)" % [m.hopper_total, st.queued_total(), carried])
 	check(st.queue.size() == TossStation.QUEUE_LEN, "Queue filled")

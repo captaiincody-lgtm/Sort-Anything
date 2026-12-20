@@ -49,17 +49,18 @@ func build(kind: int, v: int, left: int) -> void:
 	remaining = left
 	rng.randomize()
 	add_child(ArcadePieces.piece("claw_cabinet_%d" % v))
+	add_child(ArcadePieces.piece("orbit_claw"))
 	# glass on all four sides
 	ArcadePieces.pane(Vector2(1.04, 0.96), Vector3(0, 1.5, 0.48), 0.0, self)
 	ArcadePieces.pane(Vector2(1.04, 0.96), Vector3(0, 1.5, -0.48), 0.0, self)
 	ArcadePieces.pane(Vector2(0.94, 0.96), Vector3(0.53, 1.5, 0), 90.0, self)
 	ArcadePieces.pane(Vector2(0.94, 0.96), Vector3(-0.53, 1.5, 0), 90.0, self)
 	var name_col := PrizeCatalog.color(kind)
-	var mq := ArcadePieces.label("JACKPOT!", 64, Color("ffe45c"), Vector3(0, 2.38, 0.36), self)
-	mq.pixel_size = 0.003
-	var nm := ArcadePieces.label(PrizeCatalog.display_name(kind), 40, Color("fff4da"), Vector3(0, 2.26, 0.36), self, 10)
+	var mq := ArcadePieces.label("JACKPOT!", 64, Color("ffe45c"), Vector3(0, 2.39, 0.403), self)
+	mq.pixel_size = 0.00245
+	var nm := ArcadePieces.label(PrizeCatalog.display_name(kind), 40, Color("fff4da"), Vector3(0, 2.232, 0.403), self, 10)
 	nm.pixel_size = 0.0026
-	var price := ArcadePieces.label("%d TICKETS A PLAY" % COST, 28, Color("9be84a"), Vector3(0.2, 0.72, 0.505), self, 8)
+	var price := ArcadePieces.label("%d TICKETS A PLAY" % COST, 28, Color("9be84a"), Vector3(0.2, 0.72, 0.54), self, 8)
 	price.pixel_size = 0.0022
 	timer_label = ArcadePieces.label("", 40, Color("ff6fb1"), Vector3(0.2, 0.94, 0.66), self, 8)
 	timer_label.pixel_size = 0.0024

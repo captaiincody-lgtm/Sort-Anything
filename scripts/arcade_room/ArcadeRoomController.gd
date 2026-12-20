@@ -77,11 +77,11 @@ func _setup_environment() -> void:
 	e.background_color = Color(0.05, 0.03, 0.1)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.78, 0.72, 1.0)
-	e.ambient_light_energy = 0.42
+	e.ambient_light_energy = 0.265
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.glow_enabled = true
-	e.glow_intensity = 0.55
-	e.glow_bloom = 0.08
+	e.glow_intensity = 0.63
+	e.glow_bloom = 0.025
 	e.glow_hdr_threshold = 0.9
 	env.environment = e
 	add_child(env)
@@ -103,7 +103,7 @@ func _setup_player() -> void:
 
 func _setup_prizes() -> void:
 	mgr.floor_bounds = Rect2(-7.3, -0.6, 14.6, 9.0)
-	for r in [Rect2(-8, 1.6, 1.5, 4.5), Rect2(4.9, 2.0, 3.1, 4.0), Rect2(-1.6, 8.0, 3.2, 1.0), Rect2(-7.2, 7.5, 3.6, 1.5),
+	for r in [Rect2(-8, 1.6, 1.5, 4.5), Rect2(4.9, 2.0, 3.1, 4.0), Rect2(-1.6, 8.0, 3.2, 1.0), Rect2(-7.2, 7.5, 4.4, 1.5),
 			Rect2(4.0, 7.6, 4.0, 1.4), Rect2(-7.0, 0.3, 1.2, 1.3), Rect2(-6.2, -1.2, 1.6, 1.6), Rect2(-4.3, -1.1, 1.1, 1.1),
 			Rect2(-3.3, -1.4, 6.6, 0.5), Rect2(3.4, -1.1, 0.8, 0.8), Rect2(-5.2, 6.1, 1.2, 1.1), Rect2(4.4, 0.1, 1.2, 1.1)]:
 		mgr.blockers.append(r)

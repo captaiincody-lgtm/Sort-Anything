@@ -44,15 +44,28 @@ class Icon extends Control:
 func _ready() -> void:
 	layer = 10
 	_view.mount(self, "prizes")
+	# Keep the aiming area clear, including in the close-up crane camera.
+	var prompt_area := _view.prompt.get_parent() as CenterContainer
+	prompt_area.anchor_top = 1.0
+	prompt_area.anchor_bottom = 1.0
+	prompt_area.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var dock_prompt := func():
+		var dock := -16.0
+		if _view.hand.visible:
+			dock -= _view.hand.size.y + 8.0
+		prompt_area.offset_top = dock - prompt_area.size.y
+		prompt_area.offset_bottom = dock
+	_view.hand.visibility_changed.connect(dock_prompt)
+	_view.hand.resized.connect(dock_prompt)
+	dock_prompt.call()
 	_build_toss()
 	_shout = Label.new()
-	_shout.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_shout.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_shout.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_shout.offset_top = -170
-	_shout.offset_bottom = -110
-	_shout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	CuteUI.apply_display_font(_shout, 44, Color("ffe45c"))
+	_shout.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_shout.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_shout.offset_right = -34
+	_shout.offset_top = 24
+	_shout.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	CuteUI.apply_display_font(_shout, 29, Color("ffe45c"))
 	_shout.add_theme_constant_override("outline_size", 14)
 	_shout.add_theme_color_override("font_outline_color", Color("150b26"))
 	_shout.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -164,7 +177,7 @@ func shout(text: String, col := Color("ffe45c"), dur := 1.1) -> void:
 	_shout.text = text
 	_shout.add_theme_color_override("font_color", col)
 	_shout.visible = true
-	_shout.scale = Vector2.ONE * 1.3
+	_shout.scale = Vector2.ONE * 1.08
 	_shout.pivot_offset = _shout.size * 0.5
 	_shout_t = dur
 

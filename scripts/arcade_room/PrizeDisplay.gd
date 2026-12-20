@@ -25,6 +25,7 @@ func build(category: int) -> void:
 	cat = category
 	kinds = PrizeCatalog.types_in(cat)
 	add_child(ArcadePieces.piece("display_case"))
+	add_child(ArcadePieces.piece("orbit_case"))
 	var col := PrizeCatalog.cat_color(cat)
 	# neon header strip and sign
 	_lamp = MeshInstance3D.new()
@@ -42,7 +43,7 @@ func build(category: int) -> void:
 	var light := OmniLight3D.new()
 	light.position = Vector3(0, CASE_H * 0.55, 0.45)
 	light.light_color = col.lerp(Color.WHITE, 0.5)
-	light.light_energy = 0.35
+	light.light_energy = 0.19
 	light.omni_range = 1.6
 	add_child(light)
 	for s in kinds.size():
@@ -77,12 +78,12 @@ func build(category: int) -> void:
 		_mm[t] = mm
 		var lbl := Label3D.new()
 		lbl.font = CuteUI.get_body_font()
-		lbl.font_size = 22
+		lbl.font_size = 30
 		lbl.pixel_size = 0.0022
 		lbl.modulate = Color("fff4da")
 		lbl.outline_size = 6
 		lbl.outline_modulate = Color("150b26")
-		lbl.position = Vector3(0, y - 0.005, CASE_D / 2 - 0.02)
+		lbl.position = Vector3(0, y - 0.027, CASE_D / 2 + 0.082)
 		add_child(lbl)
 		_labels[t] = lbl
 		_shown[t] = 0
