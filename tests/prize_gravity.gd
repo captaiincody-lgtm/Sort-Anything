@@ -20,6 +20,9 @@ func verify(m: PrizeManager) -> void:
 			invalid += 1
 		if m.p_hidden[idx] == 0:
 			visible += 1
+			var support := m.gravity.bearing(idx)
+			if support >= 0 and m.p_hidden[support]:
+				invalid += 1
 			if m.p_local[idx] >= m._vis[m.p_type[idx]]:
 				invalid += 1
 		elif not m.gravity.buried(idx):
@@ -43,10 +46,30 @@ func check_profiles(m: PrizeManager) -> void:
 			var basis := Basis.from_euler(pose[0]).scaled(Vector3.ONE * scale_factor)
 			var bottom := INF
 			var top := -INF
+			var bounds := Rect2()
+			var first := true
 			for v in verts:
-				var h := (basis * (v - center)).y
+				var point := basis * (v - center)
+				var h := point.y
+				var xz := Vector2(point.x, point.z)
+				if first:
+					bounds.position = xz
+					first = false
+				bounds = bounds.expand(xz)
 				bottom = minf(bottom, h)
 				top = maxf(top, h)
+			# A rounded-up silhouette can bridge open space between two prizes.
+			var keys: PackedInt32Array = pose[3]
+			var spans: PackedVector2Array = pose[4]
+			var tight := not keys.is_empty() and keys.size() == spans.size()
+			for j in keys.size():
+				var x := roundi(float(keys[j]) / m.gravity.stride)
+				var z := keys[j] - x * m.gravity.stride
+				var probe := Vector2(x, z) * m.gravity.spacing
+				if not bounds.grow(0.0001).has_point(probe) or spans[j].x < bottom - 0.0001 or spans[j].y > top + 0.0001:
+					tight = false
+					break
+			check(tight, "Contacts extend outside " + PrizeCatalog.display_name(t))
 			check(absf(pose[1] + bottom) < 0.005 and absf(pose[2] - top) < 0.005,
 					"Stale contact profile for " + PrizeCatalog.display_name(t))
 

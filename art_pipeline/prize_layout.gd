@@ -12,7 +12,7 @@ const MOUNDS := [Vector4(-2.3, 3.5, 2.1, 1.05), Vector4(2.2, 2.7, 1.8, 0.85), Ve
 var floor_bounds := Rect2(-7.3, -0.6, 14.6, 9.0)
 var blockers: Array[Rect2] = []
 var spills: Array = []                 # {pos: Vector3, dir: Vector3, count: int}
-var scatter_share := 0.12
+var scatter_share := 0.085
 
 
 func _initialize() -> void:
@@ -88,10 +88,10 @@ func _place(idx: int, target: Vector3, spread: float, scatter := false) -> void:
 	var best := INF
 	var spot := target
 	# Try a few neighbouring hollows to keep the heaps broad and reachable.
-	for attempt in 16:
+	for attempt in 18:
 		var p := target
 		if attempt > 0:
-			var r := spread * sqrt(rng.randf()) * (1.0 if attempt < 6 else 1.8)
+			var r := spread * sqrt(rng.randf()) * (1.0 if attempt < 8 else 1.8)
 			var angle := TAU * rng.randf()
 			p += Vector3(cos(angle) * r, 0, sin(angle) * r)
 		p = gravity.snap(p)
@@ -101,8 +101,22 @@ func _place(idx: int, target: Vector3, spread: float, scatter := false) -> void:
 		if h < best:
 			best = h
 			spot = p
-		if best <= shape[PrizeGravity.BASE] or (attempt >= 5 and best < 1.18):
+		if best <= shape[PrizeGravity.BASE] or (attempt >= 7 and best < 1.21):
 			break
+	# Two short downhill passes nest pieces in the hollows alongside them.
+	# Bake these adjustments once, keeping in-game gravity local and vertical.
+	for step in [3, 1]:
+		if best == INF or best <= shape[PrizeGravity.BASE]:
+			break
+		var center := spot
+		for dir in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+			var p: Vector3 = gravity.snap(center + dir * gravity.spacing * step)
+			if not floor_bounds.has_point(Vector2(p.x, p.z)) or _blocked(p.x, p.z):
+				continue
+			var h := gravity.landing(p, shape, best)
+			if h < best:
+				best = h
+				spot = p
 	if best > 1.29:
 		for attempt in 12:
 			var p := gravity.snap(_free_floor_point())
@@ -117,9 +131,9 @@ func _place(idx: int, target: Vector3, spread: float, scatter := false) -> void:
 
 
 func _place_mound(idx: int, md: Vector4) -> void:
-	var r := md.z * 1.30 * sqrt(rng.randf())
+	var r := md.z * 0.86 * sqrt(rng.randf())
 	var a := rng.randf() * TAU
-	_place(idx, Vector3(md.x + cos(a) * r, 0, md.y + sin(a) * r), 1.35)
+	_place(idx, Vector3(md.x + cos(a) * r, 0, md.y + sin(a) * r), 0.64)
 
 
 func _place_spill(idx: int, sp: Dictionary) -> void:
@@ -127,4 +141,4 @@ func _place_spill(idx: int, sp: Dictionary) -> void:
 	var side := Vector3(-dir.z, 0, dir.x)
 	var dist := 0.15 + pow(rng.randf(), 0.7) * 1.6
 	var spread := rng.randf_range(-1.0, 1.0) * (0.25 + dist * 0.45)
-	_place(idx, sp["pos"] + dir * dist + side * spread, 0.84)
+	_place(idx, sp["pos"] + dir * dist + side * spread, 0.52)

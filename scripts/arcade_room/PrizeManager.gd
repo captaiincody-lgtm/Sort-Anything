@@ -189,6 +189,7 @@ func _spawn() -> void:
 	gravity = PrizeGravity.new(total)
 	var deal: PackedVector4Array = LAYOUT.get_meta("deal")
 	var remaining := counts.duplicate()
+	var order := PackedInt32Array()
 	for card in deal:
 		var t := int(card.z)
 		if remaining[t] <= 0:
@@ -200,14 +201,17 @@ func _spawn() -> void:
 		var shape: Array = gravity.shapes[t][int(card.w)]
 		var best := gravity.landing(spot, shape)
 		gravity.add(idx, spot, shape, best)
+		order.append(idx)
 		p_rot[idx] = shape[PrizeGravity.ROTATION]
 		p_pos[idx] = Vector3(spot.x, best, spot.z)
 		_grid_add(idx)
 	for idx in total:
 		p_hidden[idx] = int(gravity.buried(idx))
 		_shadow(idx)
-	# Keep the load-bearing prize visible even when mostly occluded from above.
-	for idx in total:
+	# A just-revealed support may itself be on another prize. Visit top to
+	# bottom in placement order, independent of the per-model instance IDs.
+	order.reverse()
+	for idx in order:
 		if not p_hidden[idx]:
 			var bearing := gravity.bearing(idx)
 			if bearing >= 0:
@@ -285,6 +289,12 @@ func _reveal(idx: int) -> void:
 	_write(idx)
 
 
+func _reveal_stack(idx: int) -> void:
+	while idx >= 0 and p_hidden[idx]:
+		_reveal(idx)
+		idx = gravity.bearing(idx)
+
+
 func _xform(idx: int) -> Transform3D:
 	var t := p_type[idx]
 	var b := Basis.from_euler(p_rot[idx]).scaled(Vector3.ONE * PrizeCatalog.scale_of(t))
@@ -314,10 +324,7 @@ func _grid_add(idx: int) -> void:
 func _take(idx: int) -> void:
 	_shadows.set_instance_transform(idx, Transform3D(Basis.IDENTITY, Vector3(0, -2, 0)))
 	for other in gravity.remove(idx):
-		_reveal(other)
-		var bearing := gravity.bearing(other)
-		if bearing >= 0:
-			_reveal(bearing)
+		_reveal_stack(other)
 	var k := _key(p_pos[idx].x, p_pos[idx].z)
 	if _grid.has(k):
 		_grid[k].erase(idx)
@@ -392,13 +399,12 @@ func vacuum(center: Vector3, delta: float) -> int:
 func _process(delta: float) -> void:
 	if gravity and not gravity.awake.is_empty():
 		for idx in gravity.step(delta):
-			p_pos[idx].y = gravity.y[idx]
-			_shadow(idx)
-			_write(idx)
+			if p_pos[idx].y != gravity.y[idx]:
+				p_pos[idx].y = gravity.y[idx]
+				_shadow(idx)
+				_write(idx)
 			if not p_hidden[idx]:
-				var bearing := gravity.bearing(idx)
-				if bearing >= 0:
-					_reveal(bearing)
+				_reveal_stack(gravity.bearing(idx))
 	if _fly.is_empty():
 		vac_on = false
 		return

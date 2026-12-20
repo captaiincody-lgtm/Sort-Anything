@@ -4,7 +4,7 @@ extends RefCounted
 ## so removing a support only wakes prizes immediately above its footprint.
 const CONTACTS := preload("res://assets/arcade_contacts.res")
 const GRAVITY := 9.81
-const SOFTNESS := 0.009
+const SOFTNESS := 0.006
 enum { ROTATION, BASE, PEAK, CELLS, SPANS }
 var shapes: Array = CONTACTS.get_meta("shapes")
 var spacing: float = CONTACTS.get_meta("step")
@@ -27,8 +27,9 @@ var _span := PackedVector2Array()
 
 
 func _init(count: int, crane := false) -> void:
-	# Floor is +/-9 m. A crane only needs a small strip of columns.
-	_offset = (25 if crane else 320) * stride
+	# Include the footprint beyond the furthest possible centre.
+	var extent := 0.75 if crane else 9.0
+	_offset = ceili(extent / spacing) * stride
 	_head.resize(2 * _offset)
 	_head.fill(-1)
 	y.resize(count)
@@ -100,7 +101,8 @@ func footprint(idx: int) -> int:
 
 
 func buried(idx: int) -> bool:
-	return exposed[idx] < _size[idx] * 0.12
+	# The visible surface also brings its entire support chain into view.
+	return exposed[idx] < _size[idx] * 0.28
 
 
 func remove(idx: int) -> PackedInt32Array:
@@ -145,8 +147,10 @@ func bearing(idx: int) -> int:
 
 
 func step(delta: float) -> PackedInt32Array:
-	var moved := PackedInt32Array()
-	for idx in awake.keys():
+	# An object can transfer its weight to a neighbour at exactly the same
+	# height. Report these too so the renderer reveals the new support.
+	var checked := PackedInt32Array(awake.keys())
+	for idx in checked:
 		var limit := support(idx)
 		var gap := y[idx] - limit
 		if gap <= 0.00001:
@@ -156,8 +160,7 @@ func step(delta: float) -> PackedInt32Array:
 		var drop := (_speed[idx] + 0.5 * GRAVITY * delta) * delta
 		y[idx] -= minf(drop, gap)
 		_speed[idx] += GRAVITY * delta
-		moved.append(idx)
 		for j in range(_first[idx], _first[idx] + _size[idx]):
 			if _over[j] >= 0:
 				awake[_item[_over[j]]] = true
-	return moved
+	return checked
