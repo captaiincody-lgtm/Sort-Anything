@@ -601,14 +601,19 @@ func is_eating_golden_bar() -> bool:
 func update_held_candy_visual(type_idx: int, count: int, is_scooped: bool = false, bucket_by_type: Dictionary = {}) -> void:
 	# Build deterministic signature so the 3D mix in your hand updates whenever types or counts change!
 	var keys: Array[int] = []
-	for k in bucket_by_type.keys():
-		if not (bucket_by_type[k] as Array).is_empty():
+	var remaining: Dictionary = {}
+	for k in bucket_by_type:
+		# Bookshop genres hold counts, while candy buckets contain individual items.
+		var bucket = bucket_by_type[k]
+		var amount: int = bucket if bucket is int else bucket.size()
+		if amount > 0:
 			keys.append(int(k))
+			remaining[int(k)] = amount
 	keys.sort()
 
 	var sig := "%d|%d|%d|" % [type_idx, count, 1 if is_scooped else 0]
 	for k in keys:
-		sig += "%d:%d," % [k, (bucket_by_type[k] as Array).size()]
+		sig += "%d:%d," % [k, remaining[k]]
 
 	if sig == _held_visual_sig:
 		return
@@ -632,9 +637,6 @@ func update_held_candy_visual(type_idx: int, count: int, is_scooped: bool = fals
 		for _i in range(vis_n):
 			vis_types.append(type_idx)
 	else:
-		var remaining: Dictionary = {}
-		for k in keys:
-			remaining[k] = (bucket_by_type[k] as Array).size()
 		while vis_types.size() < vis_n:
 			var added_any := false
 			for k in keys:

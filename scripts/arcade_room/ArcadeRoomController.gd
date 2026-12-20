@@ -44,7 +44,7 @@ var _hold_sig := ""
 
 
 func _ready() -> void:
-	SoundManager.play_music("prize_vault")
+	SoundManager.enter_room("prize_vault", "hallway")
 	_setup_environment()
 	mgr = PrizeManager.new()
 	mgr.name = "Prizes"

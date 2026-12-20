@@ -385,7 +385,8 @@ func _ensure_phone() -> void:
 	var bm := BoxMesh.new()
 	bm.size = Vector3(0.009, 0.145, 0.07)
 	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color(0.08, 0.06, 0.1)
+	bmat.albedo_color = Color("b55b93")
+	bmat.metallic = .34
 	bmat.roughness = 0.35
 	bm.material = bmat
 	body.mesh = bm
@@ -397,13 +398,46 @@ func _ensure_phone() -> void:
 	smat.albedo_color = Color(0.75, 0.66, 0.95)
 	smat.emission_enabled = true
 	smat.emission = Color(0.7, 0.62, 0.95)
-	smat.emission_energy_multiplier = 1.4
+	smat.emission_energy_multiplier = 1.15
+	var display := Image.create(62,130,false,Image.FORMAT_RGBA8)
+	display.fill(Color("452952"))
+	display.fill_rect(Rect2i(1,3,60,16),Color("bf79bf"))
+	display.fill_rect(Rect2i(20,5,22,4),Color("221933"))
+	for i in 7:
+		var own := i%2==0
+		var x := 16 if own else 4
+		display.fill_rect(Rect2i(x,23+i*14,42,11),Color("f5acd8") if own else Color("91d5d9"))
+		display.fill_rect(Rect2i(x+4,26+i*14,24+i,2),Color("62365f"))
+		display.fill_rect(Rect2i(x+4,30+i*14,13+i,1),Color("62365f"))
+	display.fill_rect(Rect2i(17,124,28,2),Color.WHITE)
+	smat.emission_texture = ImageTexture.create_from_image(display)
+	smat.albedo_texture = smat.emission_texture
 	qm.material = smat
 	screen.mesh = qm
 	screen.position = Vector3(0.0046, 0, 0)
 	screen.rotation_degrees = Vector3(0, 90, 0)
 	_phone_root.add_child(screen)
-	# a little charm dangling off the case
+	# Camera island, inlaid crescent, gold rivets and a beaded phone strap.
+	for detail in [
+		[Vector3(-.005,.052,.017),.012,"342443"],[Vector3(-.009,.055,.019),.006,"17122d"],
+		[Vector3(-.004,0,0),.017,"ffde98"],[Vector3(-.007,.005,.005),.014,"b55b93"],
+		[Vector3(0,-.071,.031),.003,"ffda94"],[Vector3(0,-.076,.031),.003,"faf1df"]]:
+		var stud := MeshInstance3D.new()
+		var bead := SphereMesh.new()
+		bead.radius = detail[1]
+		bead.height = bead.radius*2
+		bead.radial_segments = 20
+		bead.rings = 10
+		var finish := StandardMaterial3D.new()
+		finish.albedo_color = Color(detail[2])
+		bead.material = finish
+		stud.mesh = bead
+		stud.position = detail[0]
+		stud.scale.x = .24 if detail[0].y>-.07 else 1.
+		stud.layers = 2
+		stud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_phone_root.add_child(stud)
+	# Pendant
 	var charm := MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = 0.008

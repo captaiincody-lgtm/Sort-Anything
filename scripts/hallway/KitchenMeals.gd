@@ -112,6 +112,7 @@ func _ready() -> void:
 	_oven_light = _light(oven,Vector3(-.08,.317,.103),Color("ffae50"),.57)
 	_plate = _anchor(oven,Vector3(-.059,.135,.012))
 	_hum = AudioStreamPlayer3D.new()
+	_hum.bus = "Effects"
 	_hum.stream = preload("res://assets/audio/supper_turntable.wav")
 	_hum.max_distance = 6.
 	oven.add_child(_hum)

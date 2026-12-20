@@ -58,7 +58,7 @@ const STUFFED_GOOSE_POS := Vector3(-4.65, 0.0, 5.25)
 
 
 func _ready() -> void:
-	SoundManager.play_music("halloween")
+	SoundManager.enter_room("halloween")
 	_world_labels = WorldLabelOverlay.new()
 	_world_labels.name = "WorldLabelOverlay"
 	add_child(_world_labels)

@@ -15,43 +15,7 @@ extends Node3D
 signal exit_to_hallway_requested()
 
 const Finishes := preload("res://scripts/shared/BedroomFinishes.gd")
-const VINYL_TRACKS: Array[Dictionary] = [
-	{
-		"id": "vinyl_punk_sk8r",
-		"title": "Pink Plaid Riot",
-		"genre": "2000s Pop-Punk",
-		"color": Color(1.0, 0.14, 0.56),
-		"cover": "res://assets/textures/vinyls/vinyl_punk_sk8r.png",
-	},
-	{
-		"id": "vinyl_metal_crypt",
-		"title": "Velvet Crypt",
-		"genre": "Gothic Heavy Metal",
-		"color": Color(0.76, 0.08, 0.22),
-		"cover": "res://assets/textures/vinyls/vinyl_metal_crypt.png",
-	},
-	{
-		"id": "vinyl_emo_anthem",
-		"title": "Black Eyeliner",
-		"genre": "Emo / Post-Hardcore",
-		"color": Color(0.62, 0.16, 0.92),
-		"cover": "res://assets/textures/vinyls/vinyl_emo_anthem.png",
-	},
-	{
-		"id": "vinyl_kawaii_pop",
-		"title": "Strawberry Ribbon",
-		"genre": "Cutesy Kawaii Pop",
-		"color": Color(1.0, 0.54, 0.82),
-		"cover": "res://assets/textures/vinyls/vinyl_kawaii_pop.png",
-	},
-	{
-		"id": "vinyl_dreamy_girl",
-		"title": "Plushie Daydream",
-		"genre": "Cute Bedroom Pop",
-		"color": Color(0.74, 0.62, 1.0),
-		"cover": "res://assets/textures/vinyls/vinyl_dreamy_girl.png",
-	},
-]
+const VINYL_TRACKS := preload("res://scripts/ui/AliceMusic.gd").VINYL_TRACKS
 
 const HOT_PINK := Color(1.0, 0.16, 0.58)
 const HOT_PINK_SOFT := Color(1.0, 0.44, 0.74)
@@ -142,7 +106,7 @@ var _shadow_haunt: ShadowHauntingController = null
 
 
 func _ready() -> void:
-	SoundManager.play_music("hallway")
+	SoundManager.enter_room("bedroom")
 	_setup_environment()
 	_build_bedroom_architecture()
 	_build_ceiling_fan_and_dream_catcher()
@@ -597,6 +561,7 @@ func _build_personal_bedroom_furniture() -> void:
 	pc_body.add_child(pccol)
 	pc_body.add_child(AssetHelper.instantiate_glb("res://assets/models/props/pc_crt_setup.glb", Vector3(1.18, 1.18, 1.18)))
 	add_child(pc_body)
+	AliceComputerUI.mount_display(pc_body)
 
 	# Physical Handwritten Letter from Alice's Dad resting right on her desk!
 	var letter_body := StaticBody3D.new()
@@ -1855,7 +1820,7 @@ func _pick_up_vinyl(idx: int) -> void:
 	var lbl := _held_vinyl_viewmodel.get_node_or_null("HeldVinylLabel") as MeshInstance3D
 	if lbl and lbl.mesh and lbl.mesh.material is StandardMaterial3D:
 		(lbl.mesh.material as StandardMaterial3D).albedo_color = VINYL_TRACKS[idx]["color"]
-	SoundManager.play_sfx("candy_pickup", 0.90, -4.0)
+	SoundManager.play_sfx("paper_sleeve", .96, -7.)
 	var v: Dictionary = VINYL_TRACKS[idx]
 	_show_toast("Holding '%s' (%s) — place on Record Player [E]!" % [v["title"], v["genre"]], 2.8)
 
@@ -1870,7 +1835,7 @@ func _interact_record_player() -> void:
 		_turntable_disc.visible = true
 		var v: Dictionary = VINYL_TRACKS[_playing_vinyl_idx]
 		_turntable_label_mat.albedo_color = v["color"]
-		SoundManager.play_sfx("lid_pop", 1.15, -4.0)
+		SoundManager.play_sfx("needle", 1., -4.)
 		SoundManager.play_music(str(v["id"]))
 		_show_toast("♫ Now Playing: '%s' (%s) ♫" % [v["title"], v["genre"]], 3.4)
 	elif _playing_vinyl_idx >= 0:
@@ -1879,8 +1844,8 @@ func _interact_record_player() -> void:
 			_shelf_vinyl_nodes[_playing_vinyl_idx].visible = true
 		_playing_vinyl_idx = -1
 		_turntable_disc.visible = false
-		SoundManager.play_sfx("jar_clink", 0.90, -5.0)
-		SoundManager.play_music("hallway")
+		SoundManager.play_sfx("paper_sleeve", 1.06, -6.)
+		SoundManager.play_music("bedroom")
 		_show_toast("Stopped '%s' & returned vinyl to shelf!" % old_v["title"], 2.4)
 	else:
 		_show_toast("Pick a vinyl from the Vinyl Shelf [E] to play!", 2.4)
@@ -2171,7 +2136,7 @@ func _process(delta: float) -> void:
 		_hud_prompt.text = "Bedside drawer" if col.name.begins_with("bedside") else "Dresser drawer"
 		_hud_sub.text = "[E] Close drawer" if col.get_meta("open") else "[E] Open drawer"
 		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("primary_action"):
-			SoundManager.play_sfx("closet_creak", 1.12, -6.0)
+			SoundManager.play_sfx("drawer_slide", 1.02, -6.)
 			BedroomDetails.slide(col)
 	elif col.has_meta("floor_laundry"):
 		var lname: String = str(col.get_meta("floor_laundry"))

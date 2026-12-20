@@ -397,6 +397,9 @@ var pet_chaos_enabled: bool = true
 var pixel_camera_enabled: bool = true
 var pixel_size: float = 2.0
 var mouse_sensitivity: float = 0.0028
+var desktop_read: Array = []
+var desktop_replies: Dictionary = {}
+var mix_levels := {"Music":1., "Effects":1., "Ambience":1.}
 var master_volume: float = 0.85
 var bgm_enabled: bool = true
 # Color-vision accessibility (see ColorVision.gd): type id and correction strength (0.0 - 2.0)
@@ -1151,6 +1154,8 @@ func get_rat_drop_spot(rat_idx: int) -> Variant:
 
 func save_game() -> void:
 	var data := {
+		"desktop_read": desktop_read,
+		"desktop_replies": desktop_replies,
 		"sugar_coins": sugar_coins,
 		"moon_drops": moon_drops,
 		"potion_crystals": potion_crystals,
@@ -1198,6 +1203,7 @@ func save_game() -> void:
 			"pixel_camera_enabled": pixel_camera_enabled,
 			"pixel_size": pixel_size,
 			"mouse_sensitivity": mouse_sensitivity,
+			"mix_levels": mix_levels,
 			"master_volume": master_volume,
 			"bgm_enabled": bgm_enabled,
 			"colorblind_mode": colorblind_mode,
@@ -1224,6 +1230,8 @@ func load_game() -> void:
 	var parsed = JSON.parse_string(txt)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
+	desktop_read = parsed.get("desktop_read", [])
+	desktop_replies = parsed.get("desktop_replies", {})
 	sugar_coins = int(parsed.get("sugar_coins", 0))
 	moon_drops = int(parsed.get("moon_drops", 0))
 	potion_crystals = int(parsed.get("potion_crystals", 0))
@@ -1314,6 +1322,8 @@ func load_game() -> void:
 		pixel_camera_enabled = bool(s.get("pixel_camera_enabled", true))
 		pixel_size = float(s.get("pixel_size", 2.0))
 		mouse_sensitivity = float(s.get("mouse_sensitivity", 0.0028))
+		for key in mix_levels:
+			mix_levels[key] = clampf(float(s.get("mix_levels",{}).get(key,1.)),0.,1.)
 		master_volume = float(s.get("master_volume", 0.85))
 		bgm_enabled = bool(s.get("bgm_enabled", true))
 		colorblind_mode = str(s.get("colorblind_mode", "off"))
@@ -1358,6 +1368,8 @@ func has_save_file() -> bool:
 
 
 func reset_all_progress() -> void:
+	desktop_read.clear()
+	desktop_replies.clear()
 	sugar_coins = 0
 	moon_drops = 0
 	potion_crystals = 0

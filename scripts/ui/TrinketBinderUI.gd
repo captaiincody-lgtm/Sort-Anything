@@ -154,6 +154,12 @@ var _portrait: TextureRect
 
 
 func _ready() -> void:
+	visibility_changed.connect(func():
+		if not visible and is_instance_valid(_binder_photo_overlay):
+			_binder_photo_overlay.queue_free()
+			_binder_photo_overlay = null
+			SoundManager.fade_in_music()
+	)
 	layer = 25
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_ui()

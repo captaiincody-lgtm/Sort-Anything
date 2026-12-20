@@ -88,7 +88,7 @@ var _floor_vial_spots: Array[Vector3] = []
 
 
 func _ready() -> void:
-	SoundManager.play_music("potion_pantry")
+	SoundManager.enter_room("potion_pantry")
 	_setup_environment()
 	_build_cozy_library_architecture()
 	_build_wall_island_shelves_and_tables()
@@ -855,7 +855,7 @@ func _open_shop(via_phone: bool = false) -> void:
 	_ui_open = true
 	_player.input_locked = true
 	_player.set_mouse_captured(false)
-	_shop_ui.open_shop()
+	_shop_ui.open_shop(not via_phone)
 
 
 func _notification(what: int) -> void:
@@ -886,7 +886,7 @@ func _swap_hands() -> void:
 	_right_vial = _left_vial
 	_left_vial = tmp
 	_swap_anim_t = 1.0
-	SoundManager.play_sfx("jar_clink", randf_range(1.10, 1.26), -7.0)
+	SoundManager.play_sfx("flask", randf_range(1.10, 1.26), -7.0)
 	_refresh_held_viewmodels()
 
 
@@ -944,7 +944,7 @@ func _pick_up_vial(v: PotionVial, prefer_left: bool = false) -> void:
 		else:
 			return
 	v.set_held_state(true)
-	SoundManager.play_sfx("jar_clink", randf_range(1.06, 1.24), -5.0)
+	SoundManager.play_sfx("flask", randf_range(1.06, 1.24), -5.0)
 	_refresh_held_viewmodels()
 
 
@@ -954,7 +954,7 @@ func _return_right_vial_home() -> void:
 	_right_vial.stand_upright_at(_right_vial.home_position)
 	_right_vial.set_held_state(false)
 	_right_vial = null
-	SoundManager.play_sfx("jar_clink", 0.90, -7.0)
+	SoundManager.play_sfx("flask", 0.90, -7.0)
 	_refresh_held_viewmodels()
 
 
@@ -966,7 +966,7 @@ func _place_right_vial_at(pos: Vector3) -> void:
 	_state_dirty = true
 	_right_vial.set_held_state(false)
 	_right_vial = null
-	SoundManager.play_sfx("jar_clink", 0.94, -6.0)
+	SoundManager.play_sfx("flask", 0.94, -6.0)
 	_refresh_held_viewmodels()
 
 

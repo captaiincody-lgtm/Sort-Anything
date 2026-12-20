@@ -1,8 +1,20 @@
 extends Node
 
-## Global SoundManager autoload: pooled tactile ASMR SFX + per-scene studio FluidSynth BGM!
-## - Hallway Hub: lighthearted, sunny, non-Halloween cozy theme (bgm_hallway_cozy.ogg)
-## - Halloween Candy Room: upbeat, fun, bouncy Halloween theme (bgm_halloween_upbeat.ogg)
+## Master feeds the listener. Room beds, music and one-shot effects have independent trims.
+var tone := preload("res://scripts/autoload/RoomTone.gd").new()
+var _hushed := false
+var _last_hit := {}
+const FX_TRIM := {
+	"fish_catch":-9., "bubble_pop":-4., "pellet_plop":-4., "diving_board_boing":-5.,
+	"diving_board_creak":-4., "button_plink":-4., "button_rattle":-2., "tin_pour":-3.,
+	"shrink_down":-8., "grow_up":-8., "giant_grow":-5., "shrink_sip":-3., "clock_chime":-3.,
+	"dog_bark":-5., "cat_meow":-4., "guitar_strum":-4., "rat_squeak":-3.,
+	"phone_unlock":-3., "phone_lock":-3., "lid_pop":-3., "wizard_tornado":-3.,
+	"wizard_laugh":-3., "supper_ready":4., "plush_scrunch":-3., "frank_buzz":-5.
+}
+# Avoid stacking identical transients when a whole handful lands in one physics tick.
+const SPACING_MS := {"button_plink":48, "button_click":36, "candy_pickup":32,
+	"candy_jar_drop":39,"drawer_slide":220,"button_rattle":120,"flask":65}
 
 const SFX_POOL_SIZE := 16
 
@@ -23,27 +35,38 @@ const BGM_NORMAL_DB := -10.5
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	for key in GameState.mix_levels:
+		if AudioServer.get_bus_index(key)<0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count-1,key)
+	add_child(tone)
+	AudioServer.add_bus_effect(AudioServer.get_bus_index("Music"),AudioEffectSpectrumAnalyzer.new())
+	var guard := AudioEffectHardLimiter.new()
+	guard.ceiling_db = -1.
+	AudioServer.add_bus_effect(0,guard)
 	_load_streams()
 	_load_music()
 
 	for i in range(SFX_POOL_SIZE):
 		var p := AudioStreamPlayer.new()
-		p.bus = "Master"
+		p.bus = "Effects"
 		add_child(p)
 		_pool.append(p)
 
 	_bgm_player = AudioStreamPlayer.new()
-	_bgm_player.bus = "Master"
+	_bgm_player.bus = "Music"
 	_bgm_player.volume_db = BGM_NORMAL_DB
 	add_child(_bgm_player)
 
 	GameState.settings_changed.connect(_apply_audio_settings)
 	_apply_audio_settings()
-	play_music("hallway")
+
 
 
 func _load_music() -> void:
 	var tracks := {
+		"bedroom": "res://assets/audio/bgm_bedroom.ogg",
+		"aquarium": "res://assets/audio/bgm_aquarium.ogg",
 		"hallway": "res://assets/audio/bgm_hallway_cozy.ogg",
 		"halloween": "res://assets/audio/bgm_halloween_upbeat.ogg",
 		"potion_pantry": "res://assets/audio/bgm_potion_pantry.ogg",
@@ -74,18 +97,35 @@ func _cancel_bgm_fade() -> void:
 	_bgm_fade_tween = null
 
 
+func enter_room(key: String, ambience := "") -> void:
+	tone.enter(key if ambience.is_empty() else ambience)
+	_hushed = false
+	play_music(key)
+	if GameState.bgm_enabled:
+		fade_in_music(.62)
+
+
+func music_level(key: String) -> float:
+	# Source averages range from -40 dBFS (pantry) to -17 (waltz).
+	match key:
+		"potion_pantry": return 7.
+		"parlour","vinyl_dreamy_girl": return -14.
+		"hallway","halloween": return BGM_NORMAL_DB
+		_: return -12.
+
+
 func play_music(track_key: String) -> void:
 	if track_key == _current_music_key and _bgm_player.playing:
 		_cancel_bgm_fade()
-		_bgm_player.volume_db = BGM_NORMAL_DB
+		_bgm_player.volume_db = music_level(track_key)
 		return
 	if not _music_streams.has(track_key):
 		return
 	_cancel_bgm_fade()
 	_current_music_key = track_key
 	_bgm_player.stream = _music_streams[track_key]
-	_bgm_player.volume_db = BGM_NORMAL_DB
-	if GameState.bgm_enabled:
+	_bgm_player.volume_db = music_level(track_key)
+	if GameState.bgm_enabled and not _hushed:
 		_bgm_player.play()
 	else:
 		_bgm_player.stop()
@@ -93,6 +133,8 @@ func play_music(track_key: String) -> void:
 
 func abrupt_stop_music() -> void:
 	"""Instantly cuts background music dead silent (used when inspecting hidden horror Polaroids)."""
+	_hushed = true
+	tone.hush(true)
 	_cancel_bgm_fade()
 	if _bgm_player:
 		_bgm_player.stop()
@@ -100,6 +142,8 @@ func abrupt_stop_music() -> void:
 
 func fade_in_music(duration: float = 2.6) -> void:
 	"""Gradually fades the current room's background music back up to normal volume."""
+	_hushed = false
+	tone.hush(false)
 	_cancel_bgm_fade()
 	if not _bgm_player or not GameState.bgm_enabled:
 		return
@@ -111,7 +155,7 @@ func fade_in_music(duration: float = 2.6) -> void:
 	if not _bgm_player.playing:
 		_bgm_player.play()
 	_bgm_fade_tween = create_tween()
-	_bgm_fade_tween.tween_property(_bgm_player, "volume_db", BGM_NORMAL_DB, maxf(0.25, duration)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_bgm_fade_tween.tween_property(_bgm_player, "volume_db", music_level(_current_music_key), maxf(0.25, duration)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 func is_music_playing() -> bool:
@@ -120,6 +164,7 @@ func is_music_playing() -> bool:
 
 func _load_streams() -> void:
 	var names := [
+		"step_rug","ui_click","desk_on","key_tap","drawer_slide","needle","flask","paper_sleeve",
 		"candy_pickup",
 		"supper_ready", "supper_turntable", "supper_latch",
 		"candy_stack",
@@ -206,10 +251,16 @@ func get_stream(name: String) -> AudioStream:
 
 
 func _apply_audio_settings() -> void:
+	for key in GameState.mix_levels:
+		var bus := AudioServer.get_bus_index(key)
+		var level := float(GameState.mix_levels[key])
+		AudioServer.set_bus_volume_db(bus,linear_to_db(maxf(.0001,level)))
+		AudioServer.set_bus_mute(bus,level<=0.)
+	AudioServer.set_bus_mute(0,GameState.master_volume<=0.)
 	var vol := clampf(GameState.master_volume, 0.0001, 1.0)
 	AudioServer.set_bus_volume_db(0, linear_to_db(vol))
 	if _bgm_player and _bgm_player.stream:
-		if GameState.bgm_enabled:
+		if GameState.bgm_enabled and not _hushed:
 			if not _bgm_player.playing:
 				_bgm_player.play()
 		else:
@@ -219,11 +270,16 @@ func _apply_audio_settings() -> void:
 func play_sfx(name: String, pitch: float = 1.0, volume_db: float = -4.0) -> void:
 	if not _streams.has(name):
 		return
+	var group := name.rsplit("_",true,1)[0] if name.right(1).is_valid_int() else name
+	if SPACING_MS.has(group):
+		var now := Time.get_ticks_msec()
+		if now - int(_last_hit.get(group,-1000)) < SPACING_MS[group]: return
+		_last_hit[group] = now
 	var p := _pool[_pool_idx]
 	_pool_idx = (_pool_idx + 1) % _pool.size()
 	p.stream = _streams[name]
 	p.pitch_scale = clampf(pitch, 0.4, 3.6)
-	p.volume_db = volume_db
+	p.volume_db = volume_db + float(FX_TRIM.get(group,0.))
 	p.play()
 
 
@@ -304,3 +360,7 @@ func play_jar_combo(_combo: int = 0) -> void:
 
 func play_stack_combo(_combo: int = 0) -> void:
 	play_candy_jar_drop()
+
+
+func set_desktop_active(active: bool) -> void:
+	_bgm_player.stream_paused = active

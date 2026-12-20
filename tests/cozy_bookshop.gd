@@ -20,6 +20,23 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.pressed = true
+	room._unhandled_input(esc)
+	check(get_tree().paused and room._pause_ui.visible and room._player.input_locked, "Pause menu opened")
+	await get_tree().process_frame
+	room._pause_ui._input(esc)
+	check(not get_tree().paused and not room._pause_ui.visible and not room._player.input_locked, "Pause menu resumed")
+	room._open_shop(false)
+	check(room._shop_ui.visible and room._player.input_locked, "Phone shop opened")
+	room._shop_ui.close_shop()
+	check(not room._ui_open and not room._player.input_locked, "Phone shop closed")
+	room._open_binder()
+	check(room._binder_ui.visible and room._player.input_locked, "Binder opened")
+	room._binder_ui.close_binder()
+	check(not room._ui_open and not room._player.input_locked, "Binder closed")
+
 	# 1. Verify initial spawn counts: 12 bookcases, 24 flying tomes, 2376 loose books = 2400 total
 	check(room._bookcases.size() == 12, "Expected 12 bookcases, got %d" % room._bookcases.size())
 	check(room._flying_books.size() == 24, "Expected 24 flying books, got %d" % room._flying_books.size())
@@ -30,6 +47,7 @@ func _ready() -> void:
 	var picked := room.pickup_loose_book(0)
 	check(picked >= 1, "Picked up at least 1 loose book")
 	check(room._get_held_total() == picked, "Held total matches picked count")
+	check(room._player._held_candy_root.get_child_count() > 0, "Picked book appears in hand")
 	var held_genre := room._active_genre
 	check(held_genre >= 0, "Active genre set after pickup")
 

@@ -109,6 +109,7 @@ func _build_crt_tv() -> void:
 	tv_root.add_child(_crt_light)
 
 	_crt_audio = AudioStreamPlayer3D.new()
+	_crt_audio.bus = "Effects"
 	_crt_audio.max_distance = 10.0
 	_crt_audio.position = Vector3(0.0, 1.0, 0.2)
 	var static_stream := SoundManager.get_stream("crt_static")

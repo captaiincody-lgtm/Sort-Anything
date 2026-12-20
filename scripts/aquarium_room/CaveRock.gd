@@ -10,15 +10,12 @@ const MOSS := Color(0.10, 0.37, 0.36)
 const CORALLINE := Color(0.66, 0.30, 0.44)
 const SAND := Color(0.55, 0.50, 0.40)
 
-static var _material: StandardMaterial3D
+static var _material: ShaderMaterial
 
-
-static func material() -> StandardMaterial3D:
+static func material() -> ShaderMaterial:
 	if _material == null:
-		_material = StandardMaterial3D.new()
-		_material.vertex_color_use_as_albedo = true
-		_material.roughness = 0.93
-		_material.albedo_color = Color(1, 1, 1)
+		_material = ShaderMaterial.new()
+		_material.shader = preload("res://assets/shaders/trench.gdshader")
 	return _material
 
 

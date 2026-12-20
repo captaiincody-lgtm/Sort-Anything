@@ -40,7 +40,7 @@ var _sfx_t := 0.0
 
 
 func _ready() -> void:
-	SoundManager.play_music("parlour")
+	SoundManager.enter_room("parlour")
 	_setup_environment()
 	parlour = Parlour.new()
 	add_child(parlour)

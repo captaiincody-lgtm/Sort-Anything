@@ -79,7 +79,7 @@ const DOOR_DEFS: Array[Dictionary] = [
 
 
 func _ready() -> void:
-	SoundManager.play_music("hallway")
+	SoundManager.enter_room("hallway")
 	_setup_environment()
 	_build_hallway_architecture()
 	_house = HouseInterior.new()

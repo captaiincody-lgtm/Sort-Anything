@@ -59,7 +59,8 @@ func _batch(id: String, mesh: Mesh, material: Material, poses: Array) -> void:
 
 func _finish() -> void:
 	for id in _groups:
-		var mesh := AssetHelper.extract_first_mesh("res://assets/models/aquarium/decor_%s.glb" % id)
+		var path := "res://assets/models/tides/%s.glb" if id.begins_with("petal_") else "res://assets/models/aquarium/decor_%s.glb"
+		var mesh := AssetHelper.extract_first_mesh(path % id)
 		var flow := 0.
 		if id in ["kelp_cluster","amber_kelp","mini_kelp"]: flow = 1.
 		elif id in SOFT: flow = .69
@@ -175,7 +176,7 @@ func populate(vista := true) -> void:
 	_finish()
 
 
-func populate_cavern(shelf: Rect2, shelf_y: float, pillars: Array, floor_y: float, keep_clear: Array) -> void:
+func populate_cavern(shelf: Rect2, shelf_y: float, pillars: Array, floor_y: float, cave: Node3D, keep_clear: Array) -> void:
 	## Reef for the big cave tank: a planted sand shelf behind the front glass, corals climbing
 	## the rock pillars and a few growths on the cave walls.
 	_rng.seed = 90817
@@ -232,20 +233,42 @@ func populate_cavern(shelf: Rect2, shelf_y: float, pillars: Array, floor_y: floa
 			var a := TAU * j / 4.0 + 0.5
 			var p := base + Vector3(cos(a), 0, sin(a)) * pil.z * 1.6
 			_place("kelp_cluster" if j % 2 else "amber_kelp", p, Vector3(1.0, _rng.randf_range(2.5, 4.5), 1.0), _rng.randf_range(-35., 35.))
-	# Growths on the cave walls (sides and back cliff), mostly in the lower half.
-	for i in 30:
-		var side := -1.0 if i % 3 == 0 else (1.0 if i % 3 == 1 else 0.0)
-		var y := _rng.randf_range(floor_y + 0.6, -0.8)
-		var at: Vector3
-		var out: Vector3
-		if side == 0.0:
-			at = Vector3(_rng.randf_range(x0, x0 + tw), y, -13.25)
-			out = Vector3(0, 0, 1)
-		else:
-			at = Vector3(side * 7.25, y, _rng.randf_range(-13.0, -4.8))
-			out = Vector3(-side, 0, 0)
-		var id: String = (GARDENS if i % 2 else SOFT)[i % 3]
-		_grow_on(id, at, out, _rng.randf_range(0.5, 0.95), _rng.randf_range(0, TAU))
+	# Attach colonies to actual displaced rock vertices, well away from the ladders.
+	for rock in cave.get_children():
+		if not rock is MeshInstance3D: continue
+		var amount := 0
+		match str(rock.name):
+			"BackCliff": amount = 88
+			"UnderShelfWall": amount = 35
+			"SideWall-1","SideWall1": amount = 28
+			"ShelfDropOff": amount = 18
+			"CoralPillar0","CoralPillar1": amount = 14
+		if amount==0: continue
+		var data: Array = rock.mesh.surface_get_arrays(0)
+		var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = data[Mesh.ARRAY_NORMAL]
+		var anchors: Array[Vector3] = []
+		for trial in amount*6:
+			if anchors.size()>=amount: break
+			var pick := _rng.randi_range(0,points.size()-1)
+			var at := points[pick]
+			var out := normals[pick].normalized()
+			if at.y>7.5 or at.y<floor_y+.22 or not clear.call(at) or out.y<-.62: continue
+			var near := false
+			for anchor in anchors:
+				if anchor.distance_squared_to(at)<.52:
+					near = true
+					break
+			if near: continue
+			anchors.append(at)
+			var k := anchors.size()
+			var size := _rng.randf_range(.32,.95)
+			var id := "petal_"+str(k%3)
+			if k%4==0: id = SOFT[k%3]
+			elif k%5==0: id = GARDENS[k%3]
+			_grow_on(id,at-out*.046,out,size,_rng.randf_range(-.5,.5))
+			if k%3==1:
+				_grow_on("orchid" if k%2 else "lagoon",at,out,size*.59,.7)
 	_finish()
 
 

@@ -63,12 +63,8 @@ func _build() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation",7)
 	card.add_child(row)
-	var phone := TextureRect.new()
-	phone.texture = preload("res://assets/textures/ui/icon_cell_phone.png")
-	phone.custom_minimum_size = Vector2(24,28)
-	phone.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	phone.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	phone.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var phone := preload("res://scripts/ui/NightArt.gd").new("phone")
+	phone.custom_minimum_size = Vector2(32,32)
 	row.add_child(phone)
 	var key := Ribbon.label(row,15,Ribbon.Art.INK,true)
 	key.text = "T"

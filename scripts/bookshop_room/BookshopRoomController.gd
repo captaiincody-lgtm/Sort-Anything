@@ -74,7 +74,6 @@ var _bookcases: Array[Dictionary] = []
 # Player held books & Rolling Cart
 var _held: Dictionary = {} # genre_idx -> int
 var _active_genre: int = -1
-var _held_sig := ""
 
 var _cart_node: Node3D
 var _cart_body: StaticBody3D
@@ -95,7 +94,7 @@ var _lantern_genre := -1
 
 
 func _ready() -> void:
-	SoundManager.play_music("bookshop")
+	SoundManager.enter_room("bookshop", "parlour")
 	_setup_environment()
 	_extract_book_meshes()
 	_build_architecture()
@@ -691,6 +690,8 @@ func _setup_books_and_restore() -> void:
 func _spawn_flying_books(flying_per_genre: Array[int]) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 60624
+	# Each book uses a solid genre tint, so skip the per-surface texture overrides.
+	var flying_scene := load("res://assets/models/bookshop/book_flying.glb") as PackedScene if ResourceLoader.exists("res://assets/models/bookshop/book_flying.glb") else null
 	var flying_idx := 0
 	for g_idx in range(flying_per_genre.size()):
 		var cnt := flying_per_genre[g_idx]
@@ -698,8 +699,9 @@ func _spawn_flying_books(flying_per_genre: Array[int]) -> void:
 		for _k in range(cnt):
 			var holder := Node3D.new()
 			var vis: Node3D
-			if ResourceLoader.exists("res://assets/models/bookshop/book_flying.glb"):
-				vis = AssetHelper.instantiate_glb("res://assets/models/bookshop/book_flying.glb", Vector3.ONE * 1.15)
+			if flying_scene:
+				vis = flying_scene.instantiate()
+				vis.scale = Vector3.ONE * 1.15
 			else:
 				var mi := MeshInstance3D.new()
 				var bm := BoxMesh.new()
@@ -896,8 +898,8 @@ func _setup_ui() -> void:
 	add_child(_binder_ui)
 
 	_pause_ui = PauseSettingsUI.new()
-	_pause_ui.resumed.connect(_on_pause_resumed)
-	_pause_ui.return_to_hallway_requested.connect(_exit_to_hallway)
+	_pause_ui.resume_requested.connect(_on_pause_resumed)
+	_pause_ui.return_hallway_requested.connect(_exit_to_hallway)
 	add_child(_pause_ui)
 
 	var post_layer := CanvasLayer.new()
@@ -935,8 +937,8 @@ func _open_shop(at_counter := false) -> void:
 	if _ui_open or _is_paused:
 		return
 	_ui_open = true
-	_player.set_input_enabled(false)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_player.input_locked = true
+	_player.set_mouse_captured(false)
 	if not at_counter and _phone != null:
 		_phone.pull_out()
 	_shop_ui.open_shop(at_counter)
@@ -948,8 +950,8 @@ func _open_binder() -> void:
 	if _ui_open or _is_paused:
 		return
 	_ui_open = true
-	_player.set_input_enabled(false)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_player.input_locked = true
+	_player.set_mouse_captured(false)
 	_binder_ui.open_binder()
 
 
@@ -957,16 +959,17 @@ func _on_modal_closed() -> void:
 	_ui_open = false
 	if _phone != null:
 		_phone.put_away()
-	_player.set_input_enabled(true)
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_player.input_locked = false
+	_player.set_mouse_captured(true)
 	_refresh_hud()
 
 
 func _on_pause_resumed() -> void:
+	_pause_ui.hide()
 	_is_paused = false
 	get_tree().paused = false
-	_player.set_input_enabled(true)
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_player.input_locked = false
+	_player.set_mouse_captured(true)
 
 
 func _exit_to_hallway() -> void:
@@ -989,12 +992,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			if not _is_paused:
 				_is_paused = true
-				get_tree().paused = true
-				_player.set_input_enabled(false)
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-				_pause_ui.open_pause()
+				_player.input_locked = true
+				_player.set_mouse_captured(false)
+				_pause_ui.open_menu(true, false)
 			else:
-				_pause_ui.close_pause()
+				_on_pause_resumed()
 			get_viewport().set_input_as_handled()
 			return
 		if _is_paused:
@@ -1867,11 +1869,8 @@ func _refresh_hud() -> void:
 	_hud.update_held(_held, _active_genre, total_held, cap)
 	_refresh_cart_visuals()
 
-	# Sync Alice's 3D held palm visual
-	var sig := "%d:%d" % [_active_genre, total_held]
-	if sig != _held_sig:
-		_held_sig = sig
-		_player.update_held_candy_visual(_active_genre if total_held > 0 else -1, total_held, false, _held)
+	# The hand renderer caches the complete genre mix, even when the total is unchanged.
+	_player.update_held_candy_visual(_active_genre if total_held > 0 else -1, total_held, false, _held)
 
 
 func _save_room_state() -> void:

@@ -1,12 +1,7 @@
 class_name PauseSettingsUI
 extends CanvasLayer
 
-## Super-Cute Bubbly Pastel Pause, Controls Notebook & Settings Planner:
-##  - Complete Controls Guide inside a cozy buttercream notebook page
-##  - Toggle Random Pet Visits, Retro Pixel Shader, Cozy Music, Volume & Mouse Sensitivity
-##  - Color Vision (colorblind) filter: type, strength meter & simulate preview (ColorVision autoload)
-##  - Save & Return to Hallway, Fresh Start, or Quit Desktop
-
+## Two-page spiral planner shared by the title screen and all rooms.
 signal resume_requested()
 signal return_hallway_requested()
 signal reset_room_requested()
@@ -40,149 +35,144 @@ func _ready() -> void:
 	visible = false
 
 
+const Planner := preload("res://scripts/ui/Planner.gd")
+var _sheets: Array[VBoxContainer] = []
+var _tabs: Array[Button] = []
+var _mix := {}
+var _chapter: Label
+var _buttons: VBoxContainer
+
+func _caption(parent: Control, title: String, pt: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = title
+	CuteUI.apply_display_font(l,pt,color)
+	parent.add_child(l)
+	return l
+
+func _action(parent: Control, title: String, tint: Color, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = title
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size.y = 40
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	CuteUI.apply_display_font(b,16,Art.INK)
+	for state in ["font_hover_color","font_pressed_color"]: b.add_theme_color_override(state,Art.INK)
+	b.add_theme_stylebox_override("normal",Art.box(tint,tint.darkened(.27),12,2))
+	b.add_theme_stylebox_override("hover",Art.box(tint.lightened(.23),Art.BERRY,12,2))
+	b.add_theme_stylebox_override("pressed",Art.box(tint.darkened(.12),Art.PLUM,12,2))
+	b.add_theme_stylebox_override("focus",Art.box(Color.TRANSPARENT,Art.PLUM,12,2))
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+func _slider(v: VBoxContainer, title: String, low: float, high: float, step: float) -> HSlider:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation",10)
+	row.custom_minimum_size.y = 30
+	v.add_child(row)
+	var label := Label.new()
+	label.custom_minimum_size.x = 126
+	label.text = title
+	CuteUI.apply_body_font(label,16,Art.INK)
+	row.add_child(label)
+	var slider := HSlider.new()
+	slider.min_value = low
+	slider.max_value = high
+	slider.step = step
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	CuteUI.style_cozy_slider(slider)
+	row.add_child(slider)
+	var value := Label.new()
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	value.custom_minimum_size.x = 51
+	CuteUI.apply_body_font(value,15,Art.PLUM)
+	row.add_child(value)
+	slider.value_changed.connect(func(_n): value.text = "%d%%" % roundi(slider.ratio*100))
+	return slider
+
+func _show_sheet(idx: int) -> void:
+	for i in _tabs.size():
+		_sheets[i].visible = i==idx
+		_tabs[i].add_theme_stylebox_override("normal",Art.box(Art.GOLD if i==idx else Color("eddcda"),Art.PLUM if i==idx else Color("d9b7c7"),9,2))
+		_tabs[i].set_pressed_no_signal(i==idx)
+	if visible: SoundManager.play_sfx("paper_rustle",1.15,-14.)
+
 func _build_ui() -> void:
-	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(root)
-
 	var dim := ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color("190e25c7")
-	root.add_child(dim)
-
-	var panel := PanelContainer.new()
-	panel.anchor_left = 0.5
-	panel.anchor_right = 0.5
-	panel.anchor_top = 0.5
-	panel.anchor_bottom = 0.5
-	panel.offset_left = -445
-	panel.offset_right = 445
-	panel.offset_top = -322
-	panel.offset_bottom = 322
-	panel.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(Color("fff1e4"), Art.PINK, 30, 4, 7, 26, 20))
-	root.add_child(panel)
-
-	var outer_v := VBoxContainer.new()
-	outer_v.add_theme_constant_override("separation", 14)
-	panel.add_child(outer_v)
-
-	_heading = Label.new()
-	_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	CuteUI.apply_display_font(_heading,30,Art.PLUM)
-	outer_v.add_child(_heading)
-
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 18)
-	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	outer_v.add_child(cols)
-
-	# --- LEFT COLUMN: Cozy Settings & Navigation ---
-	var left_v := VBoxContainer.new()
-	left_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_v.alignment = BoxContainer.ALIGNMENT_CENTER
-	left_v.add_theme_constant_override("separation", 12)
-	cols.add_child(left_v)
-
-	_resume = Button.new()
-	_resume.custom_minimum_size = Vector2(0, 44)
-	CuteUI.style_jelly_button(_resume, Art.TEAL, Color("459c97"), 18, true, 20)
-	_resume.pressed.connect(func():
+	dim.color = Color("150e25c0")
+	add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel := Planner.new()
+	panel.size = Vector2(1028,662)
+	dim.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
+	_heading = _caption(panel,"",29,Art.PLUM)
+	_heading.position = Vector2(145,32)
+	_chapter = _caption(panel,"Controls",26,Art.MILK)
+	_chapter.position = Vector2(571,35)
+	var tabs := HBoxContainer.new()
+	tabs.position = Vector2(52,111)
+	tabs.size.x = 414
+	tabs.add_theme_constant_override("separation",9)
+	panel.add_child(tabs)
+	for i in 2:
+		_tabs.append(_action(tabs,["Game & display","Sound mixer"][i],Art.GOLD,_show_sheet.bind(i)))
+		var page := VBoxContainer.new()
+		panel.add_child(page)
+		page.position = Vector2(52,168)
+		page.size = Vector2(414,255)
+		page.add_theme_constant_override("separation",13)
+		_sheets.append(page)
+	_pixel_check = CheckButton.new()
+	_pixel_check.text = "Retro pixel filter"
+	CuteUI.style_cozy_check(_pixel_check,16)
+	_pixel_check.toggled.connect(_on_any_setting_changed)
+	_sheets[0].add_child(_pixel_check)
+	_sens_slider = _slider(_sheets[0],"Mouse speed",.0008,.006,.0002)
+	_sens_slider.value_changed.connect(_on_any_setting_changed)
+	_build_color_vision(_sheets[0])
+	_bgm_check = CheckButton.new()
+	_bgm_check.text = "Background music"
+	CuteUI.style_cozy_check(_bgm_check,16)
+	_bgm_check.toggled.connect(_on_any_setting_changed)
+	_sheets[1].add_child(_bgm_check)
+	_vol_slider = _slider(_sheets[1],"Master",0.,1.,.05)
+	_vol_slider.value_changed.connect(_on_any_setting_changed)
+	for key in ["Music","Effects","Ambience"]:
+		var slider := _slider(_sheets[1],key,0.,1.,.05)
+		_mix[key] = slider
+		slider.value_changed.connect(_on_any_setting_changed)
+	_buttons = VBoxContainer.new()
+	panel.add_child(_buttons)
+	_buttons.position = Vector2(52,420)
+	_buttons.size = Vector2(414,193)
+	_buttons.alignment = BoxContainer.ALIGNMENT_END
+	_buttons.add_theme_constant_override("separation",9)
+	_resume = _action(_buttons,"Resume",Art.TEAL,func():
 		get_tree().paused = false
 		resume_requested.emit()
 	)
-	left_v.add_child(_resume)
-
-	_pixel_check = CheckButton.new()
-	_pixel_check.text = "Retro pixel filter"
-	CuteUI.style_cozy_check(_pixel_check, 14)
-	_pixel_check.toggled.connect(_on_any_setting_changed)
-	left_v.add_child(_pixel_check)
-
-	_bgm_check = CheckButton.new()
-	_bgm_check.text = "Background music"
-	CuteUI.style_cozy_check(_bgm_check, 14)
-	_bgm_check.toggled.connect(_on_any_setting_changed)
-	left_v.add_child(_bgm_check)
-
-	var vol_row := HBoxContainer.new()
-	vol_row.add_theme_constant_override("separation", 8)
-	left_v.add_child(vol_row)
-	var vol_lbl := Label.new()
-	vol_lbl.text = "Master Volume:"
-	vol_lbl.custom_minimum_size = Vector2(142, 0)
-	CuteUI.apply_body_font(vol_lbl, 14, CuteUI.INK_DARK)
-	vol_row.add_child(vol_lbl)
-	_vol_slider = HSlider.new()
-	_vol_slider.min_value = 0.0
-	_vol_slider.max_value = 1.0
-	_vol_slider.step = 0.05
-	_vol_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	CuteUI.style_cozy_slider(_vol_slider)
-	_vol_slider.value_changed.connect(_on_any_setting_changed)
-	vol_row.add_child(_vol_slider)
-
-	var sens_row := HBoxContainer.new()
-	sens_row.add_theme_constant_override("separation", 8)
-	left_v.add_child(sens_row)
-	var sens_lbl := Label.new()
-	sens_lbl.text = "Mouse Look Speed:"
-	sens_lbl.custom_minimum_size = Vector2(142, 0)
-	CuteUI.apply_body_font(sens_lbl, 14, CuteUI.INK_DARK)
-	sens_row.add_child(sens_lbl)
-	_sens_slider = HSlider.new()
-	_sens_slider.min_value = 0.0008
-	_sens_slider.max_value = 0.006
-	_sens_slider.step = 0.0002
-	_sens_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	CuteUI.style_cozy_slider(_sens_slider)
-	_sens_slider.value_changed.connect(_on_any_setting_changed)
-	sens_row.add_child(_sens_slider)
-
-	_build_color_vision(left_v)
-
-	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 4)
-	left_v.add_child(spacer)
-
-	_hallway_btn = Button.new()
-	_hallway_btn.text = "← Save & Return to The Hallway"
-	_hallway_btn.custom_minimum_size = Vector2(0, 40)
-	CuteUI.style_jelly_button(_hallway_btn, Color(0.80, 0.90, 1.00), CuteUI.SKY_BORDER, 15, true, 18)
-	_hallway_btn.pressed.connect(func():
+	_hallway_btn = _action(_buttons,"Save & return to hallway",Color("bddefe"),func():
 		get_tree().paused = false
 		return_hallway_requested.emit()
 	)
-	left_v.add_child(_hallway_btn)
-
-	_reset_btn = Button.new()
-	_reset_btn.text = "↻ Fresh Start (Re-fill All 10,000 Candies)"
-	_reset_btn.custom_minimum_size = Vector2(0, 38)
-	CuteUI.style_jelly_button(_reset_btn, Color(1.00, 0.90, 0.62), CuteUI.GOLD_BORDER, 14, true, 18)
-	_reset_btn.pressed.connect(func():
+	_reset_btn = _action(_buttons,"Refill all 10,000 candies",Art.GOLD,func():
+		if _reset_btn.text.begins_with("Refill"):
+			_reset_btn.text = "Confirm fresh start?"
+			return
 		get_tree().paused = false
 		reset_room_requested.emit()
 	)
-	left_v.add_child(_reset_btn)
-
-	var quit_btn := Button.new()
-	quit_btn.text = "Save & Quit Desktop"
-	quit_btn.custom_minimum_size = Vector2(0, 38)
-	CuteUI.style_jelly_button(quit_btn, Color(1.00, 0.78, 0.88), CuteUI.PINK_BORDER, 15, true, 18)
-	quit_btn.pressed.connect(func():
+	_action(_buttons,"Save & quit to desktop",Art.PINK,func():
 		GameState.save_game()
 		get_tree().quit()
 	)
-	left_v.add_child(quit_btn)
-
-	var page := PanelContainer.new()
-	page.custom_minimum_size.x = 380
-	page.add_theme_stylebox_override("panel",Art.box(Art.INK,Art.PLUM,20,3,21,16))
-	cols.add_child(page)
 	_guide = VBoxContainer.new()
-	_guide.add_theme_constant_override("separation",9)
+	panel.add_child(_guide)
+	_guide.position = Vector2(571,104)
+	_guide.size = Vector2(407,510)
+	_guide.add_theme_constant_override("separation",7)
 	_guide.alignment = BoxContainer.ALIGNMENT_CENTER
-	page.add_child(_guide)
-
 
 func _section(title: String, rows: Array) -> void:
 	var nameplate := Label.new()
@@ -198,11 +188,11 @@ func _section(title: String, rows: Array) -> void:
 		key.custom_minimum_size.x = 104
 		key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		key.add_theme_stylebox_override("normal",Art.box(Color("54334f"),Art.PLUM,7,0,6,3))
-		CuteUI.apply_body_font(key,14,Art.GOLD)
+		CuteUI.apply_body_font(key,15,Art.GOLD)
 		line.add_child(key)
 		var action := Label.new()
 		action.text = row[1]
-		CuteUI.apply_body_font(action,14,Art.MILK)
+		CuteUI.apply_body_font(action,16,Art.MILK)
 		line.add_child(action)
 
 
@@ -210,7 +200,7 @@ func _controls() -> void:
 	for child in _guide.get_children():
 		_guide.remove_child(child)
 		child.queue_free()
-	_section("Movement", [["W A S D","Walk"],["Shift","Sprint"],["Space","Jump"],["C / Ctrl","Crouch · double C for prone"]])
+	_section("Movement", [["W A S D","Walk"],["Shift","Sprint"],["Space","Jump"],["C / Ctrl","Crouch / double C for prone"]])
 	var actions := [["Tab","Open trinket binder"],["Esc","Pause or go back"]]
 	var room := get_parent().scene_file_path.get_file().get_basename()
 	match room:
@@ -222,11 +212,15 @@ func _controls() -> void:
 			_section("Button parlour", [["Left click","Pick up or file buttons"],["Scroll","Switch button type"],["E","Interact or tip the tin"],["Q","Ping nearby buttons"]])
 		"CandyRoom":
 			_section("Candy sorting", [["Left click","Pick up or fill a jar"],["Scroll","Switch candy type"],["F / RMB","Put down a pile"],["R","Scoop a matching pile"],["E","Move a jar or pat a rat"],["Q","Ping nearby candy"]])
+		"ArcadeRoom":
+			_section("Prize Vault", [["Hold LMB","Collect prizes with the vac"],["Left click","Toss into a matching hoop"],["E","Use a claw machine"]])
+		"BookshopRoom":
+			_section("Moon & Moth", [["Left click","Pick up or shelve books"],["R","Summon the cart"],["E","Transfer books"],["Q","Use the reading lantern"]])
 		"Hallway":
 			_section("Sorting hallway", [["E / Click","Open a door or look closer"],["E","Knock on a locked door"]])
 		_:
 			_section("At home", [["E / Click","Interact or open a door"],["R","Lie down on the bed"],["E / Space","Stand up from bed"],["R","Rotate a held plush"],["Left click","Squeeze a rotating plush"]])
-	if room in ["CandyRoom","ButtonRoom","AquariumRoom","PotionRoom"]:
+	if room in ["CandyRoom","ButtonRoom","AquariumRoom","PotionRoom","BookshopRoom","ArcadeRoom"]:
 		actions.push_front(["T","Call the shop"])
 	_section("Shortcuts",actions)
 
@@ -234,10 +228,10 @@ func _controls() -> void:
 func _build_color_vision(parent: VBoxContainer) -> void:
 	## Colorblind support: vision type (◀ ▶), filter strength meter, and a simulate-preview toggle.
 	var box := PanelContainer.new()
-	box.add_theme_stylebox_override("panel", CuteUI.make_cloud_box(Color(0.93, 0.95, 1.0), CuteUI.SKY_BORDER, 16, 2, 4, 10, 7))
+	box.add_theme_stylebox_override("panel", Art.box(Color("f2e4f4"),Color("d4b0d7"),14,2,13,9))
 	parent.add_child(box)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 4)
+	v.add_theme_constant_override("separation", 7)
 	box.add_child(v)
 
 	var type_row := HBoxContainer.new()
@@ -257,7 +251,7 @@ func _build_color_vision(parent: VBoxContainer) -> void:
 	_cv_name = Label.new()
 	_cv_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_cv_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	CuteUI.apply_body_font(_cv_name, 14, CuteUI.INK_ACCENT)
+	CuteUI.apply_body_font(_cv_name, 15, Art.PLUM)
 	type_row.add_child(_cv_name)
 	var next_btn := Button.new()
 	next_btn.text = "▶"
@@ -269,7 +263,7 @@ func _build_color_vision(parent: VBoxContainer) -> void:
 	_cv_desc = Label.new()
 	_cv_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_cv_desc.custom_minimum_size = Vector2(0, 30)
-	CuteUI.apply_body_font(_cv_desc, 12, CuteUI.INK_DARK)
+	CuteUI.apply_body_font(_cv_desc, 14, CuteUI.INK_DARK)
 	v.add_child(_cv_desc)
 
 	var str_row := HBoxContainer.new()
@@ -301,7 +295,7 @@ func _build_color_vision(parent: VBoxContainer) -> void:
 	_cv_preview = CheckButton.new()
 	_cv_preview.text = "Preview: simulate this color vision"
 	_cv_preview.tooltip_text = "Shows roughly what a player with this color vision sees (not saved).\nSet Filter Strength to 0% for the uncorrected view."
-	CuteUI.style_cozy_check(_cv_preview, 12)
+	CuteUI.style_cozy_check(_cv_preview, 14)
 	_cv_preview.toggled.connect(func(on: bool):
 		ColorVision.set_preview(on)
 	)
@@ -348,17 +342,25 @@ func open_menu(in_room: bool, show_reset: bool = true, from_title := false) -> v
 	_hallway_btn.visible = in_room
 	_reset_btn.visible = in_room and show_reset
 
+	_reset_btn.text = "Refill all 10,000 candies"
+	_show_sheet(0)
 	_pixel_check.set_pressed_no_signal(GameState.pixel_camera_enabled)
 	_bgm_check.set_pressed_no_signal(GameState.bgm_enabled)
-	_vol_slider.set_value_no_signal(GameState.master_volume)
-	_sens_slider.set_value_no_signal(GameState.mouse_sensitivity)
+	_load_level(_vol_slider,GameState.master_volume)
+	_load_level(_sens_slider,GameState.mouse_sensitivity)
+	for key in _mix: _load_level(_mix[key],GameState.mix_levels[key])
 	_refresh_color_vision()
 	visible = true
 	get_tree().paused = true
 	_resume.grab_focus()
 
 
+func _load_level(slider: HSlider, value: float) -> void:
+	slider.set_value_no_signal(value)
+	slider.get_parent().get_child(2).text = "%d%%" % roundi(slider.ratio*100)
+
 func _on_any_setting_changed(_val = null) -> void:
+	for key in _mix: GameState.mix_levels[key] = _mix[key].value
 	GameState.update_settings(
 		true,
 		_pixel_check.button_pressed,

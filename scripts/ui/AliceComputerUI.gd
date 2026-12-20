@@ -1,559 +1,425 @@
 class_name AliceComputerUI
 extends CanvasLayer
 
-## Alice's Full-Screen Retro Y2K CRT Desktop!
-##  - Desktop Wallpaper: Gothic Hello Kitty holding a gleaming clean silver knife (NO BLOOD!)
-##  - MXN Messenger (classic MSN-inspired chat app) with 3 goth friends + live quick replies!
-##  - GothMail (Email client) with 2 University Acceptance Letters + sweet emails from Jack (at Blackwood State)!
-
 signal closed_computer()
+const Art := preload("res://scripts/ui/NightArt.gd")
+const Inbox := preload("res://scripts/ui/AliceInbox.gd")
+const Library := preload("res://scripts/ui/AliceMusic.gd")
+const Style := preload("res://scripts/ui/RibbonArt.gd")
+const APPS := ["mxn","mail","music","folder"]
+const Files := preload("res://scripts/ui/AliceFiles.gd")
+var _files: Files
+const TITLES := ["MXN Messenger","GothMail","My Music","My Files"]
+const COLORS := [Art.SKY,Art.PINK,Art.GOLD,Art.SKY]
+const MID := Color("442e59")
+const PALE := Color("e7dafa")
+const PAPER := Color("fff6ec")
+var _desktop: Control
+var _window: Panel
+var _badge: Label
+var _status: Label
+var _tabs: Array[Button] = []
+var _app := ""
+var _index := [0,0,0,0]
+var _tracks := Library.VINYL_TRACKS + Library.DOWNLOADS
+var _playing := -1
+var _speaker: AudioStreamPlayer
+var _time: Label
+var _seek: HSlider
+var _play_button: Button
+var _disc: Art
+var _meter: Control
+var _spectrum: AudioEffectSpectrumAnalyzerInstance
 
-const HOT_PINK := Color(1.0, 0.18, 0.58)
-const WIN_BG := Color(0.95, 0.93, 0.97)
-const WIN_DARK := Color(0.14, 0.08, 0.20)
-const TITLE_BAR := Color(0.24, 0.10, 0.34)
+# Draw the same skyline and shortcuts once on the physical CRT, even at the title screen.
+static func mount_display(crt: Node3D) -> void:
+	var screen := SubViewport.new()
+	screen.disable_3d = true
+	screen.size = Vector2i(1280,720)
+	screen.render_target_update_mode = SubViewport.UPDATE_ONCE
+	crt.add_child(screen)
+	var wallpaper := Art.new("city")
+	screen.add_child(wallpaper)
+	wallpaper.size = Vector2(1280,720)
+	for i in APPS.size():
+		var icon := Art.new(APPS[i])
+		wallpaper.add_child(icon)
+		icon.position = Vector2(50,80+i*172)
+		icon.size = Vector2(114,114)
+	var glass := MeshInstance3D.new()
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2(.333,.206)*1.18
+	glass.position = Vector3(.04,.259,.144)*1.18
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_texture = screen.get_texture()
+	glow.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	mesh.material = glow
+	glass.mesh = mesh
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	crt.add_child(glass)
 
-var _window_container: Control
-var _mxn_window: PanelContainer
-var _mail_window: PanelContainer
-var _mxn_chat_box: VBoxContainer
-var _mxn_scroll: ScrollContainer
-var _mxn_reply_bar: HBoxContainer
-var _mxn_active_idx: int = 0
-var _mxn_replied: Dictionary = {}
+var _list_scroll := [0,0,0,0]
+var _list: ScrollContainer
+var _log: ScrollContainer
 
-var _mail_subject: Label
-var _mail_meta: Label
-var _mail_body: RichTextLabel
-var _mail_read: Dictionary = {}
+func _put(parent: Node, control: Control, rect: Rect2) -> void:
+	parent.add_child(control)
+	control.position = rect.position
+	control.size = rect.size
 
-var _chats: Array[Dictionary] = [
-	{
-		"handle": "xX_RavenDark_Xx",
-		"status": "♫ Velvet Crypt - Crimson Lace",
-		"messages": [
-			["Raven", "ugh my mom literally just lectured me for 40 minutes about my grades and my eyeliner lol"],
-			["Alice", "classic. mine threatened to throw out my platform boots yesterday"],
-			["Raven", "WAIT did you see Velvet Crypt just dropped the tracklist for Crimson Lace?? midnight release!!"],
-			["Alice", "YES i already pre-saved it, that teaser riff sounded insane"],
-			["Raven", "also ep 14 of Obsidian Seraph ruined my whole week, no spoilers if u havent watched yet"],
-		],
-		"quick_replies": [
-			["I just finished ep 14!! That ending??", "RIGHT?! i literally stared at my ceiling for an hour after"],
-			["Stay up for the Velvet Crypt drop?", "100% yes, blasting it on headphones at 12:01"],
-		],
-	},
-	{
-		"handle": "Mika_BatWings",
-		"status": "watching Obsidian Seraph ★",
-		"messages": [
-			["Mika", "tell me why mr henderson assigned a 6 page essay TWO WEEKS before senior finals"],
-			["Alice", "he genuinely hates joy"],
-			["Mika", "fr. anyway i'm procrastinating by rewatching Obsidian Seraph from ep 1"],
-			["Mika", "are we still hitting the mall saturday? i need new safety pins and fingerless gloves"],
-		],
-		"quick_replies": [
-			["Yes!! Mall Saturday is mandatory", "yesss okay bringing my allowance, see u then <3"],
-			["Only if we stop by the record shop too", "obviously, we're getting that new metal vinyl"],
-		],
-	},
-	{
-		"handle": "Skull_Ribbon99",
-		"status": "grounded again :/",
-		"messages": [
-			["Chloe", "my dad saw the hot pink streak in my bangs and grounded me from the car for a week"],
-			["Alice", "nooo it looked so good tho!!"],
-			["Chloe", "ty!! worth it tbh. hey did you get any college letters back yet?"],
-			["Chloe", "kinda terrified we're actually graduating soon ngl"],
-		],
-		"quick_replies": [
-			["Got two acceptances!! Still deciding", "OMG CONGRATS ALICE!! proud of u, dont forget us when ur famous"],
-			["Same, lowkey feels unreal", "fr we're gonna survive tho, goth girls always do"],
-		],
-	},
-]
+func _panel(parent: Node, rect: Rect2, color: Color, edge := Art.INK, radius := 10) -> Panel:
+	var p := Panel.new()
+	p.add_theme_stylebox_override("panel",Style.box(color,edge,radius,2))
+	_put(parent,p,rect)
+	return p
 
-const EMAILS: Array[Dictionary] = [
-	{
-		"id": "blackwood_accept",
-		"from": "Office of Admissions <admissions@blackwood.edu>",
-		"to": "alice.v@gothmail.net",
-		"date": "Today, 9:14 AM",
-		"subject": "Congratulations, Alice! Welcome to Blackwood State University",
-		"body": "Dear Alice,\n\nOn behalf of the Admissions Committee, it is our pleasure to offer you admission to Blackwood State University for the upcoming Fall semester!\n\nYour portfolio, essays, and academic record stood out to our reviewers. We believe your creativity and thoughtful perspective will thrive on our campus.\n\nPlease review your admitted student checklist in your portal and confirm your enrollment decision by May 1st.\n\nCongratulations again — we can't wait to welcome you to Blackwood!\n\nWarm regards,\nDean Rebecca Lin\nOffice of Undergraduate Admissions\nBlackwood State University",
-	},
-	{
-		"id": "jack_2",
-		"from": "Jack Morales <jack.m@blackwood.edu>",
-		"to": "alice.v@gothmail.net",
-		"date": "Today, 1:42 PM",
-		"subject": "Re: Did you hear back yet??",
-		"body": "Hey Alice,\n\nA bunch of people on campus said Blackwood sent out the Fall decision batch this morning — did you get yours yet?? Keeping my fingers crossed so hard over here.\n\nSeriously though, no pressure at all on where you end up picking. I know you applied to some awesome places and you should go wherever feels right for you. Just figured I'd say... if you do end up coming to Blackwood, there's this tiny vinyl & coffee place two blocks off campus I've been saving to show you, and a quiet spot on the library terrace with the best sunset view.\n\nHonestly I'd just be really, really glad to see your face again. Let me know when you get a minute!\n\n- Jack",
-	},
-	{
-		"id": "ravencrest_accept",
-		"from": "Ravencrest University <admissions@ravencrest.edu>",
-		"to": "alice.v@gothmail.net",
-		"date": "Yesterday, 4:05 PM",
-		"subject": "Offer of Admission — Ravencrest University Class of Fall",
-		"body": "Dear Alice,\n\nCongratulations! We are delighted to inform you that you have been accepted to Ravencrest University for the upcoming academic year.\n\nIn recognition of your strong application and visual arts submission, you have also been awarded the Ravencrest Creative Merit Scholarship ($4,500/year, renewable).\n\nTake your time exploring your options — we would be thrilled to have you join our community this Fall.\n\nBest wishes,\nRavencrest University Admissions",
-	},
-	{
-		"id": "jack_1",
-		"from": "Jack Morales <jack.m@blackwood.edu>",
-		"to": "alice.v@gothmail.net",
-		"date": "4 days ago",
-		"subject": "Blackwood update + how are you?",
-		"body": "Hey Al,\n\nSorry it took me a few days to write back, midterms were brutal this week. I'm finally surviving on iced coffee and sheer stubbornness.\n\nI honestly love it here at Blackwood way more than I expected. My dorm hallway is full of weird art majors, the late-night campus radio actually plays decent punk and metal, and nobody even blinks if you wear all black to an 8 AM lecture.\n\nStill feels kinda weird walking around campus without you roasting everyone's outfits beside me though. I really miss hanging out with you, Alice. Hope senior year isn't driving you too crazy.\n\nWrite back whenever you're free!\n- Jack",
-	},
-	{
-		"id": "northshore_status",
-		"from": "Northshore College <apply@northshore.edu>",
-		"to": "alice.v@gothmail.net",
-		"date": "Last week",
-		"subject": "Your Northshore College Application Status",
-		"body": "Dear Alice,\n\nThank you for applying to Northshore College. Due to a record number of applications this year, we have placed your application on our Spring Priority Waitlist.\n\nIf you wish to remain on the waitlist, please reply via your student portal within 14 days.\n\nSincerely,\nNorthshore College Admissions",
-	},
-]
+func _art(parent: Node, rect: Rect2, id: String, idx := 0) -> Art:
+	var icon := Art.new(id,idx)
+	_put(parent,icon,rect)
+	return icon
 
+func _label(parent: Node, rect: Rect2, txt: String, pt := 16, color := Art.INK, bold := false) -> Label:
+	var l := Label.new()
+	l.text = txt
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.clip_text = true
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	if bold: CuteUI.apply_display_font(l,pt,color)
+	else: CuteUI.apply_body_font(l,pt,color)
+	_put(parent,l,rect)
+	return l
+
+func _button(parent: Node, rect: Rect2, txt: String, cb: Callable, color := MID) -> Button:
+	var btn := Button.new()
+	btn.text = txt
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var ink := Art.INK if color.get_luminance()>.29 else PAPER
+	CuteUI.apply_body_font(btn,16,ink)
+	for key in ["font_hover_color","font_pressed_color","font_focus_color"]:
+		btn.add_theme_color_override(key,ink)
+	btn.add_theme_stylebox_override("normal",Style.box(color,Art.INK,7,2))
+	btn.add_theme_stylebox_override("hover",Style.box(color.lightened(.12),Art.GOLD,7,2))
+	btn.add_theme_stylebox_override("pressed",Style.box(color.darkened(.12),Art.INK,7,2))
+	btn.add_theme_stylebox_override("focus",Style.box(Color.TRANSPARENT,Art.GOLD,7,2))
+	btn.pressed.connect(cb)
+	_put(parent,btn,rect)
+	return btn
 
 func _ready() -> void:
 	layer = 40
 	visible = false
-	_build_ui()
-
+	_spectrum = AudioServer.get_bus_effect_instance(AudioServer.get_bus_index("Music"),1)
+	_speaker = AudioStreamPlayer.new()
+	_speaker.bus = "Music"
+	_speaker.finished.connect(_skip.bind(1))
+	add_child(_speaker)
+	_desktop = Art.new("city")
+	add_child(_desktop)
+	_desktop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_desktop.mouse_filter = Control.MOUSE_FILTER_STOP
+	var bar := _panel(_desktop,Rect2(),Art.INK,Art.INK,0)
+	bar.anchor_right = 1.
+	bar.offset_bottom = 49
+	_art(bar,Rect2(19,3,43,43),"cat")
+	_label(bar,Rect2(71,0,126,49),"AliceOS",24,Art.PINK,true)
+	_label(bar,Rect2(197,1,280,47),"xX_Alice_Xx    /    online",16,Art.SKY)
+	var clock := _label(bar,Rect2(-167,0,147,49),"10:42 PM",17,Art.MILK)
+	clock.anchor_left = 1.
+	clock.anchor_right = 1.
+	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	for i in APPS.size():
+		var icon := _button(_desktop,Rect2(26,80+i*134,132,115),"",_show_app.bind(APPS[i]),Color("261933c4"))
+		_art(icon,Rect2(34,7,64,64),APPS[i])
+		var caption := _label(icon,Rect2(0,74,132,29),["Messenger","GothMail","My Music","My Files"][i],16,PAPER)
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if i==1:
+			_badge = _label(icon,Rect2(87,10,30,25),"",15)
+			_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_badge.add_theme_stylebox_override("normal",Style.box(Art.GOLD,Art.INK,11,2))
+	var task := _panel(_desktop,Rect2(),Art.INK,Art.INK,0)
+	task.anchor_right = 1.
+	task.anchor_bottom = 1.
+	task.anchor_top = 1.
+	task.offset_top = -60
+	_button(task,Rect2(14,9,130,42),"Desktop",_show_app.bind(""),Art.PINK)
+	for i in APPS.size():
+		var b := _button(task,Rect2(153+159*i,9,154,42),"      "+["Messenger","GothMail","My Music","My Files"][i],_show_app.bind(APPS[i]))
+		_art(b,Rect2(9,6,29,29),APPS[i])
+		_tabs.append(b)
+	_status = _label(task,Rect2(812,0,248,60),"",15,Art.GOLD)
+	var exit := _button(task,Rect2(-198,9,182,42),"Stand up    [Esc]",close_computer)
+	exit.anchor_left = 1.
+	exit.anchor_right = 1.
 
 func open_computer() -> void:
 	visible = true
-	_show_app("desktop")
-	SoundManager.play_sfx("phone_dial", 1.15, -6.0)
-
+	_show_app("")
+	SoundManager.play_sfx("desk_on",1.,-6.)
 
 func close_computer() -> void:
+	if is_instance_valid(_files): _files.stop()
+	if not visible: return
 	visible = false
+	_stop()
+	SoundManager.play_sfx("key_tap",.89,-5.)
 	closed_computer.emit()
 
+func _exit_tree() -> void:
+	if is_instance_valid(_files): _files.stop()
+	if _playing>=0 and is_instance_valid(SoundManager):
+		SoundManager.set_desktop_active(false)
 
 func _input(event: InputEvent) -> void:
-	if not visible:
-		return
-	if event.is_action_pressed("ui_cancel"):
-		close_computer()
+	if visible and event.is_action_pressed("ui_cancel"):
+		if is_instance_valid(_files) and _files.playing():
+			_files.stop()
+		else:
+			close_computer()
 		get_viewport().set_input_as_handled()
 
+func _refresh_badge() -> void:
+	var unread := 0
+	for m in Inbox.EMAILS:
+		if m.id not in GameState.desktop_read: unread += 1
+	_badge.text = str(unread)
+	_badge.visible = unread>0
 
-func _build_ui() -> void:
-	# Dark CRT monitor outer bezel framing the full-view screen!
-	var bezel := ColorRect.new()
-	bezel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bezel.color = Color(0.06, 0.04, 0.08, 0.96)
-	add_child(bezel)
+func _show_app(id: String) -> void:
+	if is_instance_valid(_files):
+		_files.stop()
+		_files = null
+	if is_instance_valid(_window):
+		_list_scroll[APPS.find(_app)] = _list.scroll_vertical
+		_desktop.remove_child(_window)
+		_window.queue_free()
+		_window = null
+	if id!=_app: SoundManager.play_sfx("mxn_chime" if id=="mxn" else "key_tap",1.,-9.)
+	_app = id
+	_refresh_badge()
+	for i in APPS.size():
+		_tabs[i].add_theme_stylebox_override("normal",Style.box(MID,COLORS[i] if id==APPS[i] else Art.INK,7,2))
+	if id.is_empty(): return
+	var app := APPS.find(id)
+	var current: int = _index[app]
+	var accent: Color = COLORS[app]
+	_window = _panel(_desktop,Rect2(0,0,992,554),Art.INK,accent,15)
+	_window.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
+	_window.position += Vector2(50,-6)
+	_art(_window,Rect2(17,8,39,39),id)
+	_label(_window,Rect2(68,1,323,54),TITLES[app],23,accent,true)
+	_label(_window,Rect2(388,1,521,54),["Friends online   /   5","Inbox   /   alice.v@gothmail.net","Local files   /   5 records + 4 downloads","Local disk   /   Alice"][app],16,PALE)
+	var close := _button(_window,Rect2(933,10,42,35),"X",_show_app.bind(""),accent)
+	close.tooltip_text = "Return to desktop"
+	_panel(_window,Rect2(12,56,311,483),MID,MID)
+	_list = ScrollContainer.new()
+	_list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_put(_window,_list,Rect2(17,63,300,470))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation",4)
+	_list.add_child(v)
+	if id=="folder":
+		_files = Files.new()
+		_files.mount(self,_window,v,current)
+		return
+	var entries: Array = [Inbox.CHATS,Inbox.EMAILS,_tracks][app]
+	for i in entries.size():
+		var entry: Dictionary = entries[i]
+		var row := _button(v,Rect2(),"",_select.bind(i),accent if i==current else MID)
+		row.custom_minimum_size = Vector2(281,72)
+		var fg := Art.INK if i==current else PAPER
+		var sub := MID if i==current else PALE
+		var primary: String
+		var secondary: String
+		var offset := 14
+		match id:
+			"mxn":
+				offset = 63
+				_art(row,Rect2(10,15,42,42),"friend",i)
+				primary = entry.handle
+				secondary = entry.status
+			"mail":
+				primary = entry.from.split("<")[0].strip_edges()
+				secondary = entry.subject
+				if entry.id not in GameState.desktop_read and i!=current:
+					_panel(row,Rect2(256,17,12,12),Art.GOLD,Art.GOLD,6).mouse_filter = Control.MOUSE_FILTER_IGNORE
+			"music":
+				primary = "%02d    %s" % [i+1,entry.title]
+				secondary = ("Vinyl" if i<5 else "MP3")+"   /   "+entry.genre
+		_label(row,Rect2(offset,7,249-offset,29),primary,16,fg,true)
+		_label(row,Rect2(offset,36,264-offset,27),secondary,14,sub)
+		row.tooltip_text = secondary
+	_list_scroll[app] = clampi(_list_scroll[app],(current+1)*76-470,current*76)
+	_list.set_deferred("scroll_vertical",_list_scroll[app])
+	var pane := _panel(_window,Rect2(332,56,647,483),PAPER)
+	match id:
+		"mxn": _chat(pane,current)
+		"mail": _mail(pane,entries[current])
+		"music": _music(pane,current)
 
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 28)
-	margin.add_theme_constant_override("margin_right", 28)
-	margin.add_theme_constant_override("margin_top", 22)
-	margin.add_theme_constant_override("margin_bottom", 22)
-	bezel.add_child(margin)
+func _select(idx: int) -> void:
+	_index[APPS.find(_app)] = idx
+	SoundManager.play_sfx("key_tap",randf_range(.93,1.07),-8.)
+	_show_app(_app)
+	if _app=="music": _play(idx)
 
-	var monitor_frame := PanelContainer.new()
-	var msb := StyleBoxFlat.new()
-	msb.bg_color = Color(0.10, 0.06, 0.14)
-	msb.border_color = HOT_PINK
-	msb.set_border_width_all(4)
-	msb.set_corner_radius_all(18)
-	msb.content_margin_left = 4
-	msb.content_margin_right = 4
-	msb.content_margin_top = 4
-	msb.content_margin_bottom = 4
-	monitor_frame.add_theme_stylebox_override("panel", msb)
-	margin.add_child(monitor_frame)
+func _mail(pane: Panel, msg: Dictionary) -> void:
+	if msg.id not in GameState.desktop_read:
+		GameState.desktop_read.append(msg.id)
+		GameState.save_game()
+	_refresh_badge()
+	var subject := _label(pane,Rect2(25,14,596,65),msg.subject,22,MID,true)
+	subject.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label(pane,Rect2(25,84,597,25),msg.from,16)
+	_label(pane,Rect2(25,112,597,23),"To   alice.v@gothmail.net     /     "+str(msg.date),15,Color("835170"))
+	_panel(pane,Rect2(25,146,595,2),Art.PINK,Art.PINK,0)
+	var body := RichTextLabel.new()
+	body.add_theme_font_override("normal_font",CuteUI.get_body_font())
+	body.add_theme_font_size_override("normal_font_size",18)
+	body.add_theme_color_override("default_color",Art.INK)
+	body.add_theme_constant_override("line_separation",4)
+	body.text = msg.body
+	_put(pane,body,Rect2(25,167,602,296))
 
-	var screen_root := Control.new()
-	screen_root.clip_contents = true
-	monitor_frame.add_child(screen_root)
-
-	# 1. GOTHIC HELLO KITTY WALLPAPER (holding clean silver knife, NO BLOOD!)
-	var wp := TextureRect.new()
-	wp.set_anchors_preset(Control.PRESET_FULL_RECT)
-	wp.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	wp.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	if ResourceLoader.exists("res://assets/textures/ui/wallpaper_goth_kitty.png"):
-		wp.texture = load("res://assets/textures/ui/wallpaper_goth_kitty.png")
-	screen_root.add_child(wp)
-
-	# 2. DESKTOP SHORTCUT ICONS (Left Column)
-	var icons_col := VBoxContainer.new()
-	icons_col.position = Vector2(24, 24)
-	icons_col.add_theme_constant_override("separation", 18)
-	screen_root.add_child(icons_col)
-
-	icons_col.add_child(_make_desktop_icon("💬", "MXN\nMessenger", Color(0.28, 0.86, 0.56), func():
-		SoundManager.play_sfx("mxn_chime", 1.0, -5.0)
-		_show_app("mxn")
-	))
-	icons_col.add_child(_make_desktop_icon("✉", "GothMail\n(5 Inbox)", HOT_PINK, func():
-		SoundManager.play_sfx("candy_pickup", 1.1, -6.0)
-		_show_app("mail")
-	))
-
-	# 3. APPLICATION WINDOWS AREA
-	_window_container = Control.new()
-	_window_container.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_window_container.offset_bottom = -46
-	_window_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen_root.add_child(_window_container)
-
-	_build_mxn_window()
-	_build_mail_window()
-
-	# 4. RETRO Y2K TASKBAR AT BOTTOM
-	var taskbar := PanelContainer.new()
-	taskbar.anchor_left = 0.0
-	taskbar.anchor_right = 1.0
-	taskbar.anchor_top = 1.0
-	taskbar.anchor_bottom = 1.0
-	taskbar.offset_top = -44
-	var tsb := StyleBoxFlat.new()
-	tsb.bg_color = Color(0.14, 0.07, 0.22, 0.96)
-	tsb.border_color = HOT_PINK
-	tsb.border_width_top = 2
-	tsb.content_margin_left = 10
-	tsb.content_margin_right = 12
-	tsb.content_margin_top = 4
-	tsb.content_margin_bottom = 4
-	taskbar.add_theme_stylebox_override("panel", tsb)
-	screen_root.add_child(taskbar)
-
-	var th := HBoxContainer.new()
-	th.add_theme_constant_override("separation", 10)
-	taskbar.add_child(th)
-
-	var start_b := Button.new()
-	start_b.text = "♥ AliceOS"
-	CuteUI.style_pill_button(start_b, HOT_PINK, Color(1.0, 0.72, 0.88), Color.WHITE, 13)
-	start_b.pressed.connect(func(): _show_app("desktop"))
-	th.add_child(start_b)
-
-	var mxn_tb := Button.new()
-	mxn_tb.text = "💬 MXN Messenger"
-	CuteUI.style_pill_button(mxn_tb, Color(0.24, 0.14, 0.34), Color(0.60, 0.36, 0.78), Color.WHITE, 12)
-	mxn_tb.pressed.connect(func(): _show_app("mxn"))
-	th.add_child(mxn_tb)
-
-	var mail_tb := Button.new()
-	mail_tb.text = "✉ GothMail"
-	CuteUI.style_pill_button(mail_tb, Color(0.24, 0.14, 0.34), Color(0.60, 0.36, 0.78), Color.WHITE, 12)
-	mail_tb.pressed.connect(func(): _show_app("mail"))
-	th.add_child(mail_tb)
-
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	th.add_child(sp)
-
-	var clock := Label.new()
-	clock.text = "10:42 PM  •  CRT-2004"
-	CuteUI.apply_body_font(clock, 12, Color(0.95, 0.78, 0.90))
-	th.add_child(clock)
-
-	var exit_b := Button.new()
-	exit_b.text = "✕ Stand Up [Esc]"
-	CuteUI.style_pill_button(exit_b, Color(0.74, 0.16, 0.34), Color(1.0, 0.60, 0.74), Color.WHITE, 12)
-	exit_b.pressed.connect(close_computer)
-	th.add_child(exit_b)
-
-
-func _make_desktop_icon(glyph: String, label_txt: String, badge_col: Color, cb: Callable) -> Button:
-	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(96, 86)
-	btn.text = "%s\n%s" % [glyph, label_txt]
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.12, 0.06, 0.18, 0.78)
-	sb.border_color = badge_col
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(12)
-	btn.add_theme_stylebox_override("normal", sb)
-	var hsb := sb.duplicate() as StyleBoxFlat
-	hsb.bg_color = Color(0.24, 0.10, 0.32, 0.92)
-	btn.add_theme_stylebox_override("hover", hsb)
-	btn.add_theme_stylebox_override("pressed", hsb)
-	CuteUI.apply_body_font(btn, 12, Color(1.0, 0.94, 0.98))
-	btn.pressed.connect(cb)
-	return btn
-
-
-func _make_app_window(title: String, accent: Color, w_frac: float, h_frac: float) -> Array:
-	var win := PanelContainer.new()
-	win.anchor_left = (1.0 - w_frac) * 0.5 + 0.04
-	win.anchor_right = win.anchor_left + w_frac
-	win.anchor_top = (1.0 - h_frac) * 0.5
-	win.anchor_bottom = win.anchor_top + h_frac
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = WIN_BG
-	sb.border_color = accent
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(12)
-	sb.content_margin_left = 0
-	sb.content_margin_right = 0
-	sb.content_margin_top = 0
-	sb.content_margin_bottom = 0
-	win.add_theme_stylebox_override("panel", sb)
-	win.visible = false
-	_window_container.add_child(win)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 0)
-	win.add_child(vbox)
-
-	# Retro Title Bar
-	var bar := PanelContainer.new()
-	var bsb := StyleBoxFlat.new()
-	bsb.bg_color = TITLE_BAR
-	bsb.corner_radius_top_left = 9
-	bsb.corner_radius_top_right = 9
-	bsb.content_margin_left = 12
-	bsb.content_margin_right = 8
-	bsb.content_margin_top = 6
-	bsb.content_margin_bottom = 6
-	bar.add_theme_stylebox_override("panel", bsb)
-	vbox.add_child(bar)
-
-	var bh := HBoxContainer.new()
-	bar.add_child(bh)
-	var tlbl := Label.new()
-	tlbl.text = title
-	tlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	CuteUI.apply_display_font(tlbl, 15, Color(1.0, 0.90, 0.96))
-	bh.add_child(tlbl)
-
-	var xbtn := Button.new()
-	xbtn.text = "✕"
-	CuteUI.style_pill_button(xbtn, HOT_PINK, Color(1.0, 0.72, 0.88), Color.WHITE, 12)
-	xbtn.pressed.connect(func(): win.visible = false)
-	bh.add_child(xbtn)
-
-	var body := MarginContainer.new()
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("margin_left", 10)
-	body.add_theme_constant_override("margin_right", 10)
-	body.add_theme_constant_override("margin_top", 8)
-	body.add_theme_constant_override("margin_bottom", 8)
-	vbox.add_child(body)
-	return [win, body]
-
-
-func _build_mxn_window() -> void:
-	var res := _make_app_window("💬 MXN Messenger — ~*xX_Alice_Xx*~ (Online)", Color(0.32, 0.84, 0.62), 0.74, 0.78)
-	_mxn_window = res[0]
-	var body: MarginContainer = res[1]
-
-	var split := HBoxContainer.new()
-	split.add_theme_constant_override("separation", 10)
-	body.add_child(split)
-
-	# Left: Buddy List
-	var buddy_panel := PanelContainer.new()
-	buddy_panel.custom_minimum_size = Vector2(215, 0)
-	var bp_sb := StyleBoxFlat.new()
-	bp_sb.bg_color = Color(0.90, 0.87, 0.95)
-	bp_sb.border_color = Color(0.68, 0.56, 0.82)
-	bp_sb.set_border_width_all(2)
-	bp_sb.set_corner_radius_all(8)
-	bp_sb.content_margin_left = 8
-	bp_sb.content_margin_right = 8
-	bp_sb.content_margin_top = 8
-	bp_sb.content_margin_bottom = 8
-	buddy_panel.add_theme_stylebox_override("panel", bp_sb)
-	split.add_child(buddy_panel)
-
-	var bv := VBoxContainer.new()
-	bv.add_theme_constant_override("separation", 6)
-	buddy_panel.add_child(bv)
-
-	var hdr := Label.new()
-	hdr.text = "● Online Friends (3)"
-	CuteUI.apply_display_font(hdr, 13, Color(0.16, 0.56, 0.34))
-	bv.add_child(hdr)
-
-	for i in range(_chats.size()):
-		var c: Dictionary = _chats[i]
-		var idx := i
-		var b := Button.new()
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.text = "🟢 %s\n   %s" % [c["handle"], c["status"]]
-		CuteUI.style_pill_button(b, Color(1.0, 0.98, 1.0), Color(0.76, 0.60, 0.88), WIN_DARK, 11)
-		b.pressed.connect(func():
-			SoundManager.play_sfx("candy_pickup", 1.15, -7.0)
-			_open_mxn_chat(idx)
-		)
-		bv.add_child(b)
-
-	# Right: Active Chat Conversation + Quick Reply Bar
-	var right := VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 8)
-	split.add_child(right)
-
-	var chat_frame := PanelContainer.new()
-	chat_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var cf_sb := StyleBoxFlat.new()
-	cf_sb.bg_color = Color(0.99, 0.98, 1.0)
-	cf_sb.border_color = Color(0.74, 0.62, 0.86)
-	cf_sb.set_border_width_all(2)
-	cf_sb.set_corner_radius_all(8)
-	cf_sb.content_margin_left = 10
-	cf_sb.content_margin_right = 10
-	cf_sb.content_margin_top = 8
-	cf_sb.content_margin_bottom = 8
-	chat_frame.add_theme_stylebox_override("panel", cf_sb)
-	right.add_child(chat_frame)
-
-	_mxn_scroll = ScrollContainer.new()
-	_mxn_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	chat_frame.add_child(_mxn_scroll)
-
-	_mxn_chat_box = VBoxContainer.new()
-	_mxn_chat_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_mxn_chat_box.add_theme_constant_override("separation", 6)
-	_mxn_scroll.add_child(_mxn_chat_box)
-
-	_mxn_reply_bar = HBoxContainer.new()
-	_mxn_reply_bar.add_theme_constant_override("separation", 8)
-	right.add_child(_mxn_reply_bar)
-
-	_open_mxn_chat(0)
-
-
-func _open_mxn_chat(idx: int) -> void:
-	_mxn_active_idx = idx
-	for c in _mxn_chat_box.get_children():
-		c.queue_free()
-	for c in _mxn_reply_bar.get_children():
-		c.queue_free()
-
-	var chat: Dictionary = _chats[idx]
-	var title_l := Label.new()
-	title_l.text = "Chatting with %s  —  %s" % [chat["handle"], chat["status"]]
-	CuteUI.apply_display_font(title_l, 13, Color(0.50, 0.14, 0.46))
-	_mxn_chat_box.add_child(title_l)
-
-	for msg in chat["messages"]:
-		var who: String = msg[0]
-		var txt: String = msg[1]
-		var lbl := Label.new()
-		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl.text = "%s says:\n   %s" % [who, txt]
-		var col := Color(0.84, 0.12, 0.48) if who == "Alice" else Color(0.18, 0.14, 0.28)
-		CuteUI.apply_body_font(lbl, 13, col)
-		_mxn_chat_box.add_child(lbl)
-
-	if not _mxn_replied.get(idx, false):
-		for rep in chat["quick_replies"]:
-			var alice_line: String = rep[0]
-			var friend_line: String = rep[1]
-			var rb := Button.new()
-			rb.text = "Send: \"%s\"" % alice_line
-			rb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			CuteUI.style_pill_button(rb, Color(0.98, 0.86, 0.94), HOT_PINK, WIN_DARK, 11)
-			rb.pressed.connect(func():
-				_mxn_replied[idx] = true
-				chat["messages"].append(["Alice", alice_line])
-				chat["messages"].append([str(chat["handle"]).split("_")[1] if "_" in str(chat["handle"]) else "Friend", friend_line])
-				SoundManager.play_sfx("mxn_chime", 1.06, -4.0)
-				_open_mxn_chat(idx)
-			)
-			_mxn_reply_bar.add_child(rb)
+func _chat(pane: Panel, idx: int) -> void:
+	var chat: Dictionary = Inbox.CHATS[idx]
+	var lines: Array = chat.lines.duplicate()
+	var chosen := int(GameState.desktop_replies.get(chat.handle,-1))
+	if chosen>=0 and chosen<chat.choices.size():
+		for i in 2: lines.append([i,chat.choices[chosen][i]])
+		_label(pane,Rect2(20,430,600,35),"Delivered   /   "+str(chat.name)+" is online",16,MID)
 	else:
-		var done_l := Label.new()
-		done_l.text = "✓ Reply sent!"
-		CuteUI.apply_body_font(done_l, 12, Color(0.28, 0.56, 0.36))
-		_mxn_reply_bar.add_child(done_l)
+		for i in 2:
+			_button(pane,Rect2(15,379+46*i,616,42),chat.choices[i][0],_reply.bind(idx,i),Color("fbc4dc"))
+	_log = ScrollContainer.new()
+	_log.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_put(pane,_log,Rect2(12,12,623,354 if chosen<0 else 408))
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation",8)
+	_log.add_child(v)
+	for msg in lines:
+		var row := HBoxContainer.new()
+		v.add_child(row)
+		var who := Label.new()
+		who.custom_minimum_size.x = 80
+		who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		who.text = chat.name if msg[0] else "Alice"
+		CuteUI.apply_display_font(who,15,MID if msg[0] else Color("a42662"))
+		who.add_theme_stylebox_override("normal",Style.box(Color.TRANSPARENT,MID,0,0,0,9))
+		row.add_child(who)
+		var say := Label.new()
+		say.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		say.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		say.add_theme_stylebox_override("normal",Style.box(Color("d7f4ed") if msg[0] else Color("fbd9e6"),MID,9,0,13,9))
+		say.text = msg[1]
+		CuteUI.apply_body_font(say,17,Art.INK)
+		row.add_child(say)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(v) and v.is_inside_tree(): _log.scroll_vertical = 99999
+
+func _reply(idx: int, choice: int) -> void:
+	GameState.desktop_replies[Inbox.CHATS[idx].handle] = choice
+	GameState.save_game()
+	SoundManager.play_sfx("mxn_chime",1.06,-6.)
+	_show_app("mxn")
 
 
-func _build_mail_window() -> void:
-	var res := _make_app_window("✉ GothMail — alice.v@gothmail.net", HOT_PINK, 0.82, 0.82)
-	_mail_window = res[0]
-	var body: MarginContainer = res[1]
+func _music(pane: Panel, idx: int) -> void:
+	var track: Dictionary = _tracks[idx]
+	_disc = _art(pane,Rect2(53,22,222,222),"disc",idx)
+	if idx<5:
+		var cover := TextureRect.new()
+		cover.texture = load(track.cover)
+		cover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_put(pane,cover,Rect2(22,48,168,168))
+	else:
+		_art(pane,Rect2(134,103,60,60),"friend",idx-5)
+	_label(pane,Rect2(291,25,333,27),"TRACK  %02d    /    %s" % [idx+1,track.genre],15,MID)
+	_label(pane,Rect2(290,55,345,47),track.title,26,Art.INK,true)
+	var note := _label(pane,Rect2(291,107,324,124),Library.SLEEVE_NOTES[idx] if idx<5 else track.note,18,MID)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var deck := _panel(pane,Rect2(20,263,607,196),Art.INK,MID,15)
+	_time = _label(deck,Rect2(23,13,559,34),"",17,Art.GOLD,true)
+	_meter = Control.new()
+	_put(deck,_meter,Rect2(325,13,257,35))
+	_meter.draw.connect(_draw_meter.bind(_meter))
+	_seek = HSlider.new()
+	_seek.step = .05
+	_seek.max_value = _stream(idx).get_length()
+	CuteUI.style_cozy_slider(_seek)
+	_seek.value_changed.connect(func(t: float):
+		if _playing==idx: _speaker.seek(t)
+	)
+	_put(deck,_seek,Rect2(23,58,557,32))
+	_button(deck,Rect2(22,115,125,56),"Previous",_skip.bind(-1))
+	_play_button = _button(deck,Rect2(158,115,152,56),"Play",_toggle,Art.PINK)
+	_button(deck,Rect2(321,115,125,56),"Next",_skip.bind(1))
+	_button(deck,Rect2(457,115,125,56),"Stop",_stop)
+	_process(0.)
 
-	var split := HBoxContainer.new()
-	split.add_theme_constant_override("separation", 10)
-	body.add_child(split)
+func _draw_meter(meter: Control) -> void:
+	if _spectrum==null: return
+	for i in 32:
+		var hz := 45.*pow(1.18,i)
+		var peak := _spectrum.get_magnitude_for_frequency_range(hz,hz*1.18).length()
+		var level := clampi(int((linear_to_db(maxf(peak,.0001))+72.)/7.),0,8)
+		for j in range(level+1 if _playing>=0 else 1):
+			meter.draw_rect(Rect2(i*8,32-j*4,6,3),Art.SKY if j<5 else Art.PINK)
 
-	# Left: Inbox List
-	var inbox_scroll := ScrollContainer.new()
-	inbox_scroll.custom_minimum_size = Vector2(275, 0)
-	split.add_child(inbox_scroll)
+func _stream(idx: int) -> AudioStream:
+	return load("res://assets/audio/%s.ogg" % _tracks[idx].id)
 
-	var inbox_v := VBoxContainer.new()
-	inbox_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	inbox_v.add_theme_constant_override("separation", 6)
-	inbox_scroll.add_child(inbox_v)
+func _play(idx: int) -> void:
+	if not GameState.bgm_enabled: return
+	_playing = idx
+	SoundManager.set_desktop_active(true)
+	# Vinyl also plays on the physical turntable. Never change its loop flag.
+	_speaker.stream = _stream(idx).duplicate()
+	_speaker.stream.loop = false
+	_speaker.stream_paused = false
+	_speaker.volume_db = SoundManager.music_level(_tracks[idx].id)
+	_speaker.play()
 
-	for i in range(EMAILS.size()):
-		var em: Dictionary = EMAILS[i]
-		var idx := i
-		var eb := Button.new()
-		eb.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		eb.clip_text = true
-		var sender_short := str(em["from"]).split("<")[0].strip_edges()
-		eb.text = "★ %s\n%s\n%s" % [sender_short, em["subject"], em["date"]]
-		CuteUI.style_pill_button(eb, Color(1.0, 0.96, 0.99), Color(0.84, 0.52, 0.72), WIN_DARK, 11)
-		eb.pressed.connect(func():
-			SoundManager.play_sfx("candy_pickup", 1.05, -7.0)
-			_open_email(idx)
-		)
-		inbox_v.add_child(eb)
+func _skip(step: int) -> void:
+	_index[2] = wrapi(_index[2]+step,0,_tracks.size())
+	_play(_index[2])
+	if _app=="music": _show_app("music")
 
-	# Right: Email Reader Pane
-	var reader := PanelContainer.new()
-	reader.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var rsb := StyleBoxFlat.new()
-	rsb.bg_color = Color(1.0, 0.99, 1.0)
-	rsb.border_color = Color(0.82, 0.58, 0.76)
-	rsb.set_border_width_all(2)
-	rsb.set_corner_radius_all(8)
-	rsb.content_margin_left = 14
-	rsb.content_margin_right = 14
-	rsb.content_margin_top = 12
-	rsb.content_margin_bottom = 12
-	reader.add_theme_stylebox_override("panel", rsb)
-	split.add_child(reader)
+func _stop() -> void:
+	if _playing>=0:
+		_speaker.stop()
+		_speaker.stream_paused = false
+		_playing = -1
+		_status.text = ""
+		SoundManager.set_desktop_active(false)
 
-	var rv := VBoxContainer.new()
-	rv.add_theme_constant_override("separation", 8)
-	reader.add_child(rv)
+func _toggle() -> void:
+	if _playing<0:
+		_play(_index[2])
+		if _playing>=0: _speaker.seek(_seek.value)
+	else:
+		_speaker.stream_paused = not _speaker.stream_paused
 
-	_mail_subject = Label.new()
-	_mail_subject.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	CuteUI.apply_display_font(_mail_subject, 16, Color(0.24, 0.08, 0.28))
-	rv.add_child(_mail_subject)
+func _stamp(seconds: float) -> String:
+	return "%d:%02d" % [floori(seconds/60),int(seconds)%60]
 
-	_mail_meta = Label.new()
-	_mail_meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	CuteUI.apply_body_font(_mail_meta, 12, Color(0.46, 0.28, 0.44))
-	rv.add_child(_mail_meta)
-
-	var sep := HSeparator.new()
-	rv.add_child(sep)
-
-	_mail_body = RichTextLabel.new()
-	_mail_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_mail_body.add_theme_color_override("default_color", Color(0.16, 0.12, 0.22))
-	_mail_body.add_theme_font_size_override("normal_font_size", 14)
-	rv.add_child(_mail_body)
-
-	_open_email(0)
-
-
-func _open_email(idx: int) -> void:
-	var em: Dictionary = EMAILS[idx]
-	_mail_read[em["id"]] = true
-	_mail_subject.text = str(em["subject"])
-	_mail_meta.text = "From: %s\nTo: %s   •   %s" % [em["from"], em["to"], em["date"]]
-	_mail_body.text = str(em["body"])
-
-
-func _show_app(app_name: String) -> void:
-	_mxn_window.visible = (app_name == "mxn")
-	_mail_window.visible = (app_name == "mail")
+func _process(delta: float) -> void:
+	if not visible: return
+	var live := _playing>=0 and not _speaker.stream_paused
+	if _playing>=0:
+		_status.text = ("Playing" if live else "Paused")+"    /    "+_tracks[_playing].title
+	if _app!="music": return
+	_meter.queue_redraw()
+	if live:
+		_disc.spin += delta*1.9
+		_disc.queue_redraw()
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_seek.set_value_no_signal(_speaker.get_playback_position() if _playing>=0 else 0.)
+	_play_button.text = "Pause" if live else "Play"
+	_seek.editable = _playing>=0
+	_play_button.disabled = not GameState.bgm_enabled
+	_time.text = ("Playing" if live else ("Paused" if _playing>=0 else "Ready"))+"      "+_stamp(_seek.value)+"    /    "+_stamp(_seek.max_value)
+	if not GameState.bgm_enabled: _time.text = "Music is off in Settings"

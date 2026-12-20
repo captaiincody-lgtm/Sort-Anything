@@ -88,6 +88,13 @@ var _tabs: Array[Button] = []
 var _shelf: Control
 var _cards := {}
 var _toss: Tween
+var _case: Control
+var _alcove: Arcade
+var _call_strip: Control
+var _timer: Label
+var _started := 0
+var _hangup: Button
+var _location: Label
 
 
 class Arcade extends Control:
@@ -244,7 +251,28 @@ func _build() -> void:
 	_close = _button(board,Rect2(952,26,174,47),"Leave   [T / Esc]")
 	_close.pressed.connect(close_shop)
 	_panel(board,Rect2(30,93,1096,2),_gold,_gold,0)
+	_case = _panel(board,Rect2(16,103,300,517),Color("241833"),Color("f89bc6"),30)
+	_panel(_case,Rect2(7,7,286,503),_mid,Color("482451"),24)
+	_panel(_case,Rect2(298,64,5,52),_accent,_accent,2)
+	_panel(_case,Rect2(-3,94,5,27),_accent,_accent,2)
+	_panel(_case,Rect2(-3,128,5,27),_accent,_accent,2)
+	_panel(_case,Rect2(98,497,104,4),_paper,_paper,2)
+	_call_strip = Control.new()
+	_put(board,_call_strip,Rect2(24,110,284,50))
+	_panel(_call_strip,Rect2(92,3,100,18),Color("241833"),Color("241833"),9)
+	_panel(_call_strip,Rect2(113,10,47,4),_mid,_mid,2)
+	_panel(_call_strip,Rect2(170,9,6,6),Color("9ef6c6"),Color("9ef6c6"),3)
+	for i in 4:
+		_panel(_call_strip,Rect2(20+i*6,18-i*3,3,4+i*3),_paper,_paper,1)
+	_panel(_call_strip,Rect2(240,10,23,12),Color("9ef6c6"),_paper,3)
+	_panel(_call_strip,Rect2(263,13,2,6),_paper,_paper,1)
+	_label(_call_strip,Rect2(15,29,254,23),"Alice   /   555-SORT",14,_paper,false,true)
+	_timer = _label(board,Rect2(950,26,182,47),"",16,Color("aafad5"),false,true)
+	_hangup = _button(board,Rect2(59,552,213,40),"End call   [T / Esc]")
+	_hangup.add_theme_stylebox_override("normal",_box(Color("aa3154"),Color("ffafbf"),18))
+	_hangup.pressed.connect(close_shop)
 	var alcove := Arcade.new()
+	_alcove = alcove
 	alcove.kind = kind
 	alcove.gold = _gold
 	alcove.accent = _accent
@@ -257,7 +285,7 @@ func _build() -> void:
 	_label(board,Rect2(28,377,276,48),KEEPERS[kind],21,_gold,true,true)
 	_dialogue = _label(board,Rect2(40,436,255,110),"",18,_paper,false,true)
 	_dialogue.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_label(board,Rect2(30,566,272,32),["MIDNIGHT SWEETS","MOONLIT APOTHECARY","THE TIDE GALLERY","THE BUTTON PARLOUR","THE MOON & MOTH","THE PRIZE VAULT"][kind],14,_accent,false,true)
+	_location = _label(board,Rect2(30,566,272,32),["MIDNIGHT SWEETS","MOONLIT APOTHECARY","THE TIDE GALLERY","THE BUTTON PARLOUR","THE MOON & MOTH","THE PRIZE VAULT"][kind],14,_accent,false,true)
 	var sections: Array = DEPARTMENTS[kind]
 	for i in sections.size():
 		if sections.size()==1:
@@ -271,10 +299,22 @@ func _build() -> void:
 	_put(board,_shelf,Rect2(328,167,798,438))
 
 
+func _process(_delta: float) -> void:
+	if not visible or not _case.visible: return
+	var elapsed := int((Time.get_ticks_msec()-_started)*.001)
+	_timer.text = "Connected     %02d:%02d" % [floori(elapsed/60.),elapsed%60]
+
 func open_shop(at_counter := false) -> void:
 	visible = true
-	_title.text = "Sorting Hotline  555-SORT" if kind==0 and not at_counter else TITLES[kind]
-	_close.text = "Hang up   [T / Esc]" if kind==0 and not at_counter else "Leave   [T / Esc]"
+	for part in [_case,_call_strip,_hangup]: part.visible = not at_counter
+	_location.visible = at_counter
+	_started = Time.get_ticks_msec()
+	_alcove.position = Vector2(26,109) if at_counter else Vector2(61,162)
+	_alcove.scale = Vector2.ONE if at_counter else Vector2(.75,.75)
+	_title.text = TITLES[kind] if at_counter else ("Sorting Hotline  555-SORT" if kind==0 else "On call with "+KEEPERS[kind])
+	_close.visible = at_counter
+	_timer.visible = not at_counter
+	_timer.text = "Connected     00:00"
 	_select(0)
 
 

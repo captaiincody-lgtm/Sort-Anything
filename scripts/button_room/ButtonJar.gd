@@ -142,6 +142,8 @@ func refresh() -> void:
 
 func _process(delta: float) -> void:
 	var active := _focus > 0 or incoming > 0 or _linger > 0
+	if active and _slide<=0.:
+		SoundManager.play_sfx("drawer_slide",randf_range(1.18,1.33),-13.)
 	if active or _slide > 0 or _flash > 0:
 		_focus = maxf(0, _focus - delta)
 		_linger = maxf(0, _linger - delta)

@@ -30,6 +30,11 @@ func _ready() -> void:
 	check(aq.TANK_FLOOR_Y <= -6.5, "Tank floor should be two stories below the gallery")
 	check(aq.ROOM_CEIL_Y >= 13.5, "Ceiling should be raised a story")
 	check(aq.get_node_or_null("Cavern/CoralPillar0") != null, "Missing coral pillar")
+	check(aq.get_node("Cavern/BackCliff").material_override is ShaderMaterial, "Missing depth shading on back cliff")
+	check(aq.find_children("Petal*", "MultiMeshInstance3D", true, false).size() >= 3, "Missing wall coral batches")
+	check(aq._boards.size() == 2, "Missing diving board")
+	for b in aq._boards:
+		check(b["pivot"].find_children("*", "MeshInstance3D", true, false).size() > 0, "Board art must flex with the pivot")
 	# Standing on the catwalk there must be headroom under the raised ceiling ribs.
 	var space := get_world_3d().direct_space_state
 	var q := PhysicsRayQueryParameters3D.create(Vector3(aq.TANK_MAX_X + 0.78, aq.CATWALK_TOP_Y + 0.1, -8.4), Vector3(aq.TANK_MAX_X + 0.78, aq.CATWALK_TOP_Y + 2.4, -8.4))

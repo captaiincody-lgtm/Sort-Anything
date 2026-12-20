@@ -134,7 +134,7 @@ func _ready() -> void:
 		_fish_shader = load(FISH_SHADER_PATH)
 	if ResourceLoader.exists(FISH_MULTI_SHADER_PATH):
 		_fish_multi_shader = load(FISH_MULTI_SHADER_PATH)
-	SoundManager.play_music("hallway")
+	SoundManager.enter_room("aquarium")
 	_setup_environment()
 	_build_grand_mermaid_gallery_hall()
 	_build_giant_back_wall_aquarium_and_ladders()
@@ -492,7 +492,7 @@ func _build_giant_back_wall_aquarium_and_ladders() -> void:
 	var reef := preload("res://scripts/aquarium_room/Grotto.gd").new()
 	reef.name = "ShelfAndPillarReef"
 	add_child(reef)
-	reef.populate_cavern(Rect2(TANK_MIN_X + 0.4, SHELF_BACK_Z + 0.3, tw - 0.8, shelf_d - 0.5), SHELF_Y + 0.01, PILLARS, TANK_FLOOR_Y, [Vector2(TANK_MIN_X + 0.2, -5.6), Vector2(TANK_MAX_X - 0.2, -5.6)])
+	reef.populate_cavern(Rect2(TANK_MIN_X + 0.4, SHELF_BACK_Z + 0.3, tw - 0.8, shelf_d - 0.5), SHELF_Y + 0.01, PILLARS, TANK_FLOOR_Y, cave, [Vector2(TANK_MIN_X + 0.2, -5.6), Vector2(TANK_MAX_X - 0.2, -5.6)])
 	for vent in [
 		Vector3(-4.5, SHELF_Y, -5.3), Vector3(3.6, SHELF_Y, -5.9), Vector3(-1.2, SHELF_Y, -6.2),
 		Vector3(-4.2, TANK_FLOOR_Y + 0.4, -9.2), Vector3(1.6, TANK_FLOOR_Y + 0.4, -8.4),
@@ -508,13 +508,17 @@ func _build_catwalks_boards_and_ladders() -> void:
 	var length := CATWALK_FRONT_Z - back
 	var mid := (CATWALK_FRONT_Z + back) * 0.5
 	var deck_x := TANK_MAX_X + 0.78
+	_gallery.place(self,"soundings",Vector3(0,0,ROOM_NORTH_Z+.074))
 	for side in [-1.0, 1.0]:
 		_make_static_box(Vector3(1.55, 0.16, length), Vector3(side * deck_x, th, mid), _frame_mat)
+		var walk := _gallery.place(self,"landing",Vector3(side*deck_x,CATWALK_TOP_Y,CATWALK_FRONT_Z))
+		walk.scale.x = side
+		walk.scale.z = length/9.9
 		# outer handrail + a front rail with a gap where the ladder comes up
-		_make_static_box(Vector3(0.10, 1.05, length), Vector3(side * (TANK_MAX_X + 1.50), th + 0.6, mid), _gold_mat)
+		_make_collider(Vector3(0.10, 1.05, length), Vector3(side * (TANK_MAX_X + 1.50), th + 0.6, mid))
 		for seg in [Vector2(TANK_MAX_X + 0.02, deck_x - 0.38), Vector2(deck_x + 0.38, TANK_MAX_X + 1.55)]:
-			_make_static_box(Vector3(seg.y - seg.x, 1.05, 0.08), Vector3(side * (seg.x + seg.y) * 0.5, th + 0.6, CATWALK_FRONT_Z + 0.04), _gold_mat)
-		_make_static_box(Vector3(1.55, 1.05, 0.08), Vector3(side * deck_x, th + 0.6, back + 0.04), _gold_mat)
+			_make_collider(Vector3(seg.y - seg.x, 1.05, 0.08), Vector3(side * (seg.x + seg.y) * 0.5, th + 0.6, CATWALK_FRONT_Z + 0.04))
+		_make_collider(Vector3(1.55, 1.05, 0.08), Vector3(side * deck_x, th + 0.6, back + 0.04))
 		# under-deck support struts down to the gallery floor
 		for z in [back + 0.4, mid, CATWALK_FRONT_Z - 0.4]:
 			var strut := MeshInstance3D.new()
@@ -580,34 +584,9 @@ func _build_diving_board(side: float) -> void:
 	pivot.name = "Flex"
 	pivot.position = body.position
 	add_child(pivot)
-	var plank := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(board_len, 0.09, board_w)
-	var board_mat := StandardMaterial3D.new()
-	board_mat.albedo_color = Color(0.20, 0.62, 0.66)
-	board_mat.roughness = 0.45
-	pm.material = board_mat
-	plank.mesh = pm
-	plank.position = cs.position
-	pivot.add_child(plank)
-	var grip := MeshInstance3D.new()
-	var gm := BoxMesh.new()
-	gm.size = Vector3(board_len - 0.5, 0.012, board_w - 0.12)
-	var grip_mat := StandardMaterial3D.new()
-	grip_mat.albedo_color = Color(0.93, 0.80, 0.52)
-	grip_mat.roughness = 0.9
-	gm.material = grip_mat
-	grip.mesh = gm
-	grip.position = Vector3(-side * (board_len * 0.5 + 0.2), 0.05, 0.0)
-	pivot.add_child(grip)
-	# bolted clamp + fulcrum roller on the deck
-	var clamp := MeshInstance3D.new()
-	var cm := BoxMesh.new()
-	cm.size = Vector3(0.36, 0.12, board_w + 0.12)
-	cm.material = _gold_mat
-	clamp.mesh = cm
-	clamp.position = Vector3(anchor_x + side * 0.05, CATWALK_TOP_Y + 0.06, BOARD_Z)
-	add_child(clamp)
+	var plank := _gallery.place(pivot,"spring")
+	plank.scale.x = -side
+	_gallery.place(self,"hinge",Vector3(anchor_x+side*.05,CATWALK_TOP_Y+.07,BOARD_Z))
 	var roller := MeshInstance3D.new()
 	var rm := CylinderMesh.new()
 	rm.top_radius = 0.06
@@ -1399,7 +1378,7 @@ func _open_shop(via_phone: bool = false) -> void:
 	_ui_open = true
 	_player.input_locked = true
 	_player.set_mouse_captured(false)
-	_shop_ui.open_shop()
+	_shop_ui.open_shop(not via_phone)
 
 
 func _notification(what: int) -> void:
@@ -1728,6 +1707,7 @@ func _update_ladders_water_and_drip(delta: float) -> void:
 		_was_in_water = in_water
 		_player.is_underwater = in_water
 		_underwater_tint.visible = in_water
+		SoundManager.tone.dive(in_water,0.)
 		_trigger_water_splash(p, impact_spd, in_water)
 		if in_water and impact_spd > 8.0:
 			SoundManager.play_sfx("dive_splash_big", randf_range(0.92, 1.06), -1.0)
@@ -1745,6 +1725,7 @@ func _update_ladders_water_and_drip(delta: float) -> void:
 	if in_water:
 		# The cave gets darker and bluer the deeper she swims.
 		var deep := clampf((SHELF_Y - _player.camera.global_position.y) / (SHELF_Y - TANK_FLOOR_Y), 0.0, 1.0)
+		SoundManager.tone.dive(true,deep)
 		_underwater_tint.color = Color(0.06, 0.44, 0.68, 0.22).lerp(Color(0.015, 0.10, 0.26, 0.48), deep)
 	if in_water and in_water == _was_in_water:
 		_bubble_sfx_cd -= delta
