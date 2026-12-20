@@ -56,6 +56,10 @@ tea = '8a4a22'
 
 class Parlour(Shop):
     def ship(self, name):
+        if bpy.app.version < (4, 2, 0):
+            # The older glTF exporter uses export_colors instead of export_vertex_color.
+            kit.OUT = OUT
+            return super().ship(name)
         me = bpy.data.meshes.new(name)
         me.from_pydata(self.verts, [], self.faces)
         me.update()
@@ -780,26 +784,65 @@ def mantel_things():
     send('mantel_things')
 
 
+def cheshire_frame():
+    # Wall-mounted. The picture rail projects 60 mm, so the backing extends
+    # from the wall to 65 mm and the entire painting sits in front of it.
+    m.box(0, 0, .033, .682, .882, .064, walnut)
+    m.frame(0, 0, .068, .70, .90, .042, .061, brass)
+    m.frame(0, 0, .088, .688, .888, .015, .038, gold)
+    m.frame(0, 0, .095, .661, .861, .006, .009, 'ffe397')
+    m.frame(0, 0, .084, .603, .803, .014, .018, '794039')
+    m.frame(0, 0, .091, .586, .786, .008, .009, gold)
+    for s in S:
+        for t in S:
+            m.oval(.321*s, .421*t, .101, .022, .022, '964443', 12, .009)
+            m.star(.321*s, .421*t, .103, .018, 'ffe7a1')
+
+    m.box(0, 0, .068, .595, .795, .008, '20122e')
+    # The last faint stripes of a cat disappearing into the dark.
+    for j in range(7):
+        y = (j - 3) * .099
+        m.poly([(-.271, y+.018), (0, y-.004), (.271, y+.018),
+                (.271, y-.012), (0, y-.036), (-.271, y-.012)], .073, '36204b')
+    for s in S:
+        for x, y, r in [(.213, .269, .026), (.12, -.26, .016), (.222, -.185, .011)]:
+            m.star(s*x, y, .074, r, '995c9e')
+        x = s * .119
+        m.oval(x, .129, .075, .082, .058, '120e21', 24)
+        m.oval(x, .126, .076, .070, .047, 'fa923c', 24)
+        m.oval(x, .121, .077, .063, .039, 'ffdc59', 24)
+        m.oval(x, .124, .078, .018, .043, '190e23', 14)
+        m.oval(x-.017, .143, .079, .010, .011, cream, 10)
+        for j in range(2):
+            y = .034 - .023*j
+            m.poly([(s*.11, y), (s*.251, y+.035-.028*j), (s*.135, y-.007)], .075, 'b474bb')
+    m.poly([(-.032, .051), (.032, .051), (0, .022)], .076, 'f394b6')
+
+    # Both edges run from left to right. Tile the crescent in narrow quads
+    # so the exporter never has to triangulate a concave or crossing outline.
+    def edge(u, depth):
+        return (.229*u, .009 - depth*(1-u*u))
+
+    for j in range(32):
+        a, b = -1 + j/16, -1 + (j+1)/16
+        points = [edge(a, .072), edge(b, .072)]
+        if b < 1:
+            points.append(edge(b, .183))
+        if a > -1:
+            points.append(edge(a, .183))
+        m.poly(points, .076, 'fa91bb')
+    for j in range(12):
+        a, b = (j-6)*.15+.008, (j-5)*.15-.008
+        m.poly([edge(a, .086), edge(b, .086), edge(b*.96, .168),
+                edge(a*.96, .168)], .077, 'fff3df')
+    send('frame_cheshire')
+
+
 def frames():
     def gilt(w, h):
         m.frame(0, 0, 0, w, h, .05, .07, gold)
         m.frame(0, 0, .02, w - .12, h - .12, .02, .02, brass)
-    # The Cheshire grin
-    w, h = .7, .9
-    gilt(w, h)
-    m.box(0, 0, -.005, w - .1, h - .1, .01, '2b1b3d')
-    for k in range(7):  # faint stripes of a cat that is no longer there
-        m.box(0, -.3 + k * .1, .002, w - .2, .03, .002, '3d2856')
-    pts = [(cos(t) * .22, -.04 - sin(t) * .09) for t in [pi + i * pi / 16 for i in range(17)]]
-    pts += [(cos(t) * .2, -.07 - sin(t) * .04) for t in [i * pi / 16 for i in range(17)]][::-1]
-    m.poly(pts, .006, 'f4a7d0')
-    for i in range(9):  # teeth
-        x = -.16 + i * .04
-        m.poly([(x - .016, -.08), (x + .016, -.08), (x, -.13 + .015 * abs(i - 4) / 4)], .01, white)
-    for s in S:  # eyes
-        m.oval(s * .12, .14, .01, .06, .035, 'ffd23a', 14, .002)
-        m.oval(s * .12, .14, .014, .012, .03, ink, 8, .002)
-    send('frame_cheshire')
+    cheshire_frame()
     # A flamingo print
     w, h = .5, .64
     gilt(w, h)
@@ -1061,6 +1104,8 @@ def side_table():
 
 if __name__ == '__main__':
     which = sys.argv[1:] or ['all']
+    if 'cheshire_frame' in which:
+        cheshire_frame()
     for fn in [rocking_chair, grandma_body, grandma_head, grandma_arm, rabbit_body, rabbit_head,
                sewing_table, notions_wall, dress_form, hutch, jar_caps, tea_table, tea_things, chairs,
                top_hat, cake_and_bottle, sofa, card_plush, fireplace, mantel_things, frames,

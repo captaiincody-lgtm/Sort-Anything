@@ -1307,7 +1307,6 @@ func _ensure_title_camera() -> void:
 	_title_cam.fov = 60.0
 	_title_cam.near = 0.04
 	_title_cam.far = 140.0
-	_title_cam.cull_mask = 1 | 2 | 4 # Sees world/body (Layer 1), Alice's head (Layer 2) & East mirror wall (Layer 3)!
 	add_child(_title_cam)
 
 
@@ -1336,6 +1335,7 @@ func _enter_title_mode() -> void:
 	_player.head.rotation = Vector3(-0.04, 0.0, 0.0)
 
 	_ensure_title_camera()
+	_title_cam.cull_mask = _player.camera.cull_mask | 2
 	_title_cam.global_position = TITLE_CAM_BASE
 	_title_cam.look_at(TITLE_CAM_LOOK, Vector3.UP)
 	_title_cam.fov = 60.0
@@ -1370,6 +1370,10 @@ func _swoop_title_cam_to_alice_pov() -> void:
 		var p2 := mid_pos.lerp(end_pos, s)
 		_title_cam.global_position = p1.lerp(p2, s)
 		_title_cam.global_transform.basis = Basis(start_q.slerp(end_q, s)).orthonormalized()
+		# Alice has left the frame by mid-arc. Exclude her head and hair before
+		# entering the first-person pose. The mirror keeps its own layer mask.
+		if s >= 0.55:
+			_title_cam.cull_mask = _player.camera.cull_mask
 		_title_cam.fov = lerpf(start_fov, end_fov, s)
 		await get_tree().process_frame
 

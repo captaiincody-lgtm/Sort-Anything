@@ -13,7 +13,7 @@ func _ready() -> void:
 		get_tree().quit(2)
 		return
 	var count := 0
-	for shop in [UpgradeShopUI.new(), PotionShopUI.new(), AquariumShopUI.new()]:
+	for shop in [UpgradeShopUI.new(), PotionShopUI.new(), AquariumShopUI.new(), ButtonShopUI.new()]:
 		add_child(shop)
 		shop.open_shop(true)
 		for i in shop.DEPARTMENTS[shop.kind].size():
@@ -21,6 +21,7 @@ func _ready() -> void:
 			GameState.sugar_coins = 0
 			GameState.potion_crystals = 0
 			GameState.aquarium_doubloons = 0
+			GameState.button_thimbles = 0
 			shop.refresh()
 			await get_tree().process_frame
 			for id in shop._cards:
@@ -37,6 +38,7 @@ func _ready() -> void:
 			GameState.sugar_coins = 200000
 			GameState.potion_crystals = 200000
 			GameState.aquarium_doubloons = 200000
+			GameState.button_thimbles = 200000
 			shop.refresh()
 			for id in shop._cards:
 				count += 1
@@ -66,7 +68,7 @@ func _ready() -> void:
 		shop.queue_free()
 		await get_tree().process_frame
 	await get_tree().create_timer(.5).timeout
-	check(count==30,"Check inventory size")
+	check(count==35,"Check inventory size")
 	if FileAccess.file_exists(GameState.SAVE_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.SAVE_PATH))
 	print(count," items tested, ",failures," failures")

@@ -2,16 +2,29 @@ class_name Parlour
 extends Node3D
 
 ## Grandma White's parlour: walls, floor, rugs, furniture and all the Wonderland bits.
-## Pieces are vertex-painted GLBs from art_pipeline/parlour.py. Colliders are simple boxes.
+## Pieces are vertex-painted GLBs from art_pipeline/parlour.py and notions.py. Colliders are simple boxes.
 
 const HALF_X := 7.0
 const HALF_Z := 6.5
 const CEIL := 3.4
 const TABLE_POS := Vector3(0.0, 0.0, 0.6)
 const TABLE_Y := 0.748
+# Local X, Z, clearance. Match the service in art_pipeline/keepsakes.py.
+const PLACE_SETTINGS := [
+	Vector3(-1.293, 0.349, 0.103), Vector3(-0.48, 0.344, 0.103),
+	Vector3(0.144, 0.368, 0.103), Vector3(1.195, 0.346, 0.103),
+	Vector3(-1.346, -0.35, 0.103), Vector3(-0.77, -0.36, 0.103),
+	Vector3(-0.08, -0.36, 0.103), Vector3(0.585, -0.35, 0.103), Vector3(1.328, -0.32, 0.103),
+	Vector3(-1.068, 0.024, 0.186), Vector3(1.041, -0.064, 0.19),
+	Vector3(-0.401, -0.047, 0.194), Vector3(0.637, -0.044, 0.146),
+	Vector3(-0.746, -0.06, 0.105), Vector3(-0.082, 0.322, 0.108),
+	Vector3(0.62, 0.36, 0.232), Vector3(-0.85, 0.34, 0.125), Vector3(0.2, -0.08, 0.218)
+]
 const HUTCH_POS := Vector3(0.0, 0.0, -6.24)
-const GRANDMA_POS := Vector3(-6.2, 0.0, -0.6)
-const SEWING_TABLE_POS := Vector3(-5.3, 0.0, -0.6)
+const GRANDMA_POS := Vector3(-9.65, 0.0, -0.6)
+const ENTRY := Vector3(-HALF_X, 0, GRANDMA_POS.z)
+const SHOP_HALF := 1.67
+const SEWING_TABLE_POS := Vector3(-5.21, 0.0, 1.52)
 const FIRE_POS := Vector3(6.8, 0.0, 0.0)
 
 static var _paint: ShaderMaterial
@@ -22,6 +35,7 @@ var cake: StaticBody3D
 var bottle: StaticBody3D
 var exit_door: StaticBody3D
 var fire_light: OmniLight3D
+var flame_tips: Node3D
 var pendulum: Node3D
 var dormouse: Node3D
 var hutch_label: Label3D
@@ -131,6 +145,52 @@ func _seat(at: Vector3, yaw_deg: float, seat: Vector3, back_h: float) -> void:
 	solid(Vector3(seat.x, back_h, 0.2), at + back + Vector3(0, back_h * 0.5, 0), yaw_deg)
 
 
+# Split only the visible wall. The collision slab stays continuous across the glass.
+func _wall_panel(size: Vector3, at: Vector3, window := false) -> void:
+	var lower := 0.66 if window else 1.0
+	var upper := 2.24 if window else 1.0
+	_slab(size + Vector3.UP * lower, at + Vector3.UP * lower * 0.5, finish(1))
+	_slab(size + Vector3.UP * (CEIL - upper), at + Vector3.UP * (CEIL + upper) * 0.5, finish(0))
+	var inward := Vector3(-signf(at.x), 0, 0) if size.x < size.z else Vector3(0, 0, -signf(at.z))
+	inward *= 0.03
+	for trim in [[1.0, 0.06, Color("683346")], [2.35, 0.04, Color("c99559")], [CEIL - 0.06, 0.12, Color("783746")]]:
+		if window and trim[0] < 2.0: continue
+		var tm := StandardMaterial3D.new()
+		tm.albedo_color = trim[2]
+		tm.roughness = 0.6
+		var profile := Vector3(size.x, trim[1], size.z) + inward.abs() * 2.0
+		_slab(profile, at + inward + Vector3.UP * float(trim[0]), tm)
+
+
+func _wall(size: Vector3, at: Vector3, windows: Array) -> void:
+	solid(size + Vector3.UP * CEIL, at + Vector3.UP * CEIL * 0.5)
+	var axis := Vector3.RIGHT if size.x > size.z else Vector3.BACK
+	var normal := Vector3(-axis.z, 0, axis.x)
+	if normal.dot(at) > 0: normal = -normal
+	var base := at - axis * at.dot(axis)
+	var width := size.dot(axis)
+	var start := at.dot(axis) - width * 0.5
+	var end := start + width
+	for center in windows:
+		var left := float(center) - 0.62
+		_wall_panel(normal.abs() * 0.2 + axis * (left - start), base + axis * (left + start) * 0.5)
+		var middle := base + axis * float(center)
+		_wall_panel(normal.abs() * 0.2 + axis * 1.24, middle, true)
+		var origin := middle + normal * 0.12
+		var yaw := rad_to_deg(atan2(normal.x, normal.z))
+		put("taffeta_window", origin, yaw)
+		var garden := put("queen_garden", origin, yaw)
+		# The west window shares its outside corner with the walk-in shop.
+		if normal.x > 0.5:
+			garden.scale.x = 0.65
+		var daylight := paint().duplicate() as ShaderMaterial
+		daylight.set_shader_parameter("glow", 0.71)
+		for mesh in garden.find_children("*", "MeshInstance3D", true, false):
+			(mesh as MeshInstance3D).material_override = daylight
+		start = left + 1.24
+	_wall_panel(normal.abs() * 0.2 + axis * (end - start), base + axis * (end + start) * 0.5)
+
+
 func _architecture() -> void:
 	var w := HALF_X * 2.0
 	var d := HALF_Z * 2.0
@@ -141,25 +201,25 @@ func _architecture() -> void:
 	solid(Vector3(w + 0.4, 0.2, d + 0.4), Vector3(0, CEIL + 0.1, 0))
 	_slab(Vector3(w + 0.4, 0.2, d + 0.4), Vector3(0, CEIL + 0.1, 0), finish(3))
 	# walls: wainscot below, wallpaper above, picture rail & crown moulding
-	for spec in [[Vector3(w, 0, 0.2), Vector3(0, 0, -HALF_Z - 0.1)], [Vector3(w, 0, 0.2), Vector3(0, 0, HALF_Z + 0.1)],
-			[Vector3(0.2, 0, d), Vector3(-HALF_X - 0.1, 0, 0)], [Vector3(0.2, 0, d), Vector3(HALF_X + 0.1, 0, 0)]]:
-		var sz: Vector3 = spec[0]
-		var at: Vector3 = spec[1]
-		solid(Vector3(maxf(sz.x, 0.2), CEIL, maxf(sz.z, 0.2)), at + Vector3(0, CEIL * 0.5, 0))
-		_slab(Vector3(maxf(sz.x, 0.2), 1.0, maxf(sz.z, 0.2)), at + Vector3(0, 0.5, 0), finish(1))
-		_slab(Vector3(maxf(sz.x, 0.2), CEIL - 1.0, maxf(sz.z, 0.2)), at + Vector3(0, 1.0 + (CEIL - 1.0) * 0.5, 0), finish(0))
-		var inward := -at.normalized() * 0.03
-		for trim in [[1.0, 0.06, Color("8a5a3a")], [2.35, 0.04, Color("c99559")], [CEIL - 0.06, 0.12, Color("fff3dc")]]:
-			var tm := StandardMaterial3D.new()
-			tm.albedo_color = trim[2]
-			tm.roughness = 0.6
-			_slab(Vector3(maxf(sz.x, 0.26), float(trim[1]), maxf(sz.z, 0.26)), at + inward + Vector3(0, float(trim[0]), 0), tm)
+	var north := ENTRY.z - SHOP_HALF
+	var south := ENTRY.z + SHOP_HALF
+	_wall(Vector3(w, 0, 0.2), Vector3(0, 0, -HALF_Z - 0.1), [-4.8, 4.8])
+	_wall(Vector3(w, 0, 0.2), Vector3(0, 0, HALF_Z + 0.1), [])
+	_wall(Vector3(0.2, 0, HALF_Z + north), Vector3(-HALF_X - 0.1, 0, (north - HALF_Z) * 0.5), [-4.0])
+	_wall(Vector3(0.2, 0, HALF_Z - south), Vector3(-HALF_X - 0.1, 0, (south + HALF_Z) * 0.5), [])
+	_wall(Vector3(0.2, 0, d), Vector3(HALF_X + 0.1, 0, 0), [-4.2])
 	# ceiling beams
 	var beam := StandardMaterial3D.new()
-	beam.albedo_color = Color("6a4130")
+	beam.albedo_color = Color("51283b")
 	beam.roughness = 0.7
 	for x in [-4.6, -1.6, 1.6, 4.6]:
 		_slab(Vector3(0.22, 0.18, d), Vector3(x, CEIL - 0.09, 0), beam)
+		for z in [-6.29, 6.29]:
+			put("button_garland", Vector3(x, 3.232, z), 180 if z > 0 else 0)
+	for z in [-4.82, 4.82, 1.61, -1.61]:
+		put("button_garland", Vector3(6.79, 3.232, z), -90)
+		if absf(z) > 4:
+			put("button_garland", Vector3(-6.79, 3.232, z), 90)
 	# rugs
 	_rug(Vector2(5.4, 3.4), Vector3(TABLE_POS.x, 0.004, TABLE_POS.z), 4)
 	_rug(Vector2(3.0, 3.0), Vector3(-5.6, 0.005, -0.6), 5)
@@ -178,53 +238,24 @@ func _architecture() -> void:
 	exit_door.add_child(dcol)
 	DoorDesign.mount(exit_door, "button_tin", "BACK TO THE HALLWAY", "", Color(1.0, 0.45, 0.68))
 	add_child(exit_door)
-	# windows (glass glows with late-afternoon light)
-	for spec in [[Vector3(-4.8, 0, -HALF_Z + 0.02), 0.0], [Vector3(4.8, 0, -HALF_Z + 0.02), 0.0], [Vector3(-HALF_X + 0.02, 0, -4.0), 90.0], [Vector3(HALF_X - 0.02, 0, -4.2), -90.0]]:
-		var win := put("window", spec[0], spec[1])
-		var glass := MeshInstance3D.new()
-		var qm := QuadMesh.new()
-		qm.size = Vector2(1.18, 1.48)
-		glass.material_override = _sky_glass()
-		glass.mesh = qm
-		glass.position = Vector3(0, 1.45, -0.012)
-		glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		win.add_child(glass)
-
-
-static var _sky: StandardMaterial3D
-
-
-static func _sky_glass() -> StandardMaterial3D:
-	## Late-afternoon garden through the panes: sky, a warm horizon, the hedge-maze green below.
-	if _sky == null:
-		var g := Gradient.new()
-		g.offsets = PackedFloat32Array([0.0, 0.45, 0.62, 0.66, 1.0])
-		g.colors = PackedColorArray([Color("9fd0f2"), Color("ffe1c4"), Color("ffc9a8"), Color("6f9e5c"), Color("4f7f45")])
-		var tex := GradientTexture2D.new()
-		tex.gradient = g
-		tex.fill_from = Vector2(0, 0)
-		tex.fill_to = Vector2(0, 1)
-		tex.width = 4
-		tex.height = 64
-		_sky = StandardMaterial3D.new()
-		_sky.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_sky.albedo_texture = tex
-	return _sky
 
 
 func _hutch() -> void:
 	put("hutch", HUTCH_POS)
-	# back, sides, base and crown only: the jars in the cubbies have their own colliders
+	# back, sides, base and crown only: the drawers have their own colliders
 	solid(Vector3(2.7, 2.5, 0.12), HUTCH_POS + Vector3(0, 1.25, -0.2))
 	for sx in [-1.0, 1.0]:
 		solid(Vector3(0.08, 2.5, 0.5), HUTCH_POS + Vector3(sx * 1.31, 1.25, -0.02))
 	solid(Vector3(2.7, 0.17, 0.5), HUTCH_POS + Vector3(0, 0.085, -0.02))
 	solid(Vector3(2.7, 0.3, 0.5), HUTCH_POS + Vector3(0, 2.45, -0.02))
-	hutch_label = _text("Grandma's Buttons", HUTCH_POS + Vector3(0, 2.68, 0.3), 0.0, 44, Color("7a1e3a"))
+	put("haberdashery_trim", HUTCH_POS)
+	hutch_label = _text("Grandma's Buttons", HUTCH_POS + Vector3(0, 2.68, 0.388), 0.0, 64, Color("fff1c5"))
+	hutch_label.pixel_size = 0.00185
 	jar_slots.clear()
 	for r in 5:
 		for c in 5:
 			jar_slots.append(Transform3D(Basis(), HUTCH_POS + Vector3((c - 2) * 0.5, 0.18 + r * 0.44 + 0.016, 0.02)))
+	put("parlour_dial", Vector3(-2.15, 0, -6.28))
 	put("grandfather_clock", Vector3(-2.15, 0, -6.28))
 	solid(Vector3(0.6, 2.3, 0.4), Vector3(-2.15, 1.15, -6.28), 0.0, "parlour_clock")
 	pendulum = put("clock_pendulum", Vector3(-2.15, 1.45, -6.1))
@@ -232,18 +263,27 @@ func _hutch() -> void:
 	solid(Vector3(1.05, 1.95, 0.36), Vector3(2.3, 0.97, -6.3))
 
 
+static func tea_clear(point: Vector2, radius: float) -> bool:
+	var local := point - Vector2(TABLE_POS.x, TABLE_POS.z)
+	for place in PLACE_SETTINGS:
+		if local.distance_squared_to(Vector2(place.x, place.y)) < (place.z + radius) * (place.z + radius):
+			return false
+	return true
+
+
 func _tea_party() -> void:
 	var t := TABLE_POS
 	put("tea_table", t)
+	put("tea_edging", t)
 	solid(Vector3(3.3, 0.76, 1.05), t + Vector3(0, 0.38, 0), 0.0, "tea_table")
-	put("tea_things", t)
-	dormouse = put("dormouse_pot", t + Vector3(0.2, TABLE_Y, -0.08), 40.0)
+	put("high_tea", t)
+	dormouse = put("sleepy_tea", t + Vector3(0.2, TABLE_Y, -0.08), 40.0)
 	var dm := solid(Vector3(0.3, 0.3, 0.3), t + Vector3(0.2, TABLE_Y + 0.15, -0.08), 0.0, "dormouse")
 	dm.collision_layer = 4
 	# chairs (mismatched, of course)
-	put("chair_c", t + Vector3(-2.05, 0, 0), 90.0)
-	put("top_hat", t + Vector3(-2.02, 0.56, 0), 70.0)
-	_text("In this style\n10/6", t + Vector3(-1.94, 0.63, 0.095), 70.0, 16, Color("3a1d2b"))
+	put("tufted_high_back", t + Vector3(-2.05, 0, 0), 90.0)
+	put("top_hat", t + Vector3(-2.02, 0.57, 0), 70.0)
+	_text("In this style\n10/6", t + Vector3(-1.94, 0.64, 0.095), 70.0, 16, Color("3a1d2b"))
 	var hat := solid(Vector3(0.3, 0.3, 0.3), t + Vector3(-2.02, 0.7, 0), 0.0, "top_hat")
 	hat.collision_layer = 4
 	_seat(t + Vector3(-2.05, 0, 0), 90.0, Vector3(0.8, 0.55, 0.75), 1.3)
@@ -266,8 +306,8 @@ func _tea_party() -> void:
 	ccs.shape = cbox
 	ccs.position.y = 0.1
 	cake.add_child(ccs)
-	cake.add_child(piece("cake_slice"))
-	var eat := _text("EAT ME", Vector3(0, 0.17, 0.004), 0.0, 18, Color("a3274d"), cake)
+	cake.add_child(piece("currant_slice"))
+	var eat := _text("EAT ME", Vector3(-0.025, 0.198, 0.008), 0.0, 29, Color("a3274d"), cake)
 	eat.pixel_size = 0.0009
 	add_child(cake)
 	bottle = StaticBody3D.new()
@@ -282,8 +322,8 @@ func _tea_party() -> void:
 	bcs.shape = bbox
 	bcs.position.y = 0.11
 	bottle.add_child(bcs)
-	bottle.add_child(piece("drink_me"))
-	var drink := _text("DRINK\nME", Vector3(0.03, 0.085, 0.055), 0.0, 14, Color("3a1d2b"), bottle)
+	bottle.add_child(piece("cordial"))
+	var drink := _text("DRINK\nME", Vector3(0.03, 0.092, 0.079), 0.0, 22, Color("3a1d2b"), bottle)
 	drink.pixel_size = 0.0008
 	add_child(bottle)
 	# a teacup chandelier over the table
@@ -298,42 +338,60 @@ func _tea_party() -> void:
 
 
 func _grandma_corner() -> void:
-	put("notions_wall", Vector3(-HALF_X + 0.02, 0, GRANDMA_POS.z), 90.0)
-	_text("Grandma White's\nNotions", Vector3(-HALF_X + 0.07, 2.26, GRANDMA_POS.z), 90.0, 26, Color("7a1e3a"))
-	put("sewing_table", SEWING_TABLE_POS)
-	var counter := solid(Vector3(0.88, 0.745, 0.88), SEWING_TABLE_POS + Vector3(0, 0.3725, 0), 0.0, "grandma_shop")
-	counter.collision_layer = 1 | 4
+	for id in ["notions_arch", "notions_atelier", "notions_counter"]:
+		put(id, ENTRY, 90)
+	var sign_label := _text("Grandma White's Notions", ENTRY + Vector3(0.6, 2.947, 0), 90, 66, Color("fff3cd"))
+	sign_label.pixel_size = 0.0022
+	var lintel := Vector3(0.2, 0.4, SHOP_HALF * 2)
+	solid(lintel, ENTRY + Vector3(-0.1, 3.2, 0))
+	_slab(lintel, ENTRY + Vector3(-0.1, 3.2, 0), finish(0))
+	solid(Vector3(3.52, 0.2, 3.4), ENTRY + Vector3(-1.94, -0.1, 0)).set_meta("footstep_surface", "wood")
+	solid(Vector3(3.7, 0.18, 3.4), ENTRY + Vector3(-1.85, 3.05, 0))
+	for side in [-1, 1]:
+		solid(Vector3(3.7, 3, 0.25), ENTRY + Vector3(-1.85, 1.5, side * 1.7))
+		solid(Vector3(0.81, 3, 0.7), ENTRY + Vector3(0.08, 1.5, side * 1.69))
+	# The low wing must leave a clear ray to the rabbit.
+	solid(Vector3(0.76, 1, 2.14), ENTRY + Vector3(-2.22, 0.5, -0.5), 0, "grandma_shop")
+	solid(Vector3(0.76, 0.748, 1), ENTRY + Vector3(-2.22, 0.374, 1.07), 0, "grandma_shop")
+	solid(Vector3(0.52, 2.31, 3.2), ENTRY + Vector3(-2.73, 1.155, 0), 0, "grandma_shop")
 	grandma = GrandmaWhite.new()
 	grandma.position = GRANDMA_POS
 	grandma.rotation_degrees.y = 90.0
 	add_child(grandma)
-	grandma.build(self, SEWING_TABLE_POS + Vector3(0.12, 0.748, 0.16))
-	solid(Vector3(0.8, 1.3, 0.7), GRANDMA_POS + Vector3(0, 0.65, 0), 0.0, "grandma_shop")
-	put("dress_form", Vector3(-6.3, 0, -2.5), 60.0)
-	solid(Vector3(0.6, 1.7, 0.6), Vector3(-6.3, 0.85, -2.5))
-	put("floor_lamp", Vector3(-6.45, 0, 0.9))
-	solid(Vector3(0.5, 1.7, 0.5), Vector3(-6.45, 0.85, 0.9))
+	grandma.build(self, ENTRY + Vector3(-2.074, 0.748, 0.97))
+	put("sewing_table", SEWING_TABLE_POS)
+	solid(Vector3(0.88, 0.745, 0.88), SEWING_TABLE_POS + Vector3(0, 0.3725, 0))
+	put("dress_form", Vector3(-6.3, 0, -2.917), 60.0)
+	solid(Vector3(0.6, 1.7, 0.6), Vector3(-6.3, 0.85, -2.917))
+	put("floor_lamp", Vector3(-6.45, 0, 1.82))
+	solid(Vector3(0.5, 1.7, 0.5), Vector3(-6.45, 0.85, 1.82))
 	put("sampler", Vector3(-HALF_X + 0.04, 1.7, 2.4), 90.0)
-	_text("We're all\nmad here", Vector3(-HALF_X + 0.06, 1.72, 2.4), 90.0, 22, Color("a3274d"))
-	put("frame_flamingo", Vector3(-HALF_X + 0.04, 1.75, -2.5), 90.0)
+	_text("We're all\nmad here", Vector3(-HALF_X + 0.06, 1.72, 2.4), 90.0, 45, Color("a3274d"))
+	put("frame_flamingo", Vector3(-HALF_X + 0.04, 2.004, -2.975), 90.0)
 
 
 func _sitting_room() -> void:
 	put("fireplace", FIRE_POS, -90.0)
+	put("notions_hearth", FIRE_POS, -90.0)
+	flame_tips = put("teacup_flames", FIRE_POS, -90.0)
+	var ember := paint().duplicate() as ShaderMaterial
+	ember.set_shader_parameter("glow", 1.65)
+	for mesh in flame_tips.find_children("*", "MeshInstance3D", true, false):
+		(mesh as MeshInstance3D).material_override = ember
 	solid(Vector3(0.45, 1.3, 2.1), FIRE_POS + Vector3(0.0, 0.65, 0))
 	put("mantel_things", FIRE_POS + Vector3(-0.02, 1.25, 0), -90.0)
-	put("frame_cheshire", Vector3(HALF_X - 0.04, 2.25, 0.0), -90.0)
-	var grin := solid(Vector3(0.1, 0.9, 0.7), Vector3(HALF_X - 0.06, 2.25, 0.0), 0.0, "cheshire_painting")
+	var portrait := put("frame_cheshire", Vector3(HALF_X, 2.25, 0.0), -90.0)
+	var grin := solid(Vector3(0.1, 0.9, 0.7), portrait.position + Vector3.LEFT * 0.05, 0.0, "cheshire_painting")
 	grin.collision_layer = 4
 	for side in [-1.0, 1.0]:
-		put("armchair", Vector3(5.2, 0, side * 1.75), -90.0 - side * 35.0)
+		put("tufted_fireside", Vector3(5.2, 0, side * 1.75), -90.0 - side * 35.0)
 		_seat(Vector3(5.2, 0, side * 1.75), -90.0 - side * 35.0, Vector3(0.86, 0.55, 0.8), 1.25)
 	put("flamingo_lamp", Vector3(6.4, 0, -2.75), -120.0)
 	solid(Vector3(0.45, 1.4, 0.45), Vector3(6.4, 0.7, -2.75))
-	put("sofa", Vector3(-3.6, 0, 6.0), 180.0)
+	put("tufted_settee", Vector3(-3.6, 0, 6.0), 180.0)
 	_seat(Vector3(-3.6, 0, 6.0), 180.0, Vector3(2.1, 0.56, 0.85), 1.15)
-	var plush := put("card_plush", Vector3(-3.15, 0.56, 5.92), 196.0)
-	var pb := solid(Vector3(0.36, 0.45, 0.2), Vector3(-3.15, 0.78, 5.92), 0.0, "card_plush")
+	var plush := put("heart_puppet", Vector3(-3.15, 0.582, 5.92), 196.0)
+	var pb := solid(Vector3(0.36, 0.45, 0.2), Vector3(-3.15, 0.811, 5.92), 0.0, "card_plush")
 	pb.collision_layer = 4
 	plush.rotation_degrees.x = -8.0
 	put("side_table", Vector3(-5.15, 0, 6.0))
@@ -348,13 +406,13 @@ func _wonderland() -> void:
 	put("hedgehog", Vector3(-0.85, 0, 5.9), 30.0)
 	put("coat_rack", Vector3(1.3, 0, 6.15), 200.0)
 	solid(Vector3(0.45, 1.8, 0.45), Vector3(1.3, 0.9, 6.15))
-	put("tiny_door", Vector3(4.6, 0, HALF_Z - 0.01), 180.0)
-	var td := solid(Vector3(0.5, 0.7, 0.1), Vector3(4.6, 0.35, HALF_Z - 0.04), 0.0, "tiny_door")
+	put("thimble_door", Vector3(4.6, 0, HALF_Z - 0.01), 180.0)
+	var td := solid(Vector3(0.6, 0.8, 0.17), Vector3(4.6, 0.4, HALF_Z - 0.085), 0.0, "tiny_door")
 	td.collision_layer = 1 | 4
-	put("rose_stand", Vector3(6.35, 0, 4.4), -140.0)
+	put("half_painted", Vector3(6.35, 0, 4.4), -140.0)
 	solid(Vector3(0.45, 1.2, 0.45), Vector3(6.35, 0.6, 4.4), 0.0, "roses")
-	put("mushroom_stool", Vector3(3.6, 0, 5.6), -20.0)
-	solid(Vector3(0.55, 0.45, 0.55), Vector3(3.6, 0.22, 5.6), 0.0, "caterpillar")
+	put("spotted_stool", Vector3(3.6, 0, 5.6), 176.0)
+	solid(Vector3(0.55, 0.61, 0.55), Vector3(3.6, 0.305, 5.6), 0.0, "caterpillar")
 
 
 func _lights() -> void:
@@ -368,7 +426,7 @@ func _lights() -> void:
 	var chand := OmniLight3D.new()
 	chand.position = Vector3(TABLE_POS.x, CEIL - 0.95, TABLE_POS.z)
 	chand.light_color = Color(1.0, 0.85, 0.62)
-	chand.light_energy = 1.6
+	chand.light_energy = 1.18
 	chand.omni_range = 7.5
 	chand.shadow_enabled = true
 	add_child(chand)
@@ -378,7 +436,8 @@ func _lights() -> void:
 	fire_light.light_energy = 1.6
 	fire_light.omni_range = 5.0
 	add_child(fire_light)
-	for spec in [[Vector3(-6.45, 1.45, 0.9), 1.0], [Vector3(-1.95, 1.45, 6.15), 0.8], [Vector3(6.4, 1.3, -2.75), 0.9], [Vector3(0, 2.2, -5.4), 0.8]]:
+	for spec in [[Vector3(-8.39, 2.16, -0.56), 1.24], [Vector3(-5.62, 2.32, -0.6), 0.69],
+			[Vector3(-6.45, 1.45, 1.82), 0.52], [Vector3(-1.95, 1.45, 6.15), 0.8], [Vector3(6.4, 1.3, -2.75), 0.9], [Vector3(0, 2.2, -5.1), 0.57]]:
 		var l := OmniLight3D.new()
 		l.position = spec[0]
 		l.light_color = Color(1.0, 0.78, 0.62)
@@ -387,8 +446,8 @@ func _lights() -> void:
 		add_child(l)
 	# flames in the hearth
 	var flames := CPUParticles3D.new()
-	flames.position = FIRE_POS + Vector3(-0.1, 0.18, 0)
-	flames.amount = 26
+	flames.position = FIRE_POS + Vector3(-0.26, 0.24, 0)
+	flames.amount = 21
 	flames.lifetime = 0.8
 	flames.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	flames.emission_box_extents = Vector3(0.08, 0.02, 0.28)
@@ -400,10 +459,12 @@ func _lights() -> void:
 	flames.scale_amount_min = 0.6
 	flames.scale_amount_max = 1.2
 	var sm := SphereMesh.new()
-	sm.radius = 0.05
-	sm.height = 0.12
+	sm.radius = 0.012
+	sm.height = 0.052
 	var fm := StandardMaterial3D.new()
 	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.vertex_color_use_as_albedo = true
+	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	fm.albedo_color = Color(1.0, 0.6, 0.2)
 	fm.emission_enabled = true
 	fm.emission = Color(1.0, 0.5, 0.15)
@@ -421,6 +482,7 @@ func _process(delta: float) -> void:
 	if pendulum:
 		pendulum.rotation.z = 0.22 * sin(_clock * PI * 0.9)
 	if fire_light:
-		fire_light.light_energy = 1.45 + 0.25 * sin(_clock * 11.0) * sin(_clock * 4.3)
+		flame_tips.scale.y = 1.0 + 0.09 * sin(_clock * 8.0) + 0.05 * sin(_clock * 13.0)
+		fire_light.light_energy = 1.17 + 0.25 * sin(_clock * 11.0) * sin(_clock * 4.3)
 	if dormouse:
 		dormouse.scale = Vector3(1.0, 1.0 + 0.02 * sin(_clock * 1.6), 1.0)

@@ -219,7 +219,7 @@ func _controls() -> void:
 		"PotionRoom":
 			_section("Potion library", [["Left click","Pick up or pour a vial"],["Right click","Set down the right vial"],["Scroll","Swap hands"],["E","Pour from right to left"],["Z","Undo a pour"]])
 		"ButtonRoom":
-			_section("Button parlour", [["Left click","Pick up or jar buttons"],["Scroll","Switch button type"],["E","Interact or tip the tin"],["Q","Ping nearby buttons"]])
+			_section("Button parlour", [["Left click","Pick up or file buttons"],["Scroll","Switch button type"],["E","Interact or tip the tin"],["Q","Ping nearby buttons"]])
 		"CandyRoom":
 			_section("Candy sorting", [["Left click","Pick up or fill a jar"],["Scroll","Switch candy type"],["F / RMB","Put down a pile"],["R","Scoop a matching pile"],["E","Move a jar or pat a rat"],["Q","Ping nearby candy"]])
 		"Hallway":

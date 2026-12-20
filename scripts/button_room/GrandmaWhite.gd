@@ -1,8 +1,7 @@
 class_name GrandmaWhite
 extends Node3D
 
-## Grandma White rocks in her chair and sews; her White Rabbit (plaid waistcoat, pocket watch)
-## sits on the sewing table, twitching its ears and fretting about the time.
+## Grandma sews in the notions shop. Her rabbit occupies the lower counter.
 
 const LINES := [
 	"Hello, dearie! Mind the buttons.",
@@ -13,7 +12,11 @@ const LINES := [
 	"Shapes, dearie. Hearts with hearts, stars with stars.",
 ]
 
-var chair: Node3D
+var eyes: Node3D
+var lids: Node3D
+var thread: MeshInstance3D
+var sleeve: Node3D
+var _greeting := 0.0
 var body: Node3D
 var head: Node3D
 var arm: Node3D
@@ -32,25 +35,34 @@ var _rabbit_y := 0.0
 
 
 func build(room: Parlour, rabbit_at: Vector3) -> void:
-	chair = Parlour.piece("rocking_chair")
-	add_child(chair)
-	body = Parlour.piece("grandma_body")
-	chair.add_child(body)
-	head = Parlour.piece("grandma_head")
-	head.position = Vector3(0, 1.08, -0.02)
-	body.add_child(head)
-	arm = Parlour.piece("grandma_arm")
-	arm.position = Vector3(0.19, 1.0, -0.03)
-	body.add_child(arm)
+	body = room.put("seamstress_body", Vector3.ZERO, 0, self)
+	head = room.put("seamstress_head", Vector3(0, 1.38, 0.035), 0, body)
+	eyes = room.put("seamstress_eyes", Vector3(0, 0.22, 0.394), 0, head)
+	lids = room.put("seamstress_lids", eyes.position, 0, head)
+	lids.hide()
+	arm = room.put("seamstress_needle", Vector3(0.308, 1.24, 0.085), 0, body)
+	sleeve = room.put("seamstress_sleeve", Vector3(-0.308, 1.24, 0.085), 0, body)
+	thread = MeshInstance3D.new()
+	var floss := CylinderMesh.new()
+	floss.top_radius = 0.004
+	floss.bottom_radius = 0.004
+	floss.radial_segments = 5
+	floss.height = 1.0
+	var dye := StandardMaterial3D.new()
+	dye.albedo_color = Color("f84368")
+	floss.material = dye
+	thread.mesh = floss
+	thread.hide()
+	add_child(thread)
 	bubble = Label3D.new()
 	bubble.font = CuteUI.get_body_font()
 	bubble.font_size = 34
-	bubble.pixel_size = 0.0018
+	bubble.pixel_size = 0.00165
 	bubble.outline_size = 10
 	bubble.modulate = Color("fff4e8")
 	bubble.outline_modulate = Color("5a2a44")
 	bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	bubble.position = Vector3(0, 1.75, 0.1)
+	bubble.position = Vector3(0, 2.36, 0.28)
 	bubble.visible = false
 	add_child(bubble)
 	rabbit = Parlour.piece("rabbit_body")
@@ -73,9 +85,9 @@ func build(room: Parlour, rabbit_at: Vector3) -> void:
 	rb.set_meta("white_rabbit", true)
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(0.22, 0.5, 0.22)
+	box.size = Vector3(0.29, 0.62, 0.26)
 	cs.shape = box
-	cs.position.y = 0.25
+	cs.position.y = 0.31
 	rb.add_child(cs)
 	rabbit.add_child(rb)
 
@@ -97,20 +109,34 @@ func pet_rabbit() -> String:
 
 func update(delta: float, player_pos: Vector3) -> void:
 	_t += delta
-	# rocking, gentle and slow
-	chair.rotation.x = 0.07 * sin(_t * 1.25)
-	# sewing: pull the thread up, pause, push the needle down again
+	body.position.y = 0.01 * sin(_t * 2.65)
+	eyes.scale.y = 0.06 + 0.94 * smoothstep(0.0, 0.095, absf(fposmod(_t, 3.8) - 1.7))
+	eyes.visible = eyes.scale.y > 0.28
+	lids.visible = not eyes.visible
+	# Pull the needle up, then sink it into the embroidery hoop.
 	var cyc := fposmod(_t, 2.6) / 2.6
 	var pull := smoothstep(0.0, 0.25, cyc) * (1.0 - smoothstep(0.45, 0.7, cyc))
-	arm.rotation = Vector3(-0.55 * pull, 0.15 * pull, 0.35 * pull)
-	# head: dips to her sewing, looks up at Alice when she comes close, nods while talking
+	arm.rotation = Vector3(-0.68 * pull, 0.38 * pull, 0.16 * pull)
+	# A taut thread from the hoop to the tip, local to the sewing station.
+	var stitch := Vector3(0.1, 1.056, 0.516)
+	var tip := body.transform * arm.transform * Vector3(-0.193, -0.19, 0.407)
+	var span := tip - stitch
+	thread.visible = span.length() > 0.012
+	if thread.visible:
+		var basis_y := span.normalized()
+		var basis_x := basis_y.cross(Vector3.FORWARD).normalized()
+		thread.transform = Transform3D(Basis(basis_x, span, basis_x.cross(basis_y)), (stitch + tip) * 0.5)
 	var to_p := to_local(player_pos)
 	var near := Vector2(to_p.x, to_p.z).length() < 3.2
 	if near and not _near:
 		say()
+		_greeting = 1.65
+	_greeting = maxf(0.0, _greeting - delta)
+	var wave := smoothstep(0.0, 0.42, minf(_greeting, 1.65 - _greeting))
+	sleeve.rotation = Vector3(-wave * 1.06, -wave * (0.91 + 0.28 * sin(_t * 13.0)), -0.24 * wave)
 	_near = near
 	var yaw := clampf(atan2(to_p.x, to_p.z), -0.7, 0.7) if near else 0.0
-	var pitch := (0.25 if not near else -0.05) + (0.06 * sin(_t * 9.0) if _talk > 0.0 else 0.0)
+	var pitch := (0.24 if not near else 0.04) + (0.06 * sin(_t * 9.0) if _talk > 0.0 else 0.0)
 	head.rotation.y = lerp_angle(head.rotation.y, yaw, clampf(delta * 3.0, 0, 1))
 	head.rotation.x = lerpf(head.rotation.x, pitch, clampf(delta * 3.0, 0, 1))
 	if _talk > 0.0:

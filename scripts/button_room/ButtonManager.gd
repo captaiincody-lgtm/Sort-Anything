@@ -2,7 +2,7 @@ class_name ButtonManager
 extends Node3D
 
 ## All 18,650 buttons: one MultiMesh per kind, an XZ grid for aiming and grabbing, little flight
-## arcs between the floor, Alice's hand and the jars, Grandma's cookie tins and the rabbit's help.
+## arcs between the floor, Alice's hand and the drawers, Grandma's cookie tins and the rabbit's help.
 
 signal held_changed()
 signal button_jarred(type_idx: int, jar: ButtonJar)
@@ -32,6 +32,7 @@ var tins: Array[ButtonTin] = []
 var floor_bounds := Rect2(-6.5, -5.8, 13.0, 11.4)
 var blockers: Array[Rect2] = []      # furniture footprints the floor piles avoid
 var surfaces: Array[Dictionary] = [] # {"rect": Rect2, "y": float, "count": int}
+var _tea_spots: Array[Vector2] = []
 var mounds: Array[Vector4] = []      # (x, z, radius, height)
 
 var _mm: Array[MultiMeshInstance3D] = []
@@ -174,10 +175,23 @@ func _spawn_all() -> void:
 			if tin.poured:
 				_place_loose(bi, tin.spill_point(_rng), 0.0, true)
 			elif k < tin.visible_top:
-				_place_loose(bi, tin.top_point(_rng), 0.0, true)
+				_place_loose(bi, tin.top_point(_rng, k), 0.0, true)
 			else:
 				b_state[bi] = S.IN_TIN
 				_hide(bi)
+	# Staggered placement avoids the crockery and keeps the largest buttons clear.
+	_tea_spots.clear()
+	for row in 15:
+		for col in 53:
+			var spot := Vector2((col - 26) * 0.058 + (row % 2) * 0.024, Parlour.TABLE_POS.z + (row - 7) * 0.058)
+			spot += Vector2(_rng.randf_range(-0.006, 0.006), _rng.randf_range(-0.006, 0.006))
+			if Parlour.tea_clear(spot, 0.055):
+				_tea_spots.append(spot)
+	for j in range(_tea_spots.size() - 1, 0, -1):
+		var k := _rng.randi_range(0, j)
+		var tmp := _tea_spots[j]
+		_tea_spots[j] = _tea_spots[k]
+		_tea_spots[k] = tmp
 	# furniture tops (tea table, sofa, armchairs…)
 	for srf in surfaces:
 		var rect: Rect2 = srf["rect"]
@@ -187,6 +201,8 @@ func _spawn_all() -> void:
 			var bi := order[cursor]
 			cursor += 1
 			var p := Vector2(_rng.randf_range(rect.position.x, rect.end.x), _rng.randf_range(rect.position.y, rect.end.y))
+			if srf.get("tea", false):
+				p = _tea_spots[k % _tea_spots.size()]
 			_place_loose(bi, Vector3(p.x, float(srf["y"]), p.y), 0.0, false)
 	# scattered singles: a fifth of what is left
 	var scatter := int((order.size() - cursor) * 0.11)
@@ -384,7 +400,7 @@ func _to_hand(bi: int) -> void:
 	_fly(bi, b_pos[bi], func() -> Vector3: return _player.get_bucket_world_position(), S.HELD, null, 0.0)
 
 
-func drop_active(at: Vector3) -> int:
+func drop_active(at: Vector3, bounds := Rect2(), tea := false) -> int:
 	## Put the active kind down as a tidy little heap at `at`.
 	if active_type < 0 or not held.has(active_type):
 		return 0
@@ -392,12 +408,27 @@ func drop_active(at: Vector3) -> int:
 	var n := arr.size()
 	var hand := _player.get_bucket_world_position()
 	var r_max := clampf(0.05 + sqrt(float(n)) * 0.022, 0.08, 0.6)
+	if bounds.has_area():
+		# Keep the entire pile on the rug, clear of the counter and arch.
+		var inside := bounds.grow(-r_max)
+		at.x = clampf(at.x, inside.position.x, inside.end.x)
+		at.z = clampf(at.z, inside.position.y, inside.end.y)
 	for k in n:
 		var bi: int = arr[k]
 		var r := r_max * sqrt(_rng.randf())
 		var a := _rng.randf() * TAU
 		var h := (0.04 + 0.002 * n) * (1.0 - (r / r_max) * (r / r_max)) * _rng.randf()
 		var dest := at + Vector3(cos(a) * r, minf(h, 0.18), sin(a) * r)
+		if tea:
+			var flat := Vector2(dest.x, dest.z)
+			var centre := Vector2(Parlour.TABLE_POS.x, Parlour.TABLE_POS.z)
+			if not Rect2(centre - Vector2(1.58, 0.45), Vector2(3.16, 0.9)).has_point(flat) or not Parlour.tea_clear(flat, 0.05):
+				var closest := _tea_spots[0]
+				for spot in _tea_spots:
+					if spot.distance_squared_to(flat) < closest.distance_squared_to(flat):
+						closest = spot
+				dest.x = closest.x
+				dest.z = closest.y
 		b_pos[bi] = hand
 		b_rot[bi] = Vector3(_rng.randf_range(-0.4, 0.4), _rng.randf() * TAU, _rng.randf_range(-0.4, 0.4))
 		_fly(bi, hand, dest, S.LOOSE, null, k * 0.004)
@@ -426,7 +457,7 @@ func deposit(jar: ButtonJar) -> int:
 	for k in n:
 		var bi: int = arr[k]
 		jar.incoming += 1
-		_fly(bi, hand, jar.mouth_world(), S.JARRED, jar, k * 0.006)
+		_fly(bi, hand, jar.mouth_world, S.JARRED, jar, k * 0.006)
 	arr = arr.slice(n)
 	if arr.is_empty():
 		held.erase(t)
@@ -506,7 +537,7 @@ func pour_tin(tin: ButtonTin) -> int:
 
 
 func _near_tin(bi: int, tin: ButtonTin) -> bool:
-	return Vector2(b_pos[bi].x - tin.global_position.x, b_pos[bi].z - tin.global_position.z).length() < 0.3 and b_pos[bi].y > 0.05
+	return Vector2(b_pos[bi].x - tin.global_position.x, b_pos[bi].z - tin.global_position.z).length() < 0.3 and b_pos[bi].y > 0.025
 
 
 # ── flights ───────────────────────────────────────────────────────────────
@@ -625,7 +656,7 @@ func _rabbit_helper(delta: float) -> void:
 			_grid_remove(bi)
 			_loose_by_type[b_type[bi]] -= 1
 			jar.incoming += 1
-			_fly(bi, b_pos[bi], jar.mouth_world(), S.JARRED, jar, 0.0, 0.9)
+			_fly(bi, b_pos[bi], jar.mouth_world, S.JARRED, jar, 0.0, 0.9)
 			return
 
 

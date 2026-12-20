@@ -4,9 +4,9 @@ extends Node3D
 ## Room 4: GRANDMA WHITE'S BUTTON PARLOUR
 ##  - A quaint living room with a mad tea party laid out in the middle and 18,650 buttons
 ##    (25 kinds: colors, shapes, sizes) heaped on the rugs, spilled over furniture and packed in cookie tins.
-##  - Grandma White rocks and sews behind her table; her White Rabbit (plaid waistcoat, pocket watch)
-##    sits on it. Her shop takes Thimbles, earned one per button jarred.
-##  - Sort into the 25 jam jars of the button hutch. Wonderland nods everywhere: flamingos, a card-soldier plush,
+##  - Grandma White sews behind the counter; her White Rabbit (plaid waistcoat, pocket watch)
+##    sits on it. Her shop takes Thimbles, earned one per button sorted.
+##  - Sort into the 25 drawers of the sewing cabinet. Wonderland nods everywhere: flamingos, a card-soldier plush,
 ##    the Dormouse in the teapot, the Hatter's hat, a Cheshire grin, a tiny door, painted roses.
 ##  - EAT ME cake (eat as often as you like) grows Alice too big to stand under the ceiling; she crawls
 ##    until she drinks the DRINK ME bottle or her shrink elixir [1].
@@ -54,7 +54,7 @@ func _ready() -> void:
 	_sync_pixel_shader()
 	_completed = GameState.completed_rooms.has("button_tin")
 	_refresh_hud()
-	_hud.show_toast("Welcome to Grandma White's parlour! Pick up buttons [LMB] and pop them in her jars. Mind the cake...", 5.5)
+	_hud.show_toast("Welcome to Grandma White's parlour! [LMB] Pick up buttons and file them in the sewing cabinet. Mind the cake...", 5.5)
 
 
 func _setup_environment() -> void:
@@ -63,8 +63,8 @@ func _setup_environment() -> void:
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color(0.2, 0.12, 0.14)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(1.0, 0.86, 0.8)
-	e.ambient_light_energy = 0.55
+	e.ambient_light_color = Color(0.97, 0.84, 0.98)
+	e.ambient_light_energy = 0.41
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.glow_enabled = true
 	e.glow_intensity = 0.35
@@ -94,27 +94,30 @@ func _setup_buttons() -> void:
 		jar.index = i
 		jar.transform = parlour.jar_slots[i]
 		parlour.add_child(jar)
-		jar.build(Parlour.piece("jar_cap_%d" % (i % 4)))
+		jar.build()
 		mgr.jars.append(jar)
 	for spec in TINS:
 		var tin := ButtonTin.new()
 		tin.position = spec[0]
 		tin.rotation_degrees.y = spec[1]
 		parlour.add_child(tin)
-		tin.build(Parlour.piece("cookie_tin"), Parlour.piece("tin_lid"))
+		tin.build(Parlour.piece("biscuit_tin"), Parlour.piece("biscuit_lid"))
 		mgr.tins.append(tin)
+		var lid := tin.position + tin.basis * ButtonTin.LID_POS
+		mgr.blockers.append(Rect2(lid.x - 0.22, lid.z - 0.22, 0.44, 0.44))
 		mgr.blockers.append(Rect2(spec[0].x - 0.32, spec[0].z - 0.32, 0.64, 0.64))
-	for r in [Rect2(-2.45, -0.25, 4.9, 1.7), Rect2(-7.0, -1.6, 2.3, 2.0), Rect2(-1.45, -6.5, 2.9, 0.62),
+	var table := Parlour.SEWING_TABLE_POS
+	for r in [Rect2(-2.45, -0.25, 4.9, 1.7), Rect2(table.x - 0.48, table.z - 0.48, 0.96, 0.96), Rect2(-1.45, -6.5, 2.9, 0.62),
 			Rect2(-2.55, -6.5, 0.8, 0.5), Rect2(1.7, -6.5, 1.25, 0.5), Rect2(6.25, -1.25, 0.75, 2.5),
 			Rect2(4.55, -2.45, 1.3, 1.4), Rect2(4.55, 1.05, 1.3, 1.4), Rect2(-4.8, 5.45, 2.5, 1.05),
-			Rect2(-5.5, 5.6, 0.7, 0.8), Rect2(-1.0, 5.6, 2.0, 0.9), Rect2(-6.7, -2.85, 0.75, 0.75),
-			Rect2(-6.75, 0.6, 0.6, 0.6), Rect2(6.1, -3.05, 0.6, 0.6), Rect2(6.05, 4.1, 0.6, 0.6),
+			Rect2(-5.5, 5.6, 0.7, 0.8), Rect2(-1.0, 5.6, 2.0, 0.9), Rect2(-7, -3.31, 1.11, 1.39),
+			Rect2(-7, 0.73, 0.9, 1.4), Rect2(6.1, -3.05, 0.6, 0.6), Rect2(6.05, 4.1, 0.6, 0.6),
 			Rect2(3.25, 5.25, 0.7, 0.7), Rect2(1.05, 5.9, 0.5, 0.5), Rect2(-2.2, 5.9, 0.5, 0.5)]:
 		mgr.blockers.append(r)
 	mgr.surfaces = [
-		{"rect": Rect2(-1.5, 0.22, 3.0, 0.76), "y": 0.757, "count": 220},
-		{"rect": Rect2(-5.6, -0.92, 0.32, 0.28), "y": 0.752, "count": 30},
-		{"rect": Rect2(-4.4, 5.75, 1.0, 0.36), "y": 0.585, "count": 70},
+		{"rect": Rect2(-1.5, 0.22, 3.0, 0.76), "y": 0.757, "tea": true, "count": 220},
+		{"rect": Rect2(table.x - 0.297, table.z + 0.058, 0.198, 0.19), "y": 0.752, "count": 30},
+		{"rect": Rect2(-4.126, 5.69, 0.719, 0.383), "y": 0.585, "count": 70},
 		{"rect": Rect2(5.02, -1.92, 0.34, 0.34), "y": 0.575, "count": 35},
 		{"rect": Rect2(5.02, 1.58, 0.34, 0.34), "y": 0.575, "count": 35},
 	]
@@ -196,7 +199,7 @@ func _refresh_hud() -> void:
 		_completed = true
 		var unlocked := GameState.complete_room("button_tin")
 		SoundManager.play_sfx("set_complete", 1.0, 0.0)
-		_hud.show_toast("★ EVERY BUTTON IN ITS JAR! Grandma White is delighted%s ★" % ("! Unlocked '%s'" % unlocked if unlocked != "" else ""), 6.5, CuteUI.GOLD_BORDER)
+		_hud.show_toast("★ EVERY BUTTON IN ITS DRAWER! Grandma White is delighted%s ★" % ("! Unlocked '%s'" % unlocked if unlocked != "" else ""), 6.5, CuteUI.GOLD_BORDER)
 		parlour.grandma.say("Every last one! You're a dear.")
 
 
@@ -220,7 +223,7 @@ func _on_jar_filled(jar: ButtonJar) -> void:
 	GameState.add_thimbles(50)
 	GameState.unlock_badge("button_jar")
 	SoundManager.play_sfx("trinket_chime", 1.0, -2.0)
-	_hud.show_toast("%s jar is full! +50 Thimbles" % ButtonCatalog.display_name(jar.type_idx), 3.2, CuteUI.GOLD_BORDER)
+	_hud.show_toast("%s drawer is full! +50 Thimbles" % ButtonCatalog.display_name(jar.type_idx), 3.2, CuteUI.GOLD_BORDER)
 	_save_room_state()
 
 
@@ -422,7 +425,7 @@ func _aim() -> void:
 		sub += "  •  [R] Scoop matching  •  [Q] Spectacles"
 		if held_n > 0:
 			sub += "  •  [F] Drop"
-		_hud.set_prompt("%s Button" % ButtonCatalog.display_name(mgr.b_type[aimed]), sub if held_n < cap else "Hands full! Pop them in a jar first.", ButtonCatalog.color(mgr.b_type[aimed]))
+		_hud.set_prompt("%s Button" % ButtonCatalog.display_name(mgr.b_type[aimed]), sub if held_n < cap else "Hands full! Pop them in a drawer first.", ButtonCatalog.color(mgr.b_type[aimed]))
 		if Input.is_action_just_pressed("primary_action") or (Input.is_action_pressed("primary_action") and _pull_cd <= 0.0):
 			_pull_cd = 0.14
 			var got := mgr.pick(aimed, GameState.get_button_pull_count(), GameState.get_button_pull_radius())
@@ -443,25 +446,31 @@ func _aim() -> void:
 				_player.pulse_hand("scoop")
 				SoundManager.play_sfx("button_rattle", randf_range(0.95, 1.1), -4.0)
 	if (Input.is_action_just_pressed("drop_candy") or Input.is_action_just_pressed("secondary_action")) and mgr.held_total > 0 and surface_ok:
-		var n := mgr.drop_active(hit_pos + Vector3(0, 0.004, 0))
+		var drop := hit_pos + Vector3(0, 0.004, 0)
+		var bounds := Rect2()
+		if hit_pos.x < Parlour.ENTRY.x + 0.55 and absf(hit_pos.z - Parlour.ENTRY.z) < 1.36:
+			bounds = Rect2(Parlour.ENTRY.x - 1.78, Parlour.ENTRY.z - 1.29, 2.96, 2.58)
+			drop.y = maxf(drop.y, 0.018)
+		var n := mgr.drop_active(drop, bounds, col.has_meta("tea_table"))
 		if n > 0:
 			SoundManager.play_sfx("button_rattle", 0.85, -6.0)
 
 
 func _jar_prompt(jar: ButtonJar) -> void:
+	jar.focus()
 	var t := mgr.active_type
 	if jar.type_idx < 0:
 		if t >= 0 and mgr.type_claimed(t):
-			_hud.set_prompt("Empty Jar", "%s already has a jar on the hutch." % ButtonCatalog.display_name(t), CuteUI.PEACH_BORDER)
+			_hud.set_prompt("Empty Drawer", "%s already has a drawer." % ButtonCatalog.display_name(t), CuteUI.PEACH_BORDER)
 			return
-		_hud.set_prompt("Empty Jar", "[LMB / E] Start a %s jar" % ButtonCatalog.display_name(t) if t >= 0 else "Bring a button to start a jar")
+		_hud.set_prompt("Empty Drawer", "[LMB / E] Start a %s drawer" % ButtonCatalog.display_name(t) if t >= 0 else "Bring a button to claim this drawer")
 	elif jar.full():
-		_hud.set_prompt("%s Jar ★" % ButtonCatalog.display_name(jar.type_idx), "Full to the brim!", CuteUI.GOLD_BORDER)
+		_hud.set_prompt("%s Drawer ★" % ButtonCatalog.display_name(jar.type_idx), "Complete!", CuteUI.GOLD_BORDER)
 		return
 	else:
 		var have := mgr.held_count(jar.type_idx)
-		_hud.set_prompt("%s Jar  %d / %d" % [ButtonCatalog.display_name(jar.type_idx), jar.count, ButtonCatalog.PER_TYPE],
-				"[LMB / E] Pour in %d" % have if have > 0 else "Holding none of these", ButtonCatalog.color(jar.type_idx))
+		_hud.set_prompt("%s Drawer  %d / %d" % [ButtonCatalog.display_name(jar.type_idx), jar.count, ButtonCatalog.PER_TYPE],
+				"[LMB / E] File %d" % have if have > 0 else "Holding none of these", ButtonCatalog.color(jar.type_idx))
 	if _pressed():
 		var n := mgr.deposit(jar)
 		if n > 0:
@@ -470,7 +479,7 @@ func _jar_prompt(jar: ButtonJar) -> void:
 
 
 func _cake_prompt() -> void:
-	_hud.set_prompt("A Slice of Cake", "EAT ME, it says in currants.  [E] Take a bite", Color("e86a86"))
+	_hud.set_prompt("A Slice of Cake", "EAT ME, says the little card.  [E] Take a bite", Color("e86a86"))
 	if not Input.is_action_just_pressed("interact"):
 		return
 	_player.pulse_hand("pinch")

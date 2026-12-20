@@ -69,6 +69,13 @@ func _ready() -> void:
 
 	# --- the jars on the hutch and buttons on the cushions can be aimed at ---
 	var space := get_world_3d().direct_space_state
+	# The painted face and the wall rail meet at eye height above the mantel.
+	for side in [-1.0, 0.0, 1.0]:
+		var eye := Vector3(5.2, 1.56, side * 1.75)
+		var face := Vector3(Parlour.HALF_X, 2.35, 0)
+		var ray := PhysicsRayQueryParameters3D.create(eye, face)
+		var result := space.intersect_ray(ray)
+		check(not result.is_empty() and result.collider.has_meta("cheshire_painting"), "Portrait interaction blocked")
 	var jpos := m.jars[12].global_position + Vector3(0, 0.15, 0)
 	var jq := PhysicsRayQueryParameters3D.create(jpos + Vector3(0, 0.2, 1.5), jpos)
 	jq.collision_mask = 0xFFFFFFFF

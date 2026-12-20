@@ -1,111 +1,113 @@
 class_name ButtonJar
 extends StaticBody3D
 
-## A glass jam jar in Grandma's button hutch. The first kind poured in claims it.
-## Fill rises inside the glass, topped with real buttons; a sample button is pinned to the cloth cap.
+## One sample drawer. Retain the ButtonJar API and save keys for existing profiles.
+## Only the tray moves. Its stationary hit area keeps neighbouring drawers selectable.
 
-const RADIUS := 0.115
-const HEIGHT := 0.30
+const COLUMNS := 9
+const ROWS := 4
+const DEPTH := 6
+const SAMPLES := COLUMNS * ROWS * DEPTH
 
 var index := 0
 var type_idx := -1
 var count := 0
 var incoming := 0
 
-var _fill: MeshInstance3D
-var _fill_mat: StandardMaterial3D
-var _top: MultiMeshInstance3D
-var _badge: MeshInstance3D
-var _label: Label3D
-var _glass_mat: StandardMaterial3D
-var _glow := 0.0
+var _tray: Node3D
+var _contents: MultiMeshInstance3D
+var _sample: MeshInstance3D
+var _nameplate: Label3D
+var _amount: Label3D
+var _award: Node3D
+var _slide := 0.0
+var _focus := 0.0
+var _linger := 0.0
+var _flash := 0.0
+var _pane: StandardMaterial3D
 
 
-func build(cap: Node3D) -> void:
+func _print_line(y: float, size: float) -> Label3D:
+	var label := Label3D.new()
+	label.font = CuteUI.get_body_font()
+	label.font_size = 48
+	label.pixel_size = size
+	label.outline_size = 0
+	label.position = Vector3(0.052, y, 0.263)
+	label.modulate = Color("431b35")
+	_tray.add_child(label)
+	return label
+
+
+func build() -> void:
 	collision_layer = 1 | 4
 	set_meta("button_jar", true)
 	var cs := CollisionShape3D.new()
-	var cyl := CylinderShape3D.new()
-	cyl.radius = RADIUS + 0.01
-	cyl.height = HEIGHT + 0.06
-	cs.shape = cyl
-	cs.position.y = (HEIGHT + 0.06) * 0.5
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.49, 0.426, 0.44)
+	cs.shape = box
+	cs.position = Vector3(0, 0.199, 0.036)
 	add_child(cs)
-	var glass := MeshInstance3D.new()
-	var gm := CylinderMesh.new()
-	gm.top_radius = RADIUS * 0.92
-	gm.bottom_radius = RADIUS
-	gm.height = HEIGHT
-	gm.radial_segments = 20
-	_glass_mat = StandardMaterial3D.new()
-	_glass_mat.albedo_color = Color(0.86, 0.95, 1.0, 0.16)
-	_glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_glass_mat.roughness = 0.05
-	_glass_mat.metallic_specular = 0.9
-	_glass_mat.rim_enabled = true
-	_glass_mat.rim = 0.6
-	_glass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	gm.material = _glass_mat
-	glass.mesh = gm
-	glass.position.y = HEIGHT * 0.5
-	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(glass)
-	_fill = MeshInstance3D.new()
-	var fm := CylinderMesh.new()
-	fm.top_radius = RADIUS * 0.86
-	fm.bottom_radius = RADIUS * 0.9
-	fm.height = 1.0
-	fm.radial_segments = 16
-	_fill_mat = StandardMaterial3D.new()
-	_fill_mat.roughness = 0.6
-	fm.material = _fill_mat
-	_fill.mesh = fm
-	_fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_fill)
-	_top = MultiMeshInstance3D.new()
-	_top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_top)
-	if cap:
-		cap.position.y = HEIGHT
-		add_child(cap)
-	_badge = MeshInstance3D.new()
-	_badge.position = Vector3(0, HEIGHT + 0.07, RADIUS * 0.55)
-	_badge.rotation = Vector3(-1.1, 0, 0)
-	add_child(_badge)
-	_label = Label3D.new()
-	_label.font = CuteUI.get_body_font()
-	_label.font_size = 30
-	_label.pixel_size = 0.0016
-	_label.outline_size = 8
-	_label.modulate = Color("fff4de")
-	_label.outline_modulate = Color("3a1d2b")
-	_label.position = Vector3(0, HEIGHT * 0.42, RADIUS + 0.012)
-	_label.billboard = BaseMaterial3D.BILLBOARD_DISABLED
-	add_child(_label)
+	_tray = Parlour.piece("spool_drawer_%d" % ((index / 5 + index % 5) % 3))
+	add_child(_tray)
+	var window := MeshInstance3D.new()
+	var pane := QuadMesh.new()
+	pane.size = Vector2(0.37, 0.18)
+	_pane = StandardMaterial3D.new()
+	_pane.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_pane.albedo_color = Color(0.58, 0.79, 0.95, 0.09)
+	_pane.roughness = 0.25
+	_pane.emission_enabled = true
+	_pane.emission = Color("ffd17a")
+	_pane.emission_energy_multiplier = 0.0
+	pane.material = _pane
+	window.mesh = pane
+	window.position = Vector3(0, 0.244, 0.233)
+	window.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tray.add_child(window)
+	_contents = MultiMeshInstance3D.new()
+	_contents.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tray.add_child(_contents)
+	_sample = MeshInstance3D.new()
+	_sample.position = Vector3(-0.139, 0.094, 0.26)
+	_sample.rotation.x = PI * 0.5
+	_sample.scale = Vector3.ONE * 0.074
+	_tray.add_child(_sample)
+	_nameplate = _print_line(0.111, 0.00059)
+	_nameplate.font = preload("res://assets/fonts/dad_handwriting.ttf")
+	_amount = _print_line(0.073, 0.000495)
+	_award = Parlour.piece("spool_rosette")
+	_award.position = Vector3(0.17, 0.307, 0.252)
+	_tray.add_child(_award)
 	refresh()
 
 
 func assign_type(t: int) -> void:
 	type_idx = t
-	_fill_mat.albedo_color = ButtonCatalog.color(t).darkened(0.18)
-	_badge.mesh = ButtonShapes.mesh_for(t)
-	_badge.material_override = ButtonShapes.material_for(t)
-	_badge.scale = Vector3.ONE * 0.075 / maxf(0.04, float(ButtonCatalog.get_type(t)["size"])) * float(ButtonCatalog.get_type(t)["size"]) * 1.0
-	_badge.scale = Vector3.ONE * minf(0.085, float(ButtonCatalog.get_type(t)["size"]) * 1.2)
+	_sample.mesh = ButtonShapes.mesh_for(t)
+	_sample.material_override = ButtonShapes.material_for(t)
+	# A bounded, deterministic display pile. The label always shows the exact total.
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = ButtonShapes.mesh_for(t)
-	mm.instance_count = 11
+	mm.mesh = _sample.mesh
+	mm.instance_count = SAMPLES
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 77 + t
-	var s := float(ButtonCatalog.get_type(t)["size"])
-	for k in 11:
-		var r := RADIUS * 0.7 * sqrt(rng.randf())
-		var a := rng.randf() * TAU
-		var b := Basis.from_euler(Vector3(rng.randf_range(-0.5, 0.5), rng.randf() * TAU, rng.randf_range(-0.5, 0.5))).scaled(Vector3.ONE * s)
-		mm.set_instance_transform(k, Transform3D(b, Vector3(cos(a) * r, rng.randf_range(-0.01, 0.012), sin(a) * r)))
-	_top.multimesh = mm
-	_top.material_override = ButtonShapes.material_for(t)
+	rng.seed = 174 + t
+	for i in SAMPLES:
+		var row := i / (COLUMNS * DEPTH)
+		var column := (i * 5 + 4) % COLUMNS
+		var depth := (i / COLUMNS + column * 2 + 4) % DEPTH
+		var pos := Vector3((column - 4) * 0.04, 0.177 + row * 0.041, 0.198 - depth * 0.057)
+		pos += Vector3(rng.randf_range(-0.010, 0.010), rng.randf_range(-0.007, 0.007), rng.randf_range(-0.018, 0.012))
+		var tilt := rng.randf_range(0.87, 2.03) if depth == 0 else rng.randf_range(0.32, 1.58)
+		var rot := Basis.from_euler(Vector3(tilt, rng.randf_range(-0.42, 0.42), rng.randf_range(-PI, PI)), EULER_ORDER_YZX)
+		mm.set_instance_transform(i, Transform3D(rot.scaled(Vector3.ONE * rng.randf_range(0.036, 0.044)), pos))
+	_contents.multimesh = mm
+	_contents.material_override = _sample.material_override
+	var title := ButtonCatalog.display_name(t)
+	var width := _nameplate.font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, _nameplate.font_size).x
+	_nameplate.pixel_size = minf(0.000588, 0.247 / maxf(width, 1.0))
+	_nameplate.text = title
 	refresh()
 
 
@@ -114,34 +116,36 @@ func full() -> bool:
 
 
 func mouth_world() -> Vector3:
-	return global_transform * Vector3(0, HEIGHT + 0.02, 0)
+	return _tray.global_transform * Vector3(0, 0.343, 0.161)
+
+
+func focus() -> void:
+	_focus = 0.08
 
 
 func pulse() -> void:
-	_glow = 1.0
+	_flash = 1.0
+	_linger = 0.48
 
 
 func refresh() -> void:
-	var f := clampf(float(count) / ButtonCatalog.PER_TYPE, 0.0, 1.0)
-	var h := maxf(0.004, f * (HEIGHT - 0.03))
-	_fill.visible = type_idx >= 0 and count > 0
-	_fill.scale = Vector3(1, h, 1)
-	_fill.position.y = 0.012 + h * 0.5
-	_top.visible = type_idx >= 0 and count > 0
-	_top.position.y = 0.012 + h
-	_badge.visible = type_idx >= 0
+	_sample.visible = type_idx >= 0
+	_award.visible = count == ButtonCatalog.PER_TYPE
 	if type_idx < 0:
-		_label.text = "empty jar"
-	elif count >= ButtonCatalog.PER_TYPE:
-		_label.text = "%s ★" % ButtonCatalog.display_name(type_idx)
+		_nameplate.text = "Empty"
+		_amount.text = "No. %02d" % (index + 1)
 	else:
-		_label.text = "%s\n%d / %d" % [ButtonCatalog.display_name(type_idx), count, ButtonCatalog.PER_TYPE]
+		var samples := ceili(float(count) * SAMPLES / ButtonCatalog.PER_TYPE)
+		_contents.multimesh.visible_instance_count = maxi(mini(count, COLUMNS), samples)
+		_amount.text = "%d / %d" % [count, ButtonCatalog.PER_TYPE]
 
 
 func _process(delta: float) -> void:
-	if _glow > 0.0:
-		_glow = maxf(0.0, _glow - delta * 2.2)
-		_glass_mat.emission_enabled = true
-		_glass_mat.emission = ButtonCatalog.color(maxi(type_idx, 0)) * _glow
-	elif _glass_mat.emission_enabled:
-		_glass_mat.emission_enabled = false
+	var active := _focus > 0 or incoming > 0 or _linger > 0
+	if active or _slide > 0 or _flash > 0:
+		_focus = maxf(0, _focus - delta)
+		_linger = maxf(0, _linger - delta)
+		_flash = maxf(0, _flash - delta * 3.2)
+		_slide = move_toward(_slide, 1.0 if active else 0.0, delta * (5.2 if active else 3.7))
+		_tray.position.z = 0.186 * smoothstep(0.0, 1.0, _slide)
+		_pane.emission_energy_multiplier = _slide * 0.58 + _flash * 2.9

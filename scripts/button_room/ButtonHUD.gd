@@ -19,7 +19,7 @@ func _ready() -> void:
 
 
 func set_progress(sorted: int, total: int, jars_done: int, jars_total: int) -> void:
-	_view.progress(sorted,total,jars_done,jars_total)
+	_view.progress(sorted,total,jars_done,jars_total,"drawers")
 
 
 func set_thimbles(n: int) -> void:

@@ -4,7 +4,9 @@ extends StaticBody3D
 ## A round blue cookie tin full of buttons (of course it's buttons). [E] tips it out.
 
 var capacity := 520
-var visible_top := 34
+const LID_POS := Vector3(0.405, 0.023, -0.053)
+const LAYER := 17
+var visible_top := 5 * LAYER
 var poured := false
 var _body: Node3D
 var _lid: Node3D
@@ -26,14 +28,17 @@ func build(body: Node3D, lid: Node3D) -> void:
 	_lid = lid
 	if lid:
 		add_child(lid)
-		lid.position = Vector3(0.27, 0.012, 0.05)
+		lid.position = LID_POS
 		lid.rotation = Vector3(0.0, 0.6, 0.0)
 
 
-func top_point(rng: RandomNumberGenerator) -> Vector3:
-	var r := 0.15 * sqrt(rng.randf())
-	var a := rng.randf() * TAU
-	return global_position + Vector3(cos(a) * r, 0.17 + rng.randf() * 0.025, sin(a) * r)
+func top_point(rng: RandomNumberGenerator, slot: int) -> Vector3:
+	# Stagger real buttons in five shallow layers, leaving the rolled edge clear.
+	var layer := slot / LAYER
+	var i := slot % LAYER
+	var r := 0.0 if i == 0 else (0.066 if i <= 5 else 0.134)
+	var a := layer * 0.75 + TAU * i / (5.0 if i <= 5 else 11.0)
+	return global_position + Vector3(cos(a) * r, 0.037 + 0.031 * layer + rng.randf_range(0, 0.006), sin(a) * r)
 
 
 func spill_point(rng: RandomNumberGenerator) -> Vector3:

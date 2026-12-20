@@ -42,6 +42,22 @@ func _ready():
 		light.rotation_degrees=Vector3(-22,-24+80*i,0)
 		light.light_energy=[1.38,.63][i]
 		stage.add_child(light)
+	var par := Parlour.new()
+	var grandma := GrandmaWhite.new()
+	par.add_child(grandma)
+	grandma.build(par,Vector3(.415,1.034,.509))
+	grandma.position.x = -.093
+	grandma.rotation_degrees.y = 8
+	grandma.head.rotation_degrees.z = 5
+	grandma.arm.rotation.x = -.64
+	grandma.rabbit.rotation_degrees.y = -18
+	grandma.rabbit.scale = Vector3.ONE * 1.09
+	par.position.y = -1.57
+	cam.size = 1.475
+	await picture(par,"grandma_white",384,false)
+	if "--notions" in OS.get_cmdline_user_args():
+		get_tree().quit()
+		return
 	for k in 3:
 		var shop=CaveShop.new()
 		shop.kind=k

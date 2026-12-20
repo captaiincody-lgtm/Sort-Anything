@@ -46,7 +46,7 @@ const HINTS := {
 	"apron_pocket":"Deeper pockets carry more buttons between the heaps and the hutch.",
 	"teacup_scoop":"R scoops a handful of the kind you're looking at.",
 	"spectacles":"Q makes every button of a kind glow, for longer.",
-	"pocket_watch":"Wind it up and the White Rabbit hops buttons into their jars."
+	"pocket_watch":"Wind it up and the White Rabbit puts buttons in their drawers."
 }
 const PALETTES := [
 	["31142a","60203c","ff9467","ffd887","fff0da","a8314d"],

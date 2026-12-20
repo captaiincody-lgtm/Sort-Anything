@@ -67,8 +67,8 @@ const BADGE_DEFS: Array[Dictionary] = [
 	{"id": "first_vessel", "room": "Potion Pantry", "icon": "⚗️", "name": "Grand Distiller", "desc": "Fill one of the 8 Giant Collector Vessels to 100%.", "secret": false},
 	{"id": "five_flasks", "room": "Potion Pantry", "icon": "🔮", "name": "Five-Flask Virtuoso", "desc": "Purify potions across all 5 distinct apothecary vial shapes.", "secret": false},
 	{"id": "potion_complete", "room": "Potion Pantry", "icon": "🌙", "name": "Master Apothecary", "desc": "Complete the Potion Pantry (all 8 Giant Vessels filled!).", "secret": false},
-	{"id": "first_button", "room": "Button Parlour", "icon": "🧵", "name": "Button Up", "desc": "Pop your first button into one of Grandma White's jars.", "secret": false},
-	{"id": "button_jar", "room": "Button Parlour", "icon": "🫙", "name": "A Jar Full of Buttons", "desc": "Fill one of Grandma's button jars to the brim (746 buttons).", "secret": false},
+	{"id": "first_button", "room": "Button Parlour", "icon": "🧵", "name": "Button Up", "desc": "Pop your first button into one of Grandma White's drawers.", "secret": false},
+	{"id": "button_jar", "room": "Button Parlour", "icon": "🧵", "name": "Top Drawer", "desc": "Fill one of Grandma's sewing drawers (746 buttons).", "secret": false},
 	{"id": "button_complete", "room": "Button Parlour", "icon": "🎩", "name": "Curiouser and Curiouser", "desc": "Sort all 18,650 buttons in Grandma White's parlour.", "secret": false},
 	{"id": "eat_me", "room": "Secret", "icon": "🍰", "name": "Eat Me", "desc": "Eat the little cake on the tea table and see what happens.", "secret": true},
 	{"id": "kitty_puzzler", "room": "Bedroom", "icon": "🧩", "name": "Goth Kitty Puzzler", "desc": "Finish Alice's Goth Hello Kitty floor puzzle.", "secret": false},
@@ -104,7 +104,7 @@ var button_upgrades: Dictionary = {
 	"apron_pocket": 0,   # how many buttons Alice can carry
 	"teacup_scoop": 0,   # R scoops a handful of the aimed kind
 	"spectacles": 0,     # Q makes the aimed / held kind glow for longer
-	"pocket_watch": 0,   # the White Rabbit hops loose buttons into their jars
+	"pocket_watch": 0,   # the White Rabbit hops loose buttons into their drawers
 }
 const BUTTON_UPGRADE_DEFS: Dictionary = {
 	"nimble_fingers": {"name": "Nimble Fingers", "max": 4, "costs": [60, 240, 700, 1600],
