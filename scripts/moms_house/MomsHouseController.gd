@@ -18,6 +18,7 @@ var helen: HelenNPC
 var cleaning: MomsHouseCleaning
 var living_room: MomsHouseLivingRoom
 var kitchen: MomsHouseKitchen
+var back_rooms: MomsHouseBackRooms
 
 var active_tool: int = ToolMode.TRASH_BAG
 var _player: FirstPersonController
@@ -28,6 +29,7 @@ var _room_label: Label
 var _progress_label: Label
 var _living_label: Label
 var _kitchen_label: Label
+var _back_label: Label
 var _prompt_panel: PanelContainer
 var _prompt_label: Label
 var _toast_panel: PanelContainer
@@ -113,6 +115,22 @@ func _ready() -> void:
 	)
 	add_child(kitchen)
 	kitchen.build(cleaning)
+
+	back_rooms = MomsHouseBackRooms.new()
+	back_rooms.progress_changed.connect(_refresh_cleaning_hud)
+	back_rooms.toast_requested.connect(show_toast)
+	back_rooms.thought_requested.connect(_start_dialogue)
+	back_rooms.bathroom_cleared.connect(func():
+		show_toast("The bathroom is spotless — hasn't looked this clean in years.", 4.2)
+	)
+	back_rooms.alice_room_cleared.connect(func():
+		_start_dialogue("Helen", [
+			"I never knew what to do with your room after you stayed at your dad's...",
+			"It looks like yours again, Alice."
+		])
+	)
+	add_child(back_rooms)
+	back_rooms.build(cleaning)
 
 	_setup_player()
 	_setup_held_tools()
@@ -246,6 +264,9 @@ func _setup_ui() -> void:
 	_kitchen_label = Label.new()
 	CuteUI.apply_body_font(_kitchen_label, 13, Color("b6ccd6"))
 	rv.add_child(_kitchen_label)
+	_back_label = Label.new()
+	CuteUI.apply_body_font(_back_label, 13, Color("cbbad4"))
+	rv.add_child(_back_label)
 	_hud_layer.add_child(room_panel)
 
 	# Top-center quiet toast banner
@@ -444,6 +465,8 @@ func _refresh_cleaning_hud() -> void:
 		_living_label.text = living_room.get_summary_text()
 	if _kitchen_label and kitchen:
 		_kitchen_label.text = kitchen.get_summary_text()
+	if _back_label and back_rooms:
+		_back_label.text = back_rooms.get_summary_text()
 	if _tool_labels.size() == 4:
 		if cleaning.carrying_tied_bag:
 			_tool_labels[0].text = "[1] Tied Bag (Dumpster!)"
@@ -662,6 +685,18 @@ func _handle_primary_action() -> void:
 			if col.has_meta("moms_pantry_idx"):
 				kitchen.clear_pantry_item(int(col.get_meta("moms_pantry_idx")))
 				return
+			if col.has_meta("moms_expired_rx_idx"):
+				back_rooms.clear_expired_bottle(int(col.get_meta("moms_expired_rx_idx")))
+				return
+			if col.has_meta("moms_active_rx"):
+				back_rooms.inspect_active_prescription()
+				return
+			if col.has_meta("moms_laundry_idx"):
+				back_rooms.clear_laundry_pile(int(col.get_meta("moms_laundry_idx")))
+				return
+			if col.has_meta("moms_keepsake_idx"):
+				back_rooms.tidy_keepsake(int(col.get_meta("moms_keepsake_idx")))
+				return
 		var cam: Camera3D = _player.camera
 		var ti := cleaning.find_aimed_trash(cam.global_position, -cam.global_transform.basis.z, REACH)
 		if ti >= 0:
@@ -690,6 +725,12 @@ func _handle_primary_action() -> void:
 			if col.has_meta("moms_spill_idx"):
 				kitchen.wipe_sticky_spill(int(col.get_meta("moms_spill_idx")))
 				return
+			if col.has_meta("moms_bath_fixture_id"):
+				back_rooms.scrub_bathroom_fixture(str(col.get_meta("moms_bath_fixture_id")))
+				return
+			if col.has_meta("moms_old_aquarium"):
+				back_rooms.wipe_old_aquarium()
+				return
 
 
 func _handle_interact() -> void:
@@ -703,6 +744,14 @@ func _handle_interact() -> void:
 		kitchen.toggle_fridge()
 	elif col.has_meta("moms_freezer"):
 		kitchen.toggle_freezer()
+	elif col.has_meta("moms_med_cabinet"):
+		back_rooms.toggle_med_cabinet()
+	elif col.has_meta("moms_active_rx"):
+		back_rooms.inspect_active_prescription()
+	elif col.has_meta("moms_laundry_idx"):
+		back_rooms.clear_laundry_pile(int(col.get_meta("moms_laundry_idx")))
+	elif col.has_meta("moms_keepsake_idx"):
+		back_rooms.tidy_keepsake(int(col.get_meta("moms_keepsake_idx")))
 	elif col.has_meta("moms_dish_idx"):
 		kitchen.wash_dish_stack(int(col.get_meta("moms_dish_idx")))
 	elif col.has_meta("moms_door_id"):
@@ -767,6 +816,34 @@ func _update_crosshair_prompt() -> void:
 		if col.has_meta("moms_sentimental_id"):
 			var it := living_room.get_sentimental_item(str(col.get_meta("moms_sentimental_id")))
 			_prompt_label.text = "[E / LMB] Decide with Mom: %s" % str(it.get("name", "Item"))
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_med_cabinet"):
+			_prompt_label.text = "[E] %s Medicine Cabinet" % ("Close" if back_rooms.med_cabinet_open else "Open")
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_expired_rx_idx"):
+			_prompt_label.text = "[LMB] Bag Expired Empty Bottle" if active_tool == ToolMode.TRASH_BAG else "Switch to [1] Trash Bag"
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_active_rx"):
+			_prompt_label.text = "[E / LMB] Helen's Current Prescription"
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_bath_fixture_id"):
+			_prompt_label.text = "[LMB] Scrub Bathroom Fixture" if active_tool == ToolMode.SPONGE else "Equip [4] Scrub Sponge to scrub"
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_old_aquarium"):
+			_prompt_label.text = "[LMB] Wipe Dusty Aquarium Glass" if active_tool == ToolMode.SPONGE else "Equip [4] Scrub Sponge to clean glass"
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_laundry_idx"):
+			_prompt_label.text = "[LMB / E] Clear Laundry / Overflow Pile"
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_keepsake_idx"):
+			_prompt_label.text = "[LMB / E] Tidy Childhood Keepsake"
 			_prompt_panel.visible = true
 			return
 		if col.has_meta("moms_fridge"):

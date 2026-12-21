@@ -139,7 +139,37 @@ func _ready() -> void:
 	check(kt.wash_dish_stack(0) and kt.dishes_washed_total == 1, "Washed dirty dish stack #0")
 	check(kt.wipe_sticky_spill(0) and kt.spills_wiped_total == 1, "Wiped sticky kitchen spill #0")
 
+	# --- Section 5 Checks: Bathroom Scrubbing, Medicine Cabinet & Alice's Old Childhood Bedroom ---
+	var br: MomsHouseBackRooms = house.back_rooms
+	check(br != null, "MomsHouseBackRooms initialized")
+	check(br.bath_fixtures.size() == 3, "3 scrubbable bathroom fixtures (toilet, tub, sink)")
+	check(br.expired_bottles.size() == 5, "5 expired medicine cabinet bottles")
+	check(br.laundry_piles.size() == 9, "9 laundry/overflow piles")
+	check(br.childhood_keepsakes.size() == 4, "4 childhood keepsakes")
+
+	# Toilet scrubbing (3 passes) + Tub & Sink (2 passes each)
+	for _p in range(3):
+		check(br.scrub_bathroom_fixture("toilet"), "Scrubbed toilet pass")
+	check(br.bath_scrubbed_total == 1, "Toilet scrubbed spotless")
+	for _p in range(2):
+		check(br.scrub_bathroom_fixture("tub"), "Scrubbed tub pass")
+		check(br.scrub_bathroom_fixture("sink"), "Scrubbed sink pass")
+	check(br.bath_scrubbed_total == 3, "All 3 bathroom fixtures scrubbed clean")
+
+	# Medicine Cabinet open-gating & expired bottle clearing
+	check(not br.clear_expired_bottle(0), "Cannot bag expired bottle while cabinet is closed")
+	check(br.toggle_med_cabinet(), "Opened Medicine Cabinet")
+	check(br.clear_expired_bottle(0) and br.bottles_cleared_total == 1, "Bagged expired bottle #0")
+
+	# Alice's Old Bedroom: wipe dusty aquarium glass, clear laundry pile & tidy childhood keepsake
+	check(br.wipe_old_aquarium(), "First wipe pass on dusty aquarium")
+	check(br.wipe_old_aquarium() and br.aquarium_cleaned, "Second wipe pass cleaned aquarium glass")
+	house.advance_dialogue()
+	house.advance_dialogue()
+	check(br.clear_laundry_pile(0) and br.laundry_cleared_total == 1, "Cleared laundry pile #0")
+	check(br.tidy_keepsake(0) and br.keepsakes_tidied_total == 1, "Tidied lavender bunny plushie onto bed")
+
 	house.queue_free()
 	await get_tree().process_frame
-	print("Mom's House Section 1-4 tests finished: %d failures" % failures)
+	print("Mom's House Section 1-5 tests finished: %d failures" % failures)
 	get_tree().quit(1 if failures > 0 else 0)
