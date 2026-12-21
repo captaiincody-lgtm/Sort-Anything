@@ -3,8 +3,8 @@ extends Node3D
 
 ## Helen — Alice's mother and the game's first full 3D NPC.
 ## Grounded, quiet presence: gentle breathing idle, natural blinking, soft damped
-## head-tracking toward Alice when nearby, and [E] dialogue foundation for the
-## collaborative Keep / Donate / Toss mission arc.
+## head-tracking toward Alice when nearby, smooth room-to-room relocation as Alice
+## works through the house, and room-aware grounded dialogue.
 
 signal dialogue_requested(speaker: String, lines: Array[String])
 
@@ -17,26 +17,59 @@ var _interact_body: StaticBody3D
 var _time := 0.0
 var _blink_timer := 2.8
 var _blink_amt := 0.0
-var _talk_index := 0
+var _talk_counts := {}
 
-const INTRO_CONVERSATIONS: Array = [
-	[
-		"Hey, kiddo. ...Thanks for driving over.",
-		"I know it's a lot. I tried to clear the kitchen table before you got here, I just— I didn't know where to put anything.",
-		"Walk around first if you want. Just... don't throw anything out without asking me, okay?"
+# Smooth room-to-room movement
+var current_zone := "living"
+var _target_pos := Vector3.ZERO
+var _target_yaw := 0.25
+var _is_moving := false
+
+const ZONE_CONVERSATIONS := {
+	"living": [
+		[
+			"Hey, kiddo. ...Thanks for driving over.",
+			"I know it's a lot. I tried to clear the kitchen table before you got here, I just— I didn't know where to put anything.",
+			"Walk around first if you want. Just... don't throw anything out without asking me, okay?"
+		],
+		[
+			"The guy dropped that big green dumpster in the driveway this morning. The neighbors were staring through their blinds.",
+			"We don't have to do all of it in an hour. One room at a time, right?"
+		],
 	],
-	[
-		"The guy dropped that big green dumpster in the driveway this morning. The neighbors were staring through their blinds.",
-		"We don't have to do all of it in an hour. One room at a time, right?"
+	"kitchen": [
+		[
+			"I stopped opening the deep freezer on the back porch about three winters ago. I'm sorry you have to deal with that.",
+			"There's a yellow mop bucket by the back door if the linoleum gets sticky."
+		],
+		[
+			"Just toss anything expired in the fridge—you don't need to ask me about spoiled milk."
+		],
 	],
-	[
-		"Your old room's still down the hall on the left. I kept the door shut mostly.",
-		"Sorry about the mess in there, too. Everything just kind of spilled over after a while."
+	"hallway": [
+		[
+			"Your old room's right there on the left. I kept the door shut mostly.",
+			"Sorry about the mess in there, too. Everything just kind of spilled over after a while."
+		],
+		[
+			"The bathroom sink hasn't drained right in months, and the tub's embarrassing. Thank you for not making a face about it."
+		],
 	],
-]
+	"master": [
+		[
+			"I've kept those curtains shut all autumn. It's easier when you can't see the dust.",
+			"Take your time in here. I'll wait right outside the door."
+		],
+		[
+			"If you see a white clinic envelope on the floor by the dresser... don't throw it out. Please."
+		],
+	],
+}
 
 
 func _ready() -> void:
+	_target_pos = position
+	_target_yaw = rotation.y
 	if ResourceLoader.exists("res://assets/models/moms_house/helen.glb"):
 		_model = AssetHelper.instantiate_glb("res://assets/models/moms_house/helen.glb", Vector3.ONE)
 		add_child(_model)
@@ -72,12 +105,39 @@ func _find_named(node: Node, target: String) -> Node3D:
 	return null
 
 
+func move_to_zone(zone_key: String, dest_pos: Vector3, dest_yaw: float, instant := false) -> void:
+	current_zone = zone_key
+	_target_pos = dest_pos
+	_target_yaw = dest_yaw
+	if instant:
+		position = dest_pos
+		rotation.y = dest_yaw
+		_is_moving = false
+	else:
+		_is_moving = position.distance_to(dest_pos) > 0.15
+
+
 func update_presence(delta: float, alice_eye_pos: Vector3) -> void:
 	_time += delta
 
-	# Gentle, tired breathing motion
-	if _body:
-		_body.position.y = sin(_time * 1.45) * 0.006
+	# Smooth room-to-room relocation when following Alice's progress
+	if _is_moving:
+		var diff := _target_pos - position
+		var dist := diff.length()
+		if dist < 0.08:
+			position = _target_pos
+			_is_moving = false
+		else:
+			var step := minf(dist, delta * 2.15)
+			position += diff.normalized() * step
+			var move_yaw := atan2(diff.x, diff.z)
+			rotation.y = lerp_angle(rotation.y, move_yaw, minf(1.0, delta * 5.0))
+			if _body:
+				_body.position.y = absf(sin(_time * 7.2)) * 0.024
+	else:
+		rotation.y = lerp_angle(rotation.y, _target_yaw, minf(1.0, delta * 3.5))
+		if _body:
+			_body.position.y = sin(_time * 1.45) * 0.006
 
 	# Natural periodic blink
 	_blink_timer -= delta
@@ -96,7 +156,7 @@ func update_presence(delta: float, alice_eye_pos: Vector3) -> void:
 		var dist := to_alice.length()
 		var target_yaw := 0.0
 		var target_pitch := 0.0
-		if dist < 5.5 and dist > 0.3:
+		if dist < 5.5 and dist > 0.3 and not _is_moving:
 			var local_dir := global_transform.basis.inverse() * to_alice.normalized()
 			target_yaw = clampf(atan2(local_dir.x, local_dir.z), -0.75, 0.75)
 			target_pitch = clampf(-asin(clampf(local_dir.y, -0.5, 0.5)), -0.35, 0.35)
@@ -105,8 +165,10 @@ func update_presence(delta: float, alice_eye_pos: Vector3) -> void:
 
 
 func interact() -> Array[String]:
-	var raw: Array = INTRO_CONVERSATIONS[_talk_index % INTRO_CONVERSATIONS.size()]
-	_talk_index += 1
+	var pool: Array = ZONE_CONVERSATIONS.get(current_zone, ZONE_CONVERSATIONS["living"])
+	var idx: int = int(_talk_counts.get(current_zone, 0))
+	_talk_counts[current_zone] = idx + 1
+	var raw: Array = pool[idx % pool.size()]
 	var lines: Array[String] = []
 	for s in raw:
 		lines.append(str(s))

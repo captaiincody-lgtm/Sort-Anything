@@ -501,3 +501,84 @@ func get_summary_text() -> String:
 		sentimental_resolved_total, sentimental_items.size(),
 		keep_count, donate_count,
 	]
+
+
+func is_complete() -> bool:
+	return mail_cleared_total >= mail_stacks.size() \
+		and books_shelved_total >= loose_books.size() \
+		and sentimental_resolved_total >= sentimental_items.size()
+
+
+func serialize() -> Dictionary:
+	var mail_done: Array[int] = []
+	for i in range(mail_stacks.size()):
+		if mail_stacks[i]["cleared"]:
+			mail_done.append(i)
+	var books_done: Array[int] = []
+	for i in range(loose_books.size()):
+		if loose_books[i]["shelved"]:
+			books_done.append(i)
+	var choices := {}
+	for it in sentimental_items:
+		if it["resolved"]:
+			choices[str(it["id"])] = str(it["choice"])
+	return {
+		"mail_done": mail_done,
+		"books_done": books_done,
+		"choices": choices,
+	}
+
+
+func deserialize(d: Dictionary) -> void:
+	if d.is_empty():
+		return
+	for idx_v in d.get("mail_done", []):
+		var idx := int(idx_v)
+		if idx >= 0 and idx < mail_stacks.size() and not mail_stacks[idx]["cleared"]:
+			mail_stacks[idx]["cleared"] = true
+			mail_cleared_total += 1
+			(mail_stacks[idx]["body"] as CollisionObject3D).collision_layer = 0
+			(mail_stacks[idx]["node"] as Node3D).visible = false
+
+	for idx_v in d.get("books_done", []):
+		var idx := int(idx_v)
+		if idx >= 0 and idx < loose_books.size() and not loose_books[idx]["shelved"]:
+			loose_books[idx]["shelved"] = true
+			books_shelved_total += 1
+			(loose_books[idx]["body"] as CollisionObject3D).collision_layer = 0
+			(loose_books[idx]["node"] as Node3D).visible = false
+			var shelf_idx := books_shelved_total - 1
+			var is_second := shelf_idx >= 9
+			var local_i := shelf_idx % 9
+			var bz := 1.85 if not is_second else 6.35
+			var mi := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.22, 0.25, 0.055)
+			bm.material = _mat(loose_books[idx]["color"], 0.60)
+			mi.mesh = bm
+			mi.position = Vector3(-8.52, FLOOR_Y + 0.65 + float(int(local_i / 5)) * 0.48, bz - 0.52 + float(local_i % 5) * 0.24)
+			_shelved_books_root.add_child(mi)
+
+	var choices = d.get("choices", {})
+	if typeof(choices) == TYPE_DICTIONARY:
+		for it in sentimental_items:
+			var iid := str(it["id"])
+			if choices.has(iid) and not it["resolved"]:
+				var ch := str(choices[iid])
+				it["resolved"] = true
+				it["choice"] = ch
+				sentimental_resolved_total += 1
+				(it["body"] as CollisionObject3D).collision_layer = 0
+				(it["node"] as Node3D).visible = false
+				if ch == "keep":
+					keep_count += 1
+					_keep_label.text = "KEEP BOX (%d)" % keep_count
+					_add_box_visual(keep_box_node, keep_count, Color("9ec49f"))
+				elif ch == "donate":
+					donate_count += 1
+					_donate_label.text = "DONATE BOX (%d)" % donate_count
+					_add_box_visual(donate_box_node, donate_count, Color("98b9d6"))
+				elif ch == "toss":
+					toss_count += 1
+	_cleared_emitted = is_complete()
+	progress_changed.emit()

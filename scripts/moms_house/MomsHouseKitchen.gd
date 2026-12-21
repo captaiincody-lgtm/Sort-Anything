@@ -453,3 +453,82 @@ func get_summary_text() -> String:
 		dishes_washed_total, dirty_dishes.size(),
 		spills_wiped_total, sticky_spills.size(),
 	]
+
+
+func is_complete() -> bool:
+	return fridge_cleared_total >= fridge_items.size() \
+		and freezer_cleared_total >= freezer_items.size() \
+		and pantry_cleared_total >= pantry_items.size() \
+		and dishes_washed_total >= dirty_dishes.size() \
+		and spills_wiped_total >= sticky_spills.size()
+
+
+func serialize() -> Dictionary:
+	var f_done: Array[int] = []
+	for i in range(fridge_items.size()):
+		if fridge_items[i]["cleared"]: f_done.append(i)
+	var z_done: Array[int] = []
+	for i in range(freezer_items.size()):
+		if freezer_items[i]["cleared"]: z_done.append(i)
+	var p_done: Array[int] = []
+	for i in range(pantry_items.size()):
+		if pantry_items[i]["cleared"]: p_done.append(i)
+	var d_done: Array[int] = []
+	for i in range(dirty_dishes.size()):
+		if dirty_dishes[i]["washed"]: d_done.append(i)
+	var s_done: Array[int] = []
+	for i in range(sticky_spills.size()):
+		if sticky_spills[i]["wiped"]: s_done.append(i)
+	return {"fridge": f_done, "freezer": z_done, "pantry": p_done, "dishes": d_done, "spills": s_done}
+
+
+func deserialize(d: Dictionary) -> void:
+	if d.is_empty():
+		return
+	for idx_v in d.get("fridge", []):
+		var i := int(idx_v)
+		if i >= 0 and i < fridge_items.size() and not fridge_items[i]["cleared"]:
+			fridge_items[i]["cleared"] = true
+			fridge_cleared_total += 1
+			(fridge_items[i]["body"] as CollisionObject3D).collision_layer = 0
+			(fridge_items[i]["node"] as Node3D).visible = false
+	for idx_v in d.get("freezer", []):
+		var i := int(idx_v)
+		if i >= 0 and i < freezer_items.size() and not freezer_items[i]["cleared"]:
+			freezer_items[i]["cleared"] = true
+			freezer_cleared_total += 1
+			(freezer_items[i]["body"] as CollisionObject3D).collision_layer = 0
+			(freezer_items[i]["node"] as Node3D).visible = false
+	for idx_v in d.get("pantry", []):
+		var i := int(idx_v)
+		if i >= 0 and i < pantry_items.size() and not pantry_items[i]["cleared"]:
+			pantry_items[i]["cleared"] = true
+			pantry_cleared_total += 1
+			(pantry_items[i]["body"] as CollisionObject3D).collision_layer = 0
+			(pantry_items[i]["node"] as Node3D).visible = false
+	for idx_v in d.get("dishes", []):
+		var i := int(idx_v)
+		if i >= 0 and i < dirty_dishes.size() and not dirty_dishes[i]["washed"]:
+			dirty_dishes[i]["washed"] = true
+			dishes_washed_total += 1
+			(dirty_dishes[i]["body"] as CollisionObject3D).collision_layer = 0
+			(dirty_dishes[i]["node"] as Node3D).visible = false
+			var mi := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.13
+			cm.bottom_radius = 0.12
+			cm.height = 0.022
+			cm.material = _mat(Color("f4f3ee"), 0.16)
+			mi.mesh = cm
+			mi.position = Vector3(8.52, FLOOR_Y + 0.94 + float(dishes_washed_total - 1) * 0.025, 3.92)
+			_clean_dishes_root.add_child(mi)
+	for idx_v in d.get("spills", []):
+		var i := int(idx_v)
+		if i >= 0 and i < sticky_spills.size() and not sticky_spills[i]["wiped"]:
+			sticky_spills[i]["wiped"] = true
+			spills_wiped_total += 1
+			(sticky_spills[i]["body"] as CollisionObject3D).collision_layer = 0
+			(sticky_spills[i]["node"] as Node3D).visible = false
+	_update_appliance_labels()
+	_cleared_emitted = is_complete()
+	progress_changed.emit()

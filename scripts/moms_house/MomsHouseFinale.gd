@@ -288,11 +288,12 @@ func clear_bedroom_pile(idx: int) -> bool:
 	return true
 
 
+func is_master_complete() -> bool:
+	return curtains_open and bed_made and referral_placed and photo_tucked and piles_cleared_total >= bedroom_piles.size()
+
+
 func _check_master_cleared() -> void:
-	if porch_ready:
-		return
-	if curtains_open and bed_made and referral_placed and photo_tucked and piles_cleared_total >= bedroom_piles.size():
-		porch_ready = true
+	if is_master_complete():
 		master_bedroom_cleared.emit()
 
 
@@ -314,4 +315,56 @@ func get_summary_text() -> String:
 	var tasks := (1 if curtains_open else 0) + (1 if bed_made else 0) + (1 if referral_placed else 0) + (1 if photo_tucked else 0)
 	if porch_ready:
 		return "Mom's Room: Clear  •  Talk to Mom on the Front Porch"
+	if is_master_complete():
+		return "Mom's Room: Clear  •  Finish remaining rooms ([Tab])"
 	return "Mom's Room: Piles %d/%d  •  Tidy %d/4" % [piles_cleared_total, bedroom_piles.size(), tasks]
+
+
+func serialize() -> Dictionary:
+	var p_done: Array[int] = []
+	for i in range(bedroom_piles.size()):
+		if bedroom_piles[i]["cleared"]:
+			p_done.append(i)
+	return {
+		"curtains_open": curtains_open,
+		"bed_made": bed_made,
+		"referral_placed": referral_placed,
+		"photo_tucked": photo_tucked,
+		"piles": p_done,
+		"porch_ready": porch_ready,
+		"ending_seen": ending_seen,
+	}
+
+
+func deserialize(d: Dictionary) -> void:
+	if d.is_empty():
+		return
+	if bool(d.get("curtains_open", false)) and not curtains_open:
+		curtains_open = true
+		_curtain_body.collision_layer = 0
+		_curtain_node.scale.z = 0.16
+		_curtain_node.position.z = -5.52
+		_window_light.light_energy = 1.85
+	if bool(d.get("bed_made", false)) and not bed_made:
+		bed_made = true
+		_bed_mess_node.visible = false
+		_bed_tidy_node.visible = true
+		_bed_body.collision_layer = 0
+	if bool(d.get("referral_placed", false)) and not referral_placed:
+		referral_placed = true
+		_referral_body.collision_layer = 0
+		_referral_node.position = Vector3(5.3, FLOOR_Y + 0.94, -6.96)
+	if bool(d.get("photo_tucked", false)) and not photo_tucked:
+		photo_tucked = true
+		_photo_body.collision_layer = 0
+		_photo_node.visible = false
+	for idx_v in d.get("piles", []):
+		var i := int(idx_v)
+		if i >= 0 and i < bedroom_piles.size() and not bedroom_piles[i]["cleared"]:
+			bedroom_piles[i]["cleared"] = true
+			piles_cleared_total += 1
+			(bedroom_piles[i]["body"] as CollisionObject3D).collision_layer = 0
+			(bedroom_piles[i]["node"] as Node3D).visible = false
+	porch_ready = bool(d.get("porch_ready", false))
+	ending_seen = bool(d.get("ending_seen", false))
+	progress_changed.emit()

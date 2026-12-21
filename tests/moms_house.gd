@@ -169,7 +169,7 @@ func _ready() -> void:
 	check(br.clear_laundry_pile(0) and br.laundry_cleared_total == 1, "Cleared laundry pile #0")
 	check(br.tidy_keepsake(0) and br.keepsakes_tidied_total == 1, "Tidied lavender bunny plushie onto bed")
 
-	# --- Section 6 Checks: Helen's Master Bedroom & Front Porch Ending Sequence ---
+	# --- Section 6 & Polish Pass A Checks: Master Bedroom, Whole-House Gating, Checklist, Helen Movement & Save/Reload ---
 	var fin: MomsHouseFinale = house.finale
 	check(fin != null, "MomsHouseFinale initialized")
 	check(fin.bedroom_piles.size() == 6, "6 master bedroom clutter piles spawned")
@@ -179,20 +179,128 @@ func _ready() -> void:
 	check(fin.tuck_facedown_photo() and fin.photo_tucked, "Tucked old photo into drawer")
 	for i in range(6):
 		check(fin.clear_bedroom_pile(i), "Cleared master bedroom pile #%d" % i)
-	check(fin.porch_ready, "Front porch ending ready once Mom's bedroom is cleared")
-	check(house.helen.position.z > 7.5, "Helen moved out onto the Front Porch")
+	check(fin.is_master_complete(), "Mom's bedroom marked complete")
+	# Whole-house gating: porch_ready must remain false until ALL 6 areas are done!
+	check(not fin.porch_ready, "Whole-house gating blocks porch ending while other rooms remain")
 
-	# Play final porch conversation and verify Ending Card opens cleanly
-	house.trigger_porch_ending()
-	check(house._in_dialogue and fin.ending_seen, "Final porch conversation started")
-	for _i in range(10):
-		if house._in_dialogue:
-			house.advance_dialogue()
-	check(house._in_ending and house._ending_panel.visible, "Quiet Ending Card opened after porch conversation")
-	house.close_ending_card()
-	check(not house._in_ending, "Ending Card closed cleanly")
+	# Collapsible [Tab] Room Checklist toggle
+	house.toggle_checklist()
+	check(house._checklist_open and house._checklist_panel.visible, "Checklist opened")
+	check(house._checklist_body.text.contains("Mom's Bedroom"), "Checklist lists Mom's Bedroom")
+	house.toggle_checklist()
+	check(not house._checklist_open, "Checklist closed")
 
+	# Helen moves room-to-room with room-aware dialogue
+	house._update_helen_for_alice_room("Kitchen & Dining")
+	check(house.helen.current_zone == "kitchen", "Helen relocated to kitchen zone")
+	var k_lines := house.helen.interact()
+	check(k_lines.size() >= 1, "Helen gave kitchen-aware dialogue")
+	for _i in range(k_lines.size()):
+		house.advance_dialogue()
+
+	# Save progress, destroy room, reload fresh MomsHouse.tscn, and verify state persisted!
+	house.save_progress()
 	house.queue_free()
 	await get_tree().process_frame
-	print("Mom's House Section 1-6 (COMPLETE) tests finished: %d failures" % failures)
+	await get_tree().process_frame
+
+	var house2: MomsHouseController = scene.instantiate()
+	add_child(house2)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(house2.cleaning.bags_dumped_total == 2, "Reloaded bags_dumped_total == 2")
+	check(house2.living_room.keep_count == 1 and house2.living_room.donate_count == 1, "Reloaded Keep & Donate box counts")
+	check(house2.back_rooms.bath_scrubbed_total == 3, "Reloaded 3 scrubbed bathroom fixtures")
+	check(house2.finale.is_master_complete(), "Reloaded Mom's bedroom completion")
+	check(house2.helen.current_zone == "kitchen", "Reloaded Helen's room zone")
+
+	# Now finish every remaining item across all 6 areas and verify whole-house completion triggers Front Porch!
+	for i in range(house2.cleaning.trash_items.size()):
+		if house2.cleaning.trash_items[i]["active"]:
+			house2.cleaning.carrying_tied_bag = false
+			house2.cleaning.bag_fill = 0
+			house2.cleaning.bag_trash_item(i)
+	house2.cleaning.carrying_tied_bag = false
+	house2.cleaning.bag_fill = 0
+	for i in range(house2.cleaning.boxes.size()):
+		if not house2.cleaning.boxes[i]["broken"]:
+			house2.cleaning.carrying_tied_bag = false
+			house2.cleaning.bag_fill = 0
+			house2.cleaning.break_down_box(i)
+	for i in range(house2.cleaning.dust_piles.size()):
+		if not house2.cleaning.dust_piles[i]["swept"]:
+			house2.cleaning.sweep_dust_pile(i)
+	for i in range(house2.cleaning.floor_stains.size()):
+		if not house2.cleaning.floor_stains[i]["cleaned"]:
+			house2.cleaning.rinse_mop()
+			house2.cleaning.scrub_floor_stain(i, 1.0)
+	for i in range(house2.living_room.mail_stacks.size()):
+		if not house2.living_room.mail_stacks[i]["cleared"]:
+			house2.cleaning.carrying_tied_bag = false
+			house2.cleaning.bag_fill = 0
+			house2.living_room.clear_mail_stack(i)
+	for i in range(house2.living_room.loose_books.size()):
+		if not house2.living_room.loose_books[i]["shelved"]:
+			house2.living_room.reshelve_book(i)
+	for it in house2.living_room.sentimental_items:
+		if not it["resolved"]:
+			var allowed: Array = it["allowed"]
+			house2.living_room.evaluate_decision(str(it["id"]), str(allowed[0]))
+	if not house2.kitchen.fridge_open:
+		house2.kitchen.toggle_fridge()
+	for i in range(house2.kitchen.fridge_items.size()):
+		if not house2.kitchen.fridge_items[i]["cleared"]:
+			house2.cleaning.carrying_tied_bag = false
+			house2.cleaning.bag_fill = 0
+			house2.kitchen.clear_fridge_item(i)
+	if not house2.kitchen.freezer_open:
+		house2.kitchen.toggle_freezer()
+	for i in range(house2.kitchen.freezer_items.size()):
+		if not house2.kitchen.freezer_items[i]["cleared"]:
+			house2.cleaning.carrying_tied_bag = false
+			house2.cleaning.bag_fill = 0
+			house2.kitchen.clear_freezer_item(i)
+	for i in range(house2.kitchen.pantry_items.size()):
+		if not house2.kitchen.pantry_items[i]["cleared"]:
+			house2.cleaning.carrying_tied_bag = false
+			house2.cleaning.bag_fill = 0
+			house2.kitchen.clear_pantry_item(i)
+	for i in range(house2.kitchen.dirty_dishes.size()):
+		if not house2.kitchen.dirty_dishes[i]["washed"]:
+			house2.kitchen.wash_dish_stack(i)
+	for i in range(house2.kitchen.sticky_spills.size()):
+		if not house2.kitchen.sticky_spills[i]["wiped"]:
+			house2.kitchen.wipe_sticky_spill(i)
+	if not house2.back_rooms.med_cabinet_open:
+		house2.back_rooms.toggle_med_cabinet()
+	for i in range(house2.back_rooms.expired_bottles.size()):
+		if not house2.back_rooms.expired_bottles[i]["cleared"]:
+			house2.cleaning.carrying_tied_bag = false
+			house2.cleaning.bag_fill = 0
+			house2.back_rooms.clear_expired_bottle(i)
+	for i in range(house2.back_rooms.laundry_piles.size()):
+		if not house2.back_rooms.laundry_piles[i]["cleared"]:
+			house2.back_rooms.clear_laundry_pile(i)
+	for i in range(house2.back_rooms.childhood_keepsakes.size()):
+		if not house2.back_rooms.childhood_keepsakes[i]["tidied"]:
+			house2.back_rooms.tidy_keepsake(i)
+
+	check(house2.is_whole_house_complete(), "All 6 areas marked complete")
+	check(house2.finale.porch_ready, "Whole-house completion unlocked Front Porch finale")
+	check(house2.helen.current_zone == "porch", "Helen moved to Front Porch for finale")
+
+	# Play final porch conversation and verify Ending Card opens cleanly
+	house2.trigger_porch_ending()
+	check(house2._in_dialogue and house2.finale.ending_seen, "Final porch conversation started")
+	for _i in range(12):
+		if house2._in_dialogue:
+			house2.advance_dialogue()
+	check(house2._in_ending and house2._ending_panel.visible, "Quiet Ending Card opened after porch conversation")
+	house2.close_ending_card()
+	check(not house2._in_ending, "Ending Card closed cleanly")
+
+	MomsHouseController.clear_save()
+	house2.queue_free()
+	await get_tree().process_frame
+	print("Mom's House Section 1-6 + Persistence/Gating/Helen tests finished: %d failures" % failures)
 	get_tree().quit(1 if failures > 0 else 0)

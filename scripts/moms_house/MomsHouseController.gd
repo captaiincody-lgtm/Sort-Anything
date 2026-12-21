@@ -9,6 +9,7 @@ extends Node3D
 signal exit_to_hallway_requested()
 
 const REACH := 3.25
+const SAVE_PATH := "user://moms_house_save.json"
 
 enum ToolMode { TRASH_BAG = 0, BROOM = 1, WET_MOP = 2, SPONGE = 3 }
 
@@ -28,15 +29,15 @@ var _pixel_overlay: ColorRect
 var _hud_layer: CanvasLayer
 var _room_label: Label
 var _progress_label: Label
-var _living_label: Label
-var _kitchen_label: Label
-var _back_label: Label
-var _finale_label: Label
+var _checklist_panel: PanelContainer
+var _checklist_body: Label
+var _checklist_open := false
 var _prompt_panel: PanelContainer
 var _prompt_label: Label
 var _toast_panel: PanelContainer
 var _toast_label: Label
 var _toast_timer := 0.0
+var _save_timer := 0.0
 var _tool_slots: Array[PanelContainer] = []
 var _tool_labels: Array[Label] = []
 
@@ -143,15 +144,27 @@ func _ready() -> void:
 	back_rooms.build(cleaning)
 
 	finale = MomsHouseFinale.new()
-	finale.progress_changed.connect(_refresh_cleaning_hud)
+	finale.progress_changed.connect(_on_any_progress)
 	finale.toast_requested.connect(show_toast)
-	finale.master_bedroom_cleared.connect(_on_master_bedroom_cleared)
+	finale.master_bedroom_cleared.connect(func():
+		if not is_whole_house_complete():
+			show_toast("Mom's bedroom is clean. Press [Tab] to check any remaining rooms.", 4.5)
+		_check_whole_house_completion()
+	)
 	add_child(finale)
 	finale.build(cleaning)
+
+	# Re-route subsystem progress signals through _on_any_progress for whole-house gating
+	cleaning.progress_changed.connect(_check_whole_house_completion)
+	living_room.progress_changed.connect(_check_whole_house_completion)
+	kitchen.progress_changed.connect(_check_whole_house_completion)
+	back_rooms.progress_changed.connect(_check_whole_house_completion)
 
 	_setup_player()
 	_setup_held_tools()
 	_setup_ui()
+
+	load_progress()
 
 	GameState.settings_changed.connect(_sync_pixel_shader)
 	_sync_pixel_shader()
@@ -159,20 +172,129 @@ func _ready() -> void:
 	_update_tool_visuals()
 
 
-func _on_master_bedroom_cleared() -> void:
-	# Helen steps out onto the Front Porch as the overcast clouds thin slightly into late-afternoon amber
-	helen.position = Vector3(-3.1, MomsHouseLayout.FLOOR_Y, 8.35)
-	helen.rotation.y = 0.15
-	if _sky_mat:
-		var tw := create_tween()
-		tw.set_parallel(true)
-		tw.tween_property(_sky_mat, "sky_horizon_color", Color("cbb79f"), 2.4)
-		tw.tween_property(_sky_mat, "sky_top_color", Color("7a8796"), 2.4)
-		if _sun_light:
-			tw.tween_property(_sun_light, "light_energy", 0.96, 2.4)
-			tw.tween_property(_sun_light, "light_color", Color("f4dec0"), 2.4)
-	show_toast("Mom stepped out onto the Front Porch for a breath of fresh air.", 5.2)
+func _on_any_progress() -> void:
 	_refresh_cleaning_hud()
+	_check_whole_house_completion()
+
+
+func get_completed_areas_count() -> int:
+	var n := 0
+	if cleaning.is_complete(): n += 1
+	if living_room.is_complete(): n += 1
+	if kitchen.is_complete(): n += 1
+	if back_rooms.is_bathroom_complete(): n += 1
+	if back_rooms.is_alice_room_complete(): n += 1
+	if finale.is_master_complete(): n += 1
+	return n
+
+
+func is_whole_house_complete() -> bool:
+	return get_completed_areas_count() >= 6
+
+
+func _check_whole_house_completion() -> void:
+	if finale.porch_ready:
+		return
+	if is_whole_house_complete():
+		finale.porch_ready = true
+		_trigger_porch_transition(false)
+		save_progress()
+
+
+func _trigger_porch_transition(instant := false) -> void:
+	helen.move_to_zone("porch", Vector3(-3.1, MomsHouseLayout.FLOOR_Y, 8.35), 0.15, instant)
+	if _sky_mat:
+		if instant:
+			_sky_mat.sky_horizon_color = Color("cbb79f")
+			_sky_mat.sky_top_color = Color("7a8796")
+			if _sun_light:
+				_sun_light.light_energy = 0.96
+				_sun_light.light_color = Color("f4dec0")
+		else:
+			var tw := create_tween()
+			tw.set_parallel(true)
+			tw.tween_property(_sky_mat, "sky_horizon_color", Color("cbb79f"), 2.4)
+			tw.tween_property(_sky_mat, "sky_top_color", Color("7a8796"), 2.4)
+			if _sun_light:
+				tw.tween_property(_sun_light, "light_energy", 0.96, 2.4)
+				tw.tween_property(_sun_light, "light_color", Color("f4dec0"), 2.4)
+	if not instant:
+		show_toast("The whole house is clear. Mom stepped out onto the Front Porch.", 5.5)
+	_refresh_cleaning_hud()
+
+
+func save_progress() -> void:
+	var payload := {
+		"cleaning": cleaning.serialize(),
+		"living_room": living_room.serialize(),
+		"kitchen": kitchen.serialize(),
+		"back_rooms": back_rooms.serialize(),
+		"finale": finale.serialize(),
+		"helen_zone": helen.current_zone,
+	}
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(payload))
+		f.close()
+
+
+func load_progress() -> void:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if not f:
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	cleaning.deserialize(parsed.get("cleaning", {}))
+	living_room.deserialize(parsed.get("living_room", {}))
+	kitchen.deserialize(parsed.get("kitchen", {}))
+	back_rooms.deserialize(parsed.get("back_rooms", {}))
+	finale.deserialize(parsed.get("finale", {}))
+	if finale.porch_ready:
+		_trigger_porch_transition(true)
+	else:
+		var hz := str(parsed.get("helen_zone", "living"))
+		_move_helen_for_zone(hz, true)
+
+
+static func clear_save() -> void:
+	if FileAccess.file_exists(SAVE_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+
+
+func _move_helen_for_zone(zone_key: String, instant := false) -> void:
+	if finale.porch_ready:
+		return
+	var y := MomsHouseLayout.FLOOR_Y
+	match zone_key:
+		"kitchen":
+			helen.move_to_zone("kitchen", Vector3(1.65, y, 4.25), 1.4, instant)
+		"hallway":
+			helen.move_to_zone("hallway", Vector3(-0.5, y, -2.55), -1.5, instant)
+		"master":
+			helen.move_to_zone("master", Vector3(3.35, y, -3.1), 1.5, instant)
+		_:
+			helen.move_to_zone("living", layout.helen_spawn_pos, 0.25, instant)
+
+
+func _update_helen_for_alice_room(room_name: String) -> void:
+	if finale.porch_ready:
+		return
+	if room_name in ["Kitchen & Dining", "Back Utility Porch"]:
+		if helen.current_zone != "kitchen":
+			_move_helen_for_zone("kitchen")
+	elif room_name in ["Hallway", "Bathroom", "Alice's Old Bedroom"]:
+		if helen.current_zone != "hallway":
+			_move_helen_for_zone("hallway")
+	elif room_name == "Mom's Bedroom":
+		if helen.current_zone != "master":
+			_move_helen_for_zone("master")
+	elif room_name == "Living Room":
+		if helen.current_zone != "living":
+			_move_helen_for_zone("living")
 
 
 func _setup_environment() -> void:
@@ -291,19 +413,31 @@ func _setup_ui() -> void:
 	_progress_label = Label.new()
 	CuteUI.apply_body_font(_progress_label, 13, Color("bfc6be"))
 	rv.add_child(_progress_label)
-	_living_label = Label.new()
-	CuteUI.apply_body_font(_living_label, 13, Color("b4cbb8"))
-	rv.add_child(_living_label)
-	_kitchen_label = Label.new()
-	CuteUI.apply_body_font(_kitchen_label, 13, Color("b6ccd6"))
-	rv.add_child(_kitchen_label)
-	_back_label = Label.new()
-	CuteUI.apply_body_font(_back_label, 13, Color("cbbad4"))
-	rv.add_child(_back_label)
-	_finale_label = Label.new()
-	CuteUI.apply_body_font(_finale_label, 13, Color("d8cca8"))
-	rv.add_child(_finale_label)
 	_hud_layer.add_child(room_panel)
+
+	# Collapsible [Tab] Room-by-Room Checklist Panel (top-left, below room pill)
+	_checklist_panel = PanelContainer.new()
+	_checklist_panel.position = Vector2(20, 86)
+	var csb := rsb.duplicate()
+	csb.bg_color = Color(0.09, 0.10, 0.11, 0.88)
+	csb.border_color = Color("9ab09e")
+	csb.content_margin_left = 16
+	csb.content_margin_right = 16
+	csb.content_margin_top = 12
+	csb.content_margin_bottom = 12
+	_checklist_panel.add_theme_stylebox_override("panel", csb)
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 6)
+	_checklist_panel.add_child(cv)
+	var chdr := Label.new()
+	chdr.text = "Mom's House — Room Checklist  [Tab to close]"
+	CuteUI.apply_display_font(chdr, 15, Color("b4cbb8"))
+	cv.add_child(chdr)
+	_checklist_body = Label.new()
+	CuteUI.apply_body_font(_checklist_body, 13, Color("e6e4dc"))
+	cv.add_child(_checklist_body)
+	_checklist_panel.visible = false
+	_hud_layer.add_child(_checklist_panel)
 
 	# Top-center quiet toast banner
 	_toast_panel = PanelContainer.new()
@@ -506,6 +640,7 @@ func _setup_ui() -> void:
 	home_btn.text = "Drive Home"
 	home_btn.custom_minimum_size = Vector2(170, 42)
 	home_btn.pressed.connect(func():
+		save_progress()
 		close_ending_card()
 		exit_to_hallway_requested.emit()
 	)
@@ -516,6 +651,7 @@ func _setup_ui() -> void:
 	_pause_ui = PauseSettingsUI.new()
 	_pause_ui.resume_requested.connect(_on_pause_resumed)
 	_pause_ui.return_hallway_requested.connect(func():
+		save_progress()
 		get_tree().paused = false
 		exit_to_hallway_requested.emit()
 	)
@@ -544,17 +680,30 @@ void fragment() {
 	post_layer.add_child(_pixel_overlay)
 
 
+func toggle_checklist() -> void:
+	_checklist_open = not _checklist_open
+	if _checklist_panel:
+		_checklist_panel.visible = _checklist_open
+	_refresh_cleaning_hud()
+
+
 func _refresh_cleaning_hud() -> void:
+	var done := get_completed_areas_count()
 	if _progress_label:
-		_progress_label.text = cleaning.get_summary_text()
-	if _living_label and living_room:
-		_living_label.text = living_room.get_summary_text()
-	if _kitchen_label and kitchen:
-		_kitchen_label.text = kitchen.get_summary_text()
-	if _back_label and back_rooms:
-		_back_label.text = back_rooms.get_summary_text()
-	if _finale_label and finale:
-		_finale_label.text = finale.get_summary_text()
+		if finale and finale.porch_ready:
+			_progress_label.text = "6 / 6 Areas Complete  •  Talk to Mom on the Front Porch"
+		else:
+			_progress_label.text = "House Progress: %d / 6 Areas Complete   •   [Tab] Checklist" % done
+	if _checklist_body and cleaning and living_room and kitchen and back_rooms and finale:
+		var mark := func(ok: bool) -> String: return "[✓]" if ok else "[ ]"
+		_checklist_body.text = "%s General Cleaning — %s\n%s Living Room — %s\n%s Kitchen & Freezer — %s\n%s Bathroom — Fixtures %d/3 • Expired Rx %d/5\n%s Alice's Old Room — Tank %s • Keepsakes %d/4\n%s Mom's Bedroom — %s" % [
+			mark.call(cleaning.is_complete()), cleaning.get_summary_text(),
+			mark.call(living_room.is_complete()), living_room.get_summary_text(),
+			mark.call(kitchen.is_complete()), kitchen.get_summary_text(),
+			mark.call(back_rooms.is_bathroom_complete()), back_rooms.bath_scrubbed_total, back_rooms.bottles_cleared_total,
+			mark.call(back_rooms.is_alice_room_complete()), ("Clean" if back_rooms.aquarium_cleaned else "Dusty"), back_rooms.keepsakes_tidied_total,
+			mark.call(finale.is_master_complete()), finale.get_summary_text(),
+		]
 	if _tool_labels.size() == 4:
 		if cleaning.carrying_tied_bag:
 			_tool_labels[0].text = "[1] Tied Bag (Dumpster!)"
@@ -712,6 +861,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_dialogue_panel.visible = false
 				_player.input_locked = false
 			elif not _is_paused:
+				save_progress()
 				_is_paused = true
 				_player.input_locked = true
 				_player.set_mouse_captured(false)
@@ -727,6 +877,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if not _in_dialogue:
+			if kc == KEY_TAB:
+				toggle_checklist()
+				get_viewport().set_input_as_handled()
+				return
 			if kc == KEY_1:
 				set_tool(ToolMode.TRASH_BAG)
 				get_viewport().set_input_as_handled()
@@ -905,6 +1059,7 @@ func _handle_interact() -> void:
 	elif col.has_meta("moms_book_idx"):
 		living_room.reshelve_book(int(col.get_meta("moms_book_idx")))
 	elif col.has_meta("alice_car"):
+		save_progress()
 		exit_to_hallway_requested.emit()
 
 
@@ -912,6 +1067,11 @@ func _process(delta: float) -> void:
 	if _is_paused:
 		return
 	helen.update_presence(delta, _player.camera.global_position)
+
+	_save_timer += delta
+	if _save_timer >= 15.0:
+		_save_timer = 0.0
+		save_progress()
 
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
@@ -936,6 +1096,7 @@ func _process(delta: float) -> void:
 	if room_name != _last_room_name:
 		_last_room_name = room_name
 		_room_label.text = "Mom's House — " + room_name
+		_update_helen_for_alice_room(room_name)
 
 	if _in_dialogue or _in_decision or _in_ending:
 		_prompt_panel.visible = false

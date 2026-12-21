@@ -478,3 +478,87 @@ func get_summary_text() -> String:
 		"Clean" if aquarium_cleaned else "Dusty",
 		keepsakes_tidied_total, laundry_cleared_total, laundry_piles.size(),
 	]
+
+
+func is_bathroom_complete() -> bool:
+	for lp in laundry_piles:
+		if str(lp["room"]) == "bath" and not lp["cleared"]:
+			return false
+	return bath_scrubbed_total >= bath_fixtures.size() and bottles_cleared_total >= expired_bottles.size()
+
+
+func is_alice_room_complete() -> bool:
+	for lp in laundry_piles:
+		if str(lp["room"]) == "alice" and not lp["cleared"]:
+			return false
+	return aquarium_cleaned and keepsakes_tidied_total >= childhood_keepsakes.size()
+
+
+func serialize() -> Dictionary:
+	var fx_done: Array[String] = []
+	for fx in bath_fixtures:
+		if fx["cleaned"]:
+			fx_done.append(str(fx["id"]))
+	var rx_done: Array[int] = []
+	for i in range(expired_bottles.size()):
+		if expired_bottles[i]["cleared"]:
+			rx_done.append(i)
+	var lp_done: Array[int] = []
+	for i in range(laundry_piles.size()):
+		if laundry_piles[i]["cleared"]:
+			lp_done.append(i)
+	var ks_done: Array[int] = []
+	for i in range(childhood_keepsakes.size()):
+		if childhood_keepsakes[i]["tidied"]:
+			ks_done.append(i)
+	return {
+		"fixtures": fx_done,
+		"bottles": rx_done,
+		"laundry": lp_done,
+		"aquarium": aquarium_cleaned,
+		"keepsakes": ks_done,
+	}
+
+
+func deserialize(d: Dictionary) -> void:
+	if d.is_empty():
+		return
+	var fx_list: Array = d.get("fixtures", [])
+	for fx in bath_fixtures:
+		if fx_list.has(str(fx["id"])) and not fx["cleaned"]:
+			fx["cleaned"] = true
+			fx["progress"] = 1.0
+			bath_scrubbed_total += 1
+			(fx["grime_node"] as Node3D).visible = false
+			(fx["body"] as CollisionObject3D).collision_layer = 0
+	for idx_v in d.get("bottles", []):
+		var i := int(idx_v)
+		if i >= 0 and i < expired_bottles.size() and not expired_bottles[i]["cleared"]:
+			expired_bottles[i]["cleared"] = true
+			bottles_cleared_total += 1
+			(expired_bottles[i]["body"] as CollisionObject3D).collision_layer = 0
+			(expired_bottles[i]["node"] as Node3D).visible = false
+	for idx_v in d.get("laundry", []):
+		var i := int(idx_v)
+		if i >= 0 and i < laundry_piles.size() and not laundry_piles[i]["cleared"]:
+			laundry_piles[i]["cleared"] = true
+			laundry_cleared_total += 1
+			(laundry_piles[i]["body"] as CollisionObject3D).collision_layer = 0
+			(laundry_piles[i]["node"] as Node3D).visible = false
+	if bool(d.get("aquarium", false)) and not aquarium_cleaned:
+		aquarium_cleaned = true
+		aquarium_progress = 1.0
+		_aquarium_haze_mat.albedo_color.a = 0.10
+		_aquarium_body.collision_layer = 0
+	for idx_v in d.get("keepsakes", []):
+		var i := int(idx_v)
+		if i >= 0 and i < childhood_keepsakes.size() and not childhood_keepsakes[i]["tidied"]:
+			var ks := childhood_keepsakes[i]
+			ks["tidied"] = true
+			keepsakes_tidied_total += 1
+			(ks["body"] as CollisionObject3D).collision_layer = 0
+			(ks["node"] as Node3D).position = ks["target"]
+	_update_med_label()
+	_bath_cleared_emitted = is_bathroom_complete()
+	_alice_cleared_emitted = is_alice_room_complete()
+	progress_changed.emit()

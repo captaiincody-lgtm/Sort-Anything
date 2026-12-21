@@ -499,3 +499,107 @@ func get_summary_text() -> String:
 		stains_mopped_total, floor_stains.size(),
 		bags_dumped_total,
 	]
+
+
+func is_complete() -> bool:
+	for item in trash_items:
+		if item["active"]:
+			return false
+	return boxes_broken_total >= boxes.size() \
+		and dust_swept_total >= dust_piles.size() \
+		and stains_mopped_total >= floor_stains.size()
+
+
+func serialize() -> Dictionary:
+	var trash_cleared: Array[int] = []
+	for i in range(trash_items.size()):
+		if not trash_items[i]["active"]:
+			trash_cleared.append(i)
+	var boxes_done: Array[int] = []
+	for i in range(boxes.size()):
+		if boxes[i]["broken"]:
+			boxes_done.append(i)
+	var dust_done: Array[int] = []
+	for i in range(dust_piles.size()):
+		if dust_piles[i]["swept"]:
+			dust_done.append(i)
+	var stains_done: Array[int] = []
+	for i in range(floor_stains.size()):
+		if floor_stains[i]["cleaned"]:
+			stains_done.append(i)
+	var cans := {}
+	for c in trash_cans:
+		cans[str(c["id"])] = int(c["count"])
+	return {
+		"bag_fill": bag_fill,
+		"carrying_tied_bag": carrying_tied_bag,
+		"mop_cleanliness": mop_cleanliness,
+		"trash_bagged_total": trash_bagged_total,
+		"bags_dumped_total": bags_dumped_total,
+		"trash_cleared": trash_cleared,
+		"boxes_done": boxes_done,
+		"dust_done": dust_done,
+		"stains_done": stains_done,
+		"cans": cans,
+	}
+
+
+func deserialize(d: Dictionary) -> void:
+	if d.is_empty():
+		return
+	bag_fill = int(d.get("bag_fill", 0))
+	carrying_tied_bag = bool(d.get("carrying_tied_bag", false))
+	mop_cleanliness = clampf(float(d.get("mop_cleanliness", 100.0)), 0.0, 100.0)
+	trash_bagged_total = int(d.get("trash_bagged_total", 0))
+	bags_dumped_total = int(d.get("bags_dumped_total", 0))
+
+	for idx_v in d.get("trash_cleared", []):
+		var idx := int(idx_v)
+		if idx >= 0 and idx < trash_items.size() and trash_items[idx]["active"]:
+			trash_items[idx]["active"] = false
+			_trash_mmi.multimesh.set_instance_transform(idx, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3(0, -50, 0)))
+
+	for idx_v in d.get("boxes_done", []):
+		var idx := int(idx_v)
+		if idx >= 0 and idx < boxes.size() and not boxes[idx]["broken"]:
+			boxes[idx]["broken"] = true
+			boxes_broken_total += 1
+			for ch in (boxes[idx]["node"] as Node3D).get_children():
+				ch.queue_free()
+
+	for idx_v in d.get("dust_done", []):
+		var idx := int(idx_v)
+		if idx >= 0 and idx < dust_piles.size() and not dust_piles[idx]["swept"]:
+			dust_piles[idx]["swept"] = true
+			dust_swept_total += 1
+			(dust_piles[idx]["body"] as CollisionObject3D).collision_layer = 0
+			(dust_piles[idx]["node"] as Node3D).visible = false
+
+	for idx_v in d.get("stains_done", []):
+		var idx := int(idx_v)
+		if idx >= 0 and idx < floor_stains.size() and not floor_stains[idx]["cleaned"]:
+			floor_stains[idx]["cleaned"] = true
+			floor_stains[idx]["progress"] = 1.0
+			stains_mopped_total += 1
+			(floor_stains[idx]["body"] as CollisionObject3D).collision_layer = 0
+			(floor_stains[idx]["node"] as Node3D).visible = false
+
+	var cans_d = d.get("cans", {})
+	if typeof(cans_d) == TYPE_DICTIONARY:
+		for c in trash_cans:
+			var cid := str(c["id"])
+			c["count"] = clampi(int(cans_d.get(cid, 0)), 0, CAN_CAPACITY)
+			(c["label"] as Label3D).text = "%s (%d/%d)" % [str(c["name"]), int(c["count"]), CAN_CAPACITY]
+
+	# Restore physical stacked bags inside the green dumpster
+	for ch in _dumpster_bags_root.get_children():
+		ch.queue_free()
+	if ResourceLoader.exists("res://assets/models/moms_house/trash_bag.glb"):
+		for b_i in range(mini(bags_dumped_total, 12)):
+			var bvis := AssetHelper.instantiate_glb("res://assets/models/moms_house/trash_bag.glb", Vector3.ONE * 1.05)
+			var row := int(b_i / 4)
+			var col := b_i % 4
+			bvis.position = Vector3(-0.72 + float(col) * 0.48, 0.72 + float(row) * 0.24, -0.25 + float(b_i % 2) * 0.48)
+			bvis.rotation.y = float(b_i) * 0.9
+			_dumpster_bags_root.add_child(bvis)
+	progress_changed.emit()
