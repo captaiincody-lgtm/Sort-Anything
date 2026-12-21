@@ -10,13 +10,14 @@ signal exit_to_hallway_requested()
 
 const REACH := 3.25
 
-enum ToolMode { TRASH_BAG = 0, BROOM = 1, WET_MOP = 2 }
+enum ToolMode { TRASH_BAG = 0, BROOM = 1, WET_MOP = 2, SPONGE = 3 }
 
 var layout: MomsHouseLayout
 var neighborhood: NeighborhoodExterior
 var helen: HelenNPC
 var cleaning: MomsHouseCleaning
 var living_room: MomsHouseLivingRoom
+var kitchen: MomsHouseKitchen
 
 var active_tool: int = ToolMode.TRASH_BAG
 var _player: FirstPersonController
@@ -26,6 +27,7 @@ var _hud_layer: CanvasLayer
 var _room_label: Label
 var _progress_label: Label
 var _living_label: Label
+var _kitchen_label: Label
 var _prompt_panel: PanelContainer
 var _prompt_label: Label
 var _toast_panel: PanelContainer
@@ -53,6 +55,7 @@ var _tool_pivot: Node3D
 var _vis_bag: Node3D
 var _vis_broom: Node3D
 var _vis_mop: Node3D
+var _vis_sponge: Node3D
 var _tool_swing := 0.0
 var _action_cd := 0.0
 
@@ -98,6 +101,18 @@ func _ready() -> void:
 	)
 	add_child(living_room)
 	living_room.build(cleaning)
+
+	kitchen = MomsHouseKitchen.new()
+	kitchen.progress_changed.connect(_refresh_cleaning_hud)
+	kitchen.toast_requested.connect(show_toast)
+	kitchen.kitchen_cleared.connect(func():
+		_start_dialogue("Helen", [
+			"The whole kitchen smells like dish soap instead of old takeout...",
+			"I forgot what these counters even looked like. Thank you, Alice."
+		])
+	)
+	add_child(kitchen)
+	kitchen.build(cleaning)
 
 	_setup_player()
 	_setup_held_tools()
@@ -170,9 +185,15 @@ func _setup_held_tools() -> void:
 		_vis_mop.rotation_degrees = Vector3(18.0, 0.0, 12.0)
 		_tool_pivot.add_child(_vis_mop)
 
+	if ResourceLoader.exists("res://assets/models/moms_house/sponge.glb"):
+		_vis_sponge = AssetHelper.instantiate_glb("res://assets/models/moms_house/sponge.glb", Vector3.ONE * 1.45)
+		_vis_sponge.position = Vector3(-0.02, 0.04, 0.02)
+		_vis_sponge.rotation_degrees = Vector3(24.0, -20.0, 10.0)
+		_tool_pivot.add_child(_vis_sponge)
+
 
 func set_tool(mode: int) -> void:
-	active_tool = clampi(mode, ToolMode.TRASH_BAG, ToolMode.WET_MOP)
+	active_tool = clampi(mode, ToolMode.TRASH_BAG, ToolMode.SPONGE)
 	_update_tool_visuals()
 	_refresh_cleaning_hud()
 
@@ -186,6 +207,8 @@ func _update_tool_visuals() -> void:
 		_vis_broom.visible = (active_tool == ToolMode.BROOM)
 	if _vis_mop:
 		_vis_mop.visible = (active_tool == ToolMode.WET_MOP)
+	if _vis_sponge:
+		_vis_sponge.visible = (active_tool == ToolMode.SPONGE)
 
 
 func _setup_ui() -> void:
@@ -220,6 +243,9 @@ func _setup_ui() -> void:
 	_living_label = Label.new()
 	CuteUI.apply_body_font(_living_label, 13, Color("b4cbb8"))
 	rv.add_child(_living_label)
+	_kitchen_label = Label.new()
+	CuteUI.apply_body_font(_kitchen_label, 13, Color("b6ccd6"))
+	rv.add_child(_kitchen_label)
 	_hud_layer.add_child(room_panel)
 
 	# Top-center quiet toast banner
@@ -261,14 +287,14 @@ func _setup_ui() -> void:
 	_prompt_panel.visible = false
 	_hud_layer.add_child(_prompt_panel)
 
-	# Bottom-center 3-slot real-world cleaning hotbar ([1] Trash Bag | [2] Broom | [3] Wet Mop)
+	# Bottom-center 4-slot real-world cleaning hotbar ([1] Trash Bag | [2] Broom | [3] Wet Mop | [4] Scrub Sponge)
 	var bar := HBoxContainer.new()
 	bar.anchor_left = 0.5
 	bar.anchor_right = 0.5
 	bar.anchor_top = 1.0
 	bar.anchor_bottom = 1.0
-	bar.offset_left = -310
-	bar.offset_right = 310
+	bar.offset_left = -395
+	bar.offset_right = 395
 	bar.offset_top = -62
 	bar.offset_bottom = -16
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -277,9 +303,9 @@ func _setup_ui() -> void:
 
 	_tool_slots.clear()
 	_tool_labels.clear()
-	for i in range(3):
+	for i in range(4):
 		var slot := PanelContainer.new()
-		slot.custom_minimum_size = Vector2(190, 40)
+		slot.custom_minimum_size = Vector2(180, 40)
 		slot.add_theme_stylebox_override("panel", rsb.duplicate())
 		var lbl := Label.new()
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -416,7 +442,9 @@ func _refresh_cleaning_hud() -> void:
 		_progress_label.text = cleaning.get_summary_text()
 	if _living_label and living_room:
 		_living_label.text = living_room.get_summary_text()
-	if _tool_labels.size() == 3:
+	if _kitchen_label and kitchen:
+		_kitchen_label.text = kitchen.get_summary_text()
+	if _tool_labels.size() == 4:
 		if cleaning.carrying_tied_bag:
 			_tool_labels[0].text = "[1] Tied Bag (Dumpster!)"
 		elif cleaning.bag_fill > 0:
@@ -425,7 +453,8 @@ func _refresh_cleaning_hud() -> void:
 			_tool_labels[0].text = "[1] Trash Bag (0/%d)" % MomsHouseCleaning.BAG_CAPACITY
 		_tool_labels[1].text = "[2] Broom"
 		_tool_labels[2].text = "[3] Wet Mop (%d%%)" % int(round(cleaning.mop_cleanliness))
-		for i in range(3):
+		_tool_labels[3].text = "[4] Scrub Sponge"
+		for i in range(4):
 			var sb := _tool_slots[i].get_theme_stylebox("panel") as StyleBoxFlat
 			if sb:
 				sb.border_color = Color("9fd6aa") if i == active_tool else Color(0.76, 0.78, 0.74, 0.35)
@@ -568,6 +597,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				set_tool(ToolMode.WET_MOP)
 				get_viewport().set_input_as_handled()
 				return
+			if kc == KEY_4:
+				set_tool(ToolMode.SPONGE)
+				get_viewport().set_input_as_handled()
+				return
 			if kc == KEY_G:
 				cleaning.tie_current_bag()
 				get_viewport().set_input_as_handled()
@@ -587,9 +620,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			return
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-			set_tool((active_tool + 2) % 3)
+			set_tool((active_tool + 3) % 4)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			set_tool((active_tool + 1) % 3)
+			set_tool((active_tool + 1) % 4)
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
 			_handle_primary_action()
 
@@ -620,6 +653,15 @@ func _handle_primary_action() -> void:
 			if col.has_meta("moms_book_idx"):
 				living_room.reshelve_book(int(col.get_meta("moms_book_idx")))
 				return
+			if col.has_meta("moms_fridge_item_idx"):
+				kitchen.clear_fridge_item(int(col.get_meta("moms_fridge_item_idx")))
+				return
+			if col.has_meta("moms_freezer_item_idx"):
+				kitchen.clear_freezer_item(int(col.get_meta("moms_freezer_item_idx")))
+				return
+			if col.has_meta("moms_pantry_idx"):
+				kitchen.clear_pantry_item(int(col.get_meta("moms_pantry_idx")))
+				return
 		var cam: Camera3D = _player.camera
 		var ti := cleaning.find_aimed_trash(cam.global_position, -cam.global_transform.basis.z, REACH)
 		if ti >= 0:
@@ -640,6 +682,15 @@ func _handle_primary_action() -> void:
 				cleaning.scrub_floor_stain(int(col.get_meta("moms_stain_idx")), 0.55)
 				return
 
+	if active_tool == ToolMode.SPONGE:
+		if col != null:
+			if col.has_meta("moms_dish_idx"):
+				kitchen.wash_dish_stack(int(col.get_meta("moms_dish_idx")))
+				return
+			if col.has_meta("moms_spill_idx"):
+				kitchen.wipe_sticky_spill(int(col.get_meta("moms_spill_idx")))
+				return
+
 
 func _handle_interact() -> void:
 	var hit := _raycast()
@@ -648,6 +699,12 @@ func _handle_interact() -> void:
 	var col: Object = hit["collider"]
 	if col.has_meta("moms_sentimental_id"):
 		open_decision_modal(str(col.get_meta("moms_sentimental_id")))
+	elif col.has_meta("moms_fridge"):
+		kitchen.toggle_fridge()
+	elif col.has_meta("moms_freezer"):
+		kitchen.toggle_freezer()
+	elif col.has_meta("moms_dish_idx"):
+		kitchen.wash_dish_stack(int(col.get_meta("moms_dish_idx")))
 	elif col.has_meta("moms_door_id"):
 		layout.toggle_door(str(col.get_meta("moms_door_id")))
 	elif col.has_meta("helen_npc"):
@@ -710,6 +767,34 @@ func _update_crosshair_prompt() -> void:
 		if col.has_meta("moms_sentimental_id"):
 			var it := living_room.get_sentimental_item(str(col.get_meta("moms_sentimental_id")))
 			_prompt_label.text = "[E / LMB] Decide with Mom: %s" % str(it.get("name", "Item"))
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_fridge"):
+			_prompt_label.text = "[E] %s Refrigerator" % ("Close" if kitchen.fridge_open else "Open")
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_freezer"):
+			_prompt_label.text = "[E] %s Chest Deep Freezer" % ("Close" if kitchen.freezer_open else "Lift Lid on")
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_fridge_item_idx"):
+			_prompt_label.text = "[LMB] Bag Expired Fridge Food" if active_tool == ToolMode.TRASH_BAG else "Switch to [1] Trash Bag to toss expired food"
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_freezer_item_idx"):
+			_prompt_label.text = "[LMB] Bag Freezer-Burned Package" if active_tool == ToolMode.TRASH_BAG else "Switch to [1] Trash Bag to clear freezer"
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_pantry_idx"):
+			_prompt_label.text = "[LMB] Bag Expired Pantry Item" if active_tool == ToolMode.TRASH_BAG else "Switch to [1] Trash Bag to toss pantry item"
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_dish_idx"):
+			_prompt_label.text = "[LMB / E] Wash Dirty Dishes at Sink"
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_spill_idx"):
+			_prompt_label.text = "[LMB] Wipe Sticky Spill" if active_tool == ToolMode.SPONGE else "Equip [4] Scrub Sponge to wipe spill"
 			_prompt_panel.visible = true
 			return
 		if col.has_meta("moms_door_id"):

@@ -112,7 +112,34 @@ func _ready() -> void:
 	check(bool(don_res["accepted"]) and lr.donate_count == 1, "Porcelain Figurines moved to Donate Box (count == 1)")
 	house.advance_dialogue()
 
+	# --- Section 4 Checks: Kitchen, Fridge, Deep Freezer, Pantry, Dishes & Scrub Sponge ---
+	var kt: MomsHouseKitchen = house.kitchen
+	check(kt != null, "MomsHouseKitchen initialized")
+	check(kt.fridge_items.size() == 10, "10 expired fridge items spawned")
+	check(kt.freezer_items.size() == 10, "10 frostbitten deep-freezer packages spawned")
+	check(kt.pantry_items.size() == 12, "12 expired pantry items spawned")
+	check(kt.dirty_dishes.size() == 8, "8 dirty dish stacks spawned")
+	check(kt.sticky_spills.size() == 4, "4 sticky kitchen spills spawned")
+
+	# Fridge & Deep Freezer require opening before clearing items
+	check(not kt.clear_fridge_item(0), "Cannot grab fridge item while fridge is closed")
+	check(kt.toggle_fridge(), "Opened Refrigerator")
+	check(kt.clear_fridge_item(0), "Bagged expired fridge item #0")
+	check(kt.fridge_cleared_total == 1, "Fridge cleared total == 1")
+
+	check(not kt.clear_freezer_item(0), "Cannot grab freezer package while lid is closed")
+	check(kt.toggle_freezer(), "Lifted Chest Deep Freezer lid")
+	check(kt.clear_freezer_item(0), "Bagged frostbitten package #0")
+	check(kt.freezer_cleared_total == 1, "Freezer cleared total == 1")
+
+	# Pantry, Dirty Dishes & Scrub Sponge [4]
+	check(kt.clear_pantry_item(0) and kt.pantry_cleared_total == 1, "Bagged expired pantry item #0")
+	house.set_tool(MomsHouseController.ToolMode.SPONGE)
+	check(house.active_tool == MomsHouseController.ToolMode.SPONGE, "Switched to [4] Scrub Sponge")
+	check(kt.wash_dish_stack(0) and kt.dishes_washed_total == 1, "Washed dirty dish stack #0")
+	check(kt.wipe_sticky_spill(0) and kt.spills_wiped_total == 1, "Wiped sticky kitchen spill #0")
+
 	house.queue_free()
 	await get_tree().process_frame
-	print("Mom's House Section 1, 2 & 3 tests finished: %d failures" % failures)
+	print("Mom's House Section 1-4 tests finished: %d failures" % failures)
 	get_tree().quit(1 if failures > 0 else 0)
