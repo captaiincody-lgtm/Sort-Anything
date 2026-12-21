@@ -162,56 +162,96 @@ def story(name):
 # about real size; fasteners are drawn 1.6x so they read in first person.
 # ═════════════════════════════════════════════════════════════════════════
 def wrench():
-    m.prism(m.stadium(0, 0, .15, .011, 4), 0, .006, chrome)
+    m.prism(m.stadium(0, 0, .172, .010), 0, .009, chrome)
+    m.prism(m.stadium(0, 0, .134, .006), .009, .0095, gunmetal)
+    m.prism(m.stadium(0, 0, .132, .004), .0095, .010, steel)
     for s in S:
-        x = s * .1
-        pts = m.round_pts(x, 0, .026, .026, 12)
-        m.prism(pts, 0, .007, chrome)
-    m.prism(m.round_pts(.1, 0, .013, .013, 6, pi / 6), .0071, .0072, black)    # box end
-    m.prism([(-.13, -.009), (-.11, -.009), (-.11, .009), (-.13, .009)], .0071, .0072, black)  # open jaw
+        # forged open end with two tapered jaws
+        m.prism([(-.076,0),(-.091,s*.021),(-.108,s*.025),(-.124,s*.016),
+                 (-.127,s*.011),(-.101,s*.011),(-.096,0)],0,.012,chrome)
+    m.ring_xz(.101,.006,0,.017,.006,chrome,12,6)
+    m.ring_xz(.101,.009,0,.013,.0025,gunmetal,6,4)
+    for x in (-.063,-.057,.062):
+        m.box(x,.0104,0,.002,.001,.009,iron)
     item('wrench')
 
 
 def screwdriver():
-    m.tube((-.11, .014, 0), (-.03, .014, 0), .014, pick([red, yellow, blue]), 8)
-    m.tube((-.115, .014, 0), (-.11, .014, 0), .012, black, 8)
-    m.tube((-.03, .014, 0), (.09, .014, 0), .0035, chrome, 6)
-    m.box(.095, .014, 0, .012, .002, .006, chrome)
+    m.hcyl(-.07,.017,0,.016,.092,red,n=12)
+    for i in range(6):
+        a = tau*i/6
+        m.hcyl(-.071,.017+.013*cos(a),.013*sin(a),.004,.069,rubber,n=6)
+    for x,r,w,c in [(-.119,.014,.009,rubber),(-.113,.016,.004,orange),
+                    (-.024,.017,.009,black),(-.017,.013,.006,orange),
+                    (-.012,.009,.006,iron),(.042,.004,.102,chrome)]:
+        m.hcyl(x,.017,0,r,w,c)
+    m.box(.099,.017,0,.016,.003,.008,gunmetal)
+    m.box(.106,.017,0,.003,.0035,.008,chrome)
     item('screwdriver')
 
 
 def hammer():
-    m.tube((-.14, .012, 0), (.09, .012, 0), .011, oak, 8)
-    m.tube((-.15, .012, 0), (-.06, .012, 0), .0125, black, 8)
-    m.box(.11, .016, 0, .03, .03, .1, iron)
-    m.box(.11, .016, .06, .026, .026, .03, iron)
-    m.tube((.11, .016, -.05), (.115, .02, -.09), .009, iron, 6)
+    m.hcyl(.015,.015,0,.012,.232,wood)
+    m.hcyl(.096,.015,0,.014,.038,orange)
+    m.hcyl(-.092,.015,0,.014,.138,rubber)
+    for i in range(11):
+        m.hcyl(-.155+.012*i,.015,0,.015,.004,orange if i in (0,10) else iron)
+    m.rounded(.124,.015,0,.041,.03,.052,gunmetal)
+    m.hcyl(.124,.015,.029,.011,.018,iron,'z')
+    m.hcyl(.124,.015,.039,.015,.01,chrome,'z')
+    # forked claw
+    for y in (.004,.016):
+        m.prism([(.104,-.02),(.143,-.02),(.137,-.033),(.11,-.044),(.1,-.044)],y,y+.01,steel)
+    m.disc(.124,.031,0,.007,.002,wood,10)
+    m.box(.124,.033,0,.002,.002,.012,iron)
     item('hammer')
 
 
 def pliers():
     for s in S:
-        m.tube((-.11, .008, s * .022), (-.02, .008, s * .006), .007, red, 6)
-        m.tube((-.02, .008, s * .006), (.06, .008, -s * .004), .006, steel, 6)
-    m.disc(-.015, .008, 0, .012, .014, gunmetal, 8)
+        pts = [(-.119,s*.029),(-.084,s*.021),(-.048,s*.022),(-.018,s*.01)]
+        for j, (a,b) in enumerate(zip(pts,pts[1:])):
+            m.tube((a[0],.01,a[1]),(b[0],.01,b[1]),.01,red if j!=1 else cherry,8)
+        m.hcyl(-.12,.01,s*.029,.01,.006,rubber)
+        m.hcyl(-.021,.01,s*.012,.01,.005,orange)
+        m.prism([(-.019,s*.015),(.009,s*.014),(.062,s*.005),(.062,s*.001),
+                 (.035,s*.001),(.023,s*.007),(.014,0),(-.019,s*.004)],.003,.017,steel)
+        for j in range(6):
+            m.box(.035+j*.0045,.0175,s*.003,.001,.001,.005,gunmetal)
+    m.disc(0,.01,0,.014,.018,gunmetal,12)
+    m.disc(0,.02,0,.009,.003,chrome,10)
+    m.box(0,.022,0,.011,.001,.002,iron)
     item('pliers')
 
 
 def tape_measure():
-    m.rounded(0, .03, 0, .075, .06, .04, yellow, .3)
-    m.disc(0, .03, .021, .022, .004, black, 12)
-    m.box(.035, .006, 0, .03, .004, .02, chrome)
-    m.box(.05, .006, 0, .004, .01, .022, black)
+    m.rounded(0,.02,0,.079,.04,.074,rubber,.46)
+    m.rounded(.002,.022,0,.077,.039,.068,yellow,.46)
+    m.disc(0,.042,0,.027,.004,black,20)
+    m.ring_xz(0,.044,0,.022,.0015,orange)
+    for i in range(5):
+        m.box(-.011+i*.0055,.045,0,.003,.001,.018 if i%2==0 else .01,lemon)
+    m.box(.055,.017,.026,.058,.002,.016,lemon)
+    for i in range(8):
+        m.box(.042+i*.005,.0183,.021,.001,.001,.009 if i%2 else .005,iron)
+    m.box(.084,.012,.026,.003,.016,.019,chrome)
     item('tape_measure')
 
 
 def handsaw():
-    m.prism([(-.02, -.012), (.3, -.004), (.3, .02), (-.02, .06)], 0, .002, chrome)
-    for i in range(18):
-        x = -.015 + i * .0175
-        m.prism([(x, -.012), (x + .009, -.019), (x + .0175, -.012)], 0, .002, steel)
-    m.prism([(-.13, -.01), (-.02, -.02), (-.02, .07), (-.12, .06)], 0, .02, red)
-    m.prism([(-.105, .005), (-.05, 0), (-.05, .04), (-.1, .04)], .0201, .0202, black)
+    m.prism([(-.024,-.031),(.30,.009),(.30,.036),(-.024,.036)],.001,.005,steel)
+    m.prism([(-.024,.027),(.30,.031),(.30,.036),(-.024,.036)],.005,.0056,chrome)
+    for i in range(32):
+        x = -.02+i*.01
+        m.prism([(x,.035),(x+.002,.044),(x+.01,.035)],.001,.005,gunmetal)
+    # walnut D handle with brass rivets
+    m.prism([(-.073,-.04),(-.008,-.047),(-.002,.05),(-.061,.046)],0,.022,cherry)
+    for s in S:
+        m.prism([(-.132,s*.05),(-.059,s*.044),(-.053,s*.024),(-.112,s*.025)],0,.021,oak)
+    m.rounded(-.121,.011,0,.023,.022,.089,wood)
+    for z in (-.028,0,.028):
+        m.disc(-.036,.022,z,.007,.003,brass,10)
+        m.box(-.036,.024,z,.009,.001,.0015,oak)
     item('handsaw')
 
 
@@ -260,24 +300,33 @@ def _lay_down():
     m.verts = [(z, y, -x) for x, y, z in m.verts]
 
 
+def jug(c, label, stripe, title):
+    m.rounded(0,.11,0,.16,.22,.094,c,.2)
+    m.rounded(-.041,.229,0,.076,.072,.088,c,.4)
+    m.rounded(.014,.249,0,.113,.021,.032,c,.35)
+    m.rounded(.061,.23,0,.021,.055,.032,c,.35)
+    m.cyl(-.047,.255,0,.018,.024,c,12)
+    m.cyl(-.047,.275,0,.022,.02,yellow,12)
+    for i in range(12):
+        m.cyl(-.047+.022*cos(i*tau/12),.277,.022*sin(i*tau/12),.0015,.016,lemon,5)
+    for s in S:
+        for j in range(3):
+            m.box(0,.035+j*.009,.047*s,.119,.004,.003,tint(c,1.3))
+        m.box(0,.127,.047*s,.124,.117,.003,label)
+        m.box(0,.156,.049*s,.124,.035,.002,stripe)
+        m.box(0,.09,.049*s,.124,.013,.002,stripe)
+        for j in range(6):
+            m.box(.006,.108+.004*j,.049*s,.084,.002,.002,iron)
+    m.letters(0,.156,.051,title,.005,white)
+    item('oil_jug' if title=='OIL' else 'antifreeze')
+
+
 def oil_jug():
-    m.rounded(0, .13, 0, .15, .26, .09, '1f1f22', .35)
-    m.cyl(-.045, .25, 0, .018, .04, '1f1f22', 10)
-    m.cyl(-.045, .29, 0, .02, .02, yellow, 10)
-    m.box(.045, .19, 0, .035, .09, .05, '1f1f22')  # handle
-    m.box(0, .12, .046, .11, .1, .002, yellow)
-    m.box(0, .135, .0475, .08, .02, .001, black)
-    item('oil_jug')
+    jug('222329',yellow,cherry,'OIL')
 
 
 def antifreeze():
-    m.rounded(0, .14, 0, .16, .28, .09, '3fa65a', .35)
-    m.cyl(-.05, .27, 0, .02, .04, '3fa65a', 10)
-    m.cyl(-.05, .31, 0, .022, .02, yellow, 10)
-    m.box(.05, .2, 0, .035, .09, .05, '3fa65a')
-    m.box(0, .12, .046, .12, .11, .002, white)
-    m.box(0, .15, .0475, .09, .025, .001, green)
-    item('antifreeze')
+    jug('327759',paper,navy,'ICE')
 
 
 def spray_can():
@@ -421,11 +470,21 @@ def crumpled_paper():
 
 
 def pizza_box():
-    m.box(0, .02, 0, .34, .04, .34, kraft)
-    m.box(0, .0405, 0, .3, .001, .3, tint(kraft, 1.08))
-    m.box(0, .0412, -.1, .24, .001, .05, red)
-    m.box(0, .0412, -.04, .12, .001, .03, white)
-    m.soft(.08, .042, -.07, .08, .002, .06, '8a5a2c', .9, 8, 2)  # grease spot
+    m.box(0,.019,0,.34,.038,.34,kraft)
+    m.box(0,.035,0,.345,.011,.345,paper)
+    m.box(0,.04,0,.309,.002,.31,cherry)
+    m.box(0,.041,0,.293,.002,.293,'e4c994')
+    m.disc(0,.043,0,.108,.002,cherry,24)
+    m.disc(0,.0445,0,.095,.001,lemon,24)
+    for i in range(9):
+        m.disc(.072*cos(i*tau/9),.0456,.072*sin(i*tau/9),.012,.001,cherry,8)
+    m.disc(0,.046,0,.026,.002,orange,12)
+    for j in range(12):
+        for s in S:
+            m.box(-.131+j*.024,.042,s*.13,.012,.003,.012,cherry)
+    for x in (-.128,.128):
+        m.hcyl(x,.019,.17,.008,.002,oak,'z',8)
+    m.soft(.08,.047,-.072,.068,.002,.05,'ae683b',.9,8,2)
     item('pizza_box')
 
 
@@ -473,23 +532,216 @@ ITEM_FUNCS = [wrench, screwdriver, hammer, pliers, tape_measure, handsaw, screw,
 # THE ROOM: furniture and clutter. Walls, floor and pegboard are built in Godot.
 # ═════════════════════════════════════════════════════════════════════════
 def workbench():
-    """2.4 m bench, back against the wall (wall at z=-0.35), top at 0.9 m."""
-    w, d = 2.4, .7
-    m.box(0, .88, 0, w, .05, d, plywood)
-    m.box(0, .905, d / 2 - .02, w, .012, .04, oak)
-    for x in (-w / 2 + .06, w / 2 - .06):
-        for z in (-d / 2 + .06, d / 2 - .06):
-            m.box(x, .43, z, .08, .86, .08, oak)
-    m.box(0, .2, 0, w - .1, .03, d - .1, plywood)
-    m.box(0, .75, d / 2 - .06, w - .12, .1, .04, oak)
-    # vise on the right end
-    m.box(.95, .96, .3, .16, .1, .12, '3b5d8f')
-    m.box(.95, .96, .4, .16, .1, .04, '3b5d8f')
-    m.tube((.95, .95, .42), (.95, .95, .55), .012, chrome, 6)
-    m.tube((.88, .95, .55), (1.02, .95, .55), .008, chrome, 6)
-    # a coffee mug ring stain and a cut-up mat
-    m.box(-.5, .9055, .05, .6, .002, .4, '3f6b55')
+    # Laminated butcher block, scraped through the varnish along the front.
+    r = Random(52)
+    for j in range(10):
+        z = -.315 + j*.07
+        m.box(0,.869,z,2.4,.072,.069,r.choice([wood,'bc854a','cd9656','b67843']))
+        for _ in range(14):
+            m.box(r.uniform(-1.,1.),.9054,z+r.uniform(-.031,.031),r.uniform(.03,.35),.0005,.0018,r.choice([plywood,oak]))
+    for x in (-1.12,1.12):
+        for z in (-.27,.27):
+            m.box(x,.424,z,.105,.848,.107,oak)
+            m.box(x,.04,z,.117,.08,.117,iron)
+            for y in (.184,.79):
+                m.box(x,y,z,.111,.086,.115,gunmetal)
+                m.hcyl(x,y,z+.06,.013,.009,steel,'z',6)
+    m.box(0,.18,0,2.32,.066,.585,wood)
+    m.box(0,.176,.294,2.18,.043,.012,oak)
+    m.box(0,.717,0,2.11,.223,.56,'533222')
+    for j in range(3):
+        x = -.7+j*.7
+        m.box(x,.724,.282,.68,.18,.045,wood)
+        m.box(x,.724,.306,.61,.127,.006,oak)
+        for s in S:
+            m.hcyl(x+s*.103,.747,.329,.014,.045,iron,'z')
+            m.hcyl(x+s*.275,.722,.31,.006,.005,brass,'z',6)
+        m.hcyl(x,.747,.352,.012,.23,gunmetal)
+        m.box(x,.677,.317,.16,.041,.009,brass)
+        m.box(x,.677,.323,.142,.029,.006,paper)
+    for _ in range(44):
+        m.box(r.uniform(-1.16,1.16),r.uniform(.848,.895),.351,r.uniform(.01,.075),.003,.001,r.choice([oak,plywood]))
+    # Cases stored under the bench
+    for j,c in enumerate((cherry,olive,navy)):
+        x=-.7+j*.69
+        m.rounded(x,.348,.02,.62,.27,.43,c,.14)
+        m.box(x,.398,.02,.622,.022,.436,black)
+        for s in S:
+            m.box(x+s*.204,.4,.244,.041,.072,.023,steel)
+            m.box(x+s*.204,.411,.26,.026,.027,.009,iron)
+            m.hcyl(x+s*.095,.484,.02,.014,.04,iron,'z')
+            m.box(x+s*.095,.51,.02,.019,.064,.02,black)
+        m.hcyl(x,.539,.02,.016,.224,rubber)
+    # Swivel vise, serrated jaw plates, anvil and sliding tommy bar.
+    x=.98
+    cast='285577'
+    m.disc(x,.92,.216,.129,.03,iron,16)
+    m.disc(x,.942,.216,.099,.022,cast,16)
+    for s in S:
+        m.hex_nut(x+s*.111,.935,.216,.013,.012,steel)
+    m.rounded(x,.991,.202,.156,.116,.245,cast)
+    m.box(x,1.037,.11,.135,.029,.112,gunmetal)
+    m.hcyl(x,.988,.355,.039,.23,steel,'z')
+    for z,side in ((.286,1),(.413,-1)):
+        m.rounded(x,1.034,z,.199,.129,.057,cast)
+        m.box(x,1.09,z+side*.029,.192,.036,.015,chrome)
+        for j in range(12):
+            m.box(x-.085+j*.015,1.1085,z+side*.029,.003,.001,.015,iron)
+    m.hcyl(x,.988,.48,.026,.064,iron,'z')
+    for s in S:
+        m.tube((x,.988,.488),(x+s*.051,.988+s*.093,.488),.008,chrome,8)
+        m.ball(x+s*.051,.988+s*.093,.488,.028,.028,.028,gunmetal)
+    # grid cutting mat and coffee rings
+    m.box(-.5,.906,.05,.601,.001,.401,'215950')
+    for j in range(29):
+        m.box(-.78+j*.02,.9067,.05,.001,.0003,.36,'66947c')
+    for j in range(19):
+        m.box(-.5,.9069,-.13+j*.02,.56,.0003,.001,'66947c')
+    for i in range(2):
+        m.ring_xz(.54+.032*i,.905,.18-.01*i,.05,.0016,oak,28,4)
+    # measured brass strip
+    m.box(-.14,.879,.353,1.84,.032,.005,brass)
+    for j in range(92):
+        m.box(-1.05+j*.02,.885,.356,.002,.019 if j%5==0 else .01,.001,oak)
     send('workbench')
+
+
+def fittings():
+    # Fixed garage architecture, in room coordinates. One batch for the painted pieces.
+    pine='704934'
+    enamel='27514e'
+    for j in range(7):
+        z=-3.75+j*1.145
+        m.box(0,2.935,z,7.2,.13,.094,pine)
+        m.box(0,2.87,z,7.2,.013,.116,oak)
+        for s in S:
+            m.box(3.48*s,2.88,z,.23,.19,.116,iron)
+            m.hcyl(3.46*s,2.845,z+.062,.018,.009,steel,'z',6)
+    for s in S:
+        # wall caps, service conduits and collars
+        x=s*3.554
+        for y in (2.61,2.68):
+            m.hcyl(x,y,0,.018,7.95,gunmetal,'z',8)
+            for i in range(8):
+                m.hcyl(x,y,i-3.5,.025,.048,steel,'z',8)
+        m.box(x,.084,0,.086,.164,8,iron)
+        m.box(x,.923,0,.078,.048,8,enamel)
+        if s < 0:
+            m.box(0,.923,-3.977,7.2,.048,.042,enamel)
+        for z in (-3.03,.83,3.24):
+            m.box(x,2.642,z,.083,.182,.163,iron)
+            m.tube((x,2.6,z),(x,1.239,z),.017,steel,8)
+            m.box(x,1.224,z,.075,.154,.113,gunmetal)
+            for y in (1.192,1.26):
+                m.box(x-s*.04,y,z,.01,.052,.05,cream)
+                for k in S:
+                    m.box(x-s*.046,y,z+k*.009,.004,.021,.005,black)
+        # roller tracks and wall returns
+        x=s*1.51
+        for y in (2.52,2.585):
+            m.box(x,y,2.195,.082,.012,2.99,steel)
+            for i in range(8):
+                a,b=i*pi/16,(i+1)*pi/16
+                rad=y-2.32
+                m.tube((x,2.32+rad*sin(a),3.69+rad*cos(a)),(x,2.32+rad*sin(b),3.69+rad*cos(b)),.023,gunmetal,6)
+        m.box(x,2.55,2.195,.011,.063,2.99,iron)
+        for z in (.83,1.975,3.12):
+            m.box(x,2.727,z,.027,.34,.046,iron)
+            m.tube((x,2.56,z),(x+s*.31,2.87,z),.015,steel,6)
+            for j in range(4):
+                m.hcyl(x,2.613+.06*j,z,.009,.029,steel,n=6)
+        for y in (.58,1.155,1.73,2.27):
+            for xx in (.35,1.34):
+                m.box(xx*s,y,3.937,.086,.16,.012,gunmetal)
+                m.hcyl(xx*s,y,3.927,.018,.1,steel)
+                for k in S:
+                    m.hcyl(xx*s,y+k*.057,3.928,.009,.011,steel,'z',6)
+            m.box(s*.73,y,3.95,1.45,.032,.021,iron)
+        m.hcyl(s*.82,2.44,3.88,.035,1.55,iron)
+        for i in range(38):
+            m.hcyl(s*(.22+i*.017),2.44,3.88,.061,.011,gunmetal,n=8)
+        m.box(s*1.535,2.433,3.928,.15,.201,.123,rust)
+    m.box(0,2.537,3.941,.19,.455,.1,iron)
+    m.tube((0,2.379,3.856),(0,2.778,3.23),.031,gunmetal,6)
+    m.tube((0,2.77,3.22),(0,1.976,3.22),.005,red,6)
+    m.hcyl(0,1.97,3.22,.022,.132,red)
+    m.box(0,2.66,.7,.46,.093,.512,navy)
+    for j in range(9):
+        m.box(-.156+j*.039,2.61,.7,.021,.013,.25,iron)
+    # peg board rails, brass screw heads, hooks, and battered lower edge
+    for x in (-.812,.4,1.612):
+        m.box(x,1.7,-3.953,.031,1.36,.065,pine)
+    for row in range(4):
+        y=2.35-row*1.3/3
+        m.box(.4,y,-3.95,2.45,.026,.055,oak)
+        for x in (-.802,.4,1.603):
+            m.hcyl(x,y,-3.917,.009,.01,brass,'z',8)
+        if row==3: continue
+        for col in range(2):
+            for j in range(12):
+                x=-.7025+col*1.2+.095*j
+                m.box(x,y-.08,-3.968,.025,.042,.01,gunmetal)
+                m.hcyl(x,y-.09,-3.939,.005,.066,steel,'z',6)
+                m.tube((x,y-.09,-3.907),(x,y-.066,-3.899),.005,steel,6)
+    # forest-green enamel light over the pegboard
+    for x in (-.35,1.15):
+        m.tube((x,2.96,-3.63),(x,2.566,-3.63),.009,iron,6)
+        m.box(x,2.908,-3.63,.072,.17,.25,iron)
+    m.box(.4,2.583,-3.63,2.1,.087,.172,enamel)
+    m.box(.4,2.534,-3.63,2.225,.065,.291,enamel)
+    m.box(.4,2.5,-3.63,2.237,.012,.299,brass)
+    with m.lit():
+        m.box(.4,2.488,-3.63,2.14,.018,.202,'ffdc94')
+    # enameled service station sign
+    m.box(.4,2.659,-3.96,1.61,.357,.049,'691f1b')
+    m.box(.4,2.659,-3.93,1.573,.32,.018,cream)
+    m.box(.4,2.659,-3.919,1.544,.292,.009,cherry)
+    for s in S:
+        x=.4+s*.66
+        m.ring_xy(x,2.66,-3.91,.081,.007,cream)
+        for j in range(5):
+            a=tau*j/5
+            m.tube((x,2.66,-3.91),(x+.062*sin(a),2.66+.062*cos(a),-3.91),.009,cream,5)
+    # Noticeboard between the chest and pegboard
+    m.box(-1.06,1.69,-3.963,.364,1.16,.05,pine)
+    m.box(-1.06,1.69,-3.929,.338,1.121,.024,'a57446')
+    for i in range(4):
+        y=2.083-i*.264
+        m.box(-1.056,y,-3.911,.268,.22,.008,[paper,lemon,white,cream][i])
+        m.hcyl(-1.06,y+.089,-3.899,.011,.021,[red,blue,red,teal][i],'z')
+    # Alice's height on the house door jamb
+    m.box(-3.533,1.163,-2.002,.063,1.48,.179,plywood)
+    for i in range(26):
+        m.box(-3.5,.57+i*.05,-2.075,.003,.003,.031 if i%5==0 else .018,oak)
+    for y in (1.03,1.19,1.34,1.52,1.663):
+        m.box(-3.497,y,-2.011,.005,.006,.144,navy)
+    # hooked hose, brass valve & vent
+    for i in range(5):
+        m.ring_xy(2.454,1.57,3.918-.036*i,.38-i*.015,.018,'32665a',32,6)
+    m.box(2.454,1.945,3.83,.105,.068,.328,iron)
+    m.tube((2.092,1.56,3.755),(2.16,.844,3.751),.018,enamel,8)
+    m.tube((2.16,.85,3.751),(2.171,.74,3.751),.025,brass,8)
+    m.box(-2.41,2.387,3.951,.948,.44,.07,iron)
+    for i in range(8):
+        m.box(-2.41,2.21+i*.05,3.906,.89,.019,.07,steel)
+    # Three stenciled headers on the steel shelving, viewed from the aisle.
+    for z,c in ((-2.7,cherry),(-1.35,navy),(0.,enamel)):
+        m.box(3.311,1.906,z,.417,.032,1.223,gunmetal)
+        for end in S:
+            m.box(3.33,1.866,z+end*.6,.453,.073,.038,iron)
+        m.box(3.094,1.868,z,.032,.156,1.227,c)
+        for dy in (-.064,.064):
+            m.box(3.076,1.868+dy,z,.005,.006,1.176,cream)
+        for end in S:
+            m.box(3.073,1.867,z+end*.551,.006,.047,.054,brass)
+    # A few old license plates pinned up over the roll-up door
+    for i in range(6):
+        x=-1.1+i*.44
+        m.box(x,2.713,3.954,.361,.164,.028,[navy,cream,green,cream,cherry,navy][i])
+        for dx in S:
+            for dy in S:
+                m.hcyl(x+dx*.143,2.713+dy*.057,3.938,.007,.009,steel,'z',6)
+    send('fittings')
 
 
 def metal_shelf():
@@ -502,6 +754,15 @@ def metal_shelf():
         m.box(0, y, 0, w, .025, d, steel)
         m.box(0, y - .02, d / 2, w, .03, .015, gunmetal)
         m.box(0, y - .02, -d / 2, w, .03, .015, gunmetal)
+    for x in (-.6,.6):
+        for i in range(19):
+            m.box(x,.072+i*.094,.244,.013,.028,.003,black)
+        for y in (.12,.6,1.08,1.56):
+            m.hcyl(x,y,.25,.012,.009,chrome,'z',6)
+        m.tube((x,.135,-.223),(-x,1.56,-.223),.012,iron,5)
+    for y in (.12,.6,1.08,1.56):
+        m.box(0,y-.021,.236,.378,.06,.015,iron)
+        m.box(0,y-.021,.246,.353,.051,.005,paper)
     send('metal_shelf')
 
 
@@ -613,15 +874,22 @@ def boxes(n):
     y = 0
     for i, (w, h, d) in enumerate(sizes):
         x, z, yaw = rnd(-.05, .05), rnd(-.05, .05), rnd(-.25, .25)
+        if i == 0:
+            yaw = 0.0
         c = pick([cardboard, kraft, tint(cardboard, .9)])
         m.prism(m.rect_pts(x, z, w, d, yaw), y, y + h, c)
         tx = m.rect_pts(x, z, w * .98, .06, yaw)
         m.prism(tx, y + h, y + h + .002, tape)
+        if i == 0:
+            m.box(x,y+h*.5,z+d/2+.001,.049,h,.002,tape)
+            m.box(x,y+h*.54,z+d/2+.003,.359,h*.58,.003,cream)
+            if n == 0:
+                m.letters(x,y+h*.54,z+d/2+.006,'ALICE',.015,navy)
         if i == 0 and n == 1:
             m.letters(x, y + h * .5, z + d / 2 + .005, 'XMAS', .02, red)
         if i == 0 and n == 2:
             m.letters(x, y + h * .6, z + d / 2 + .005, 'HELEN', .018, black)
-            m.letters(x, y + h * .3, z + d / 2 + .005, 'KITCHEN', .014, black)
+            m.letters(x, y + h * .3, z + d / 2 + .005, 'KITCHEN', .012, black)
         y += h
     send('boxes_%d' % n)
 
@@ -714,7 +982,20 @@ def old_fridge():
     for i in range(5):
         m.box(rnd(-.25, .2), rnd(.6, 1.6), .356, .04, .04, .01, pick([red, yellow, blue, green]))
     m.box(-.1, 1.4, .357, .22, .28, .002, white)
-    m.box(-.1, 1.4, .358, .16, .03, .001, pink)
+    # child's drawing of the house at dusk, held by a star magnet
+    for a,b,c in [((-.18,1.31),(-.012,1.31),green),
+                  ((-.16,1.31),(-.16,1.406),blue),((-.16,1.41),(-.055,1.41),blue),
+                  ((-.055,1.41),(-.055,1.31),blue),((-.18,1.4),(-.115,1.47),red),
+                  ((-.115,1.47),(-.035,1.4),red),((-.125,1.312),(-.125,1.368),pink),
+                  ((-.125,1.368),(-.097,1.368),pink),((-.097,1.368),(-.097,1.313),pink)]:
+        m.tube((*a,.36),(*b,.36),.003,c,5)
+    m.hcyl(-.034,1.478,.36,.021,.006,yellow,'z')
+    m.hcyl(-.11,1.522,.365,.017,.014,cherry,'z')
+    m.letters(-.097,1.282,.361,'ALICE',.005,blue)
+    for i in range(10):
+        m.box(0,.046+.009*i,.346,.58,.005,.019,iron)
+    m.box(.14,1.455,.359,.132,.064,.012,'1f363a')
+    m.letters(.14,1.455,.367,'LAKE',.006,lemon)
     send('old_fridge')
 
 
@@ -850,7 +1131,7 @@ def bucket():
     send('bucket')
 
 
-ROOM_FUNCS = [junk_bags, open_box, newspapers, lumber, bucket, workbench, metal_shelf, tool_chest, parts_organizer, organizer_drawer, trash_can, keep_box, tote,
+ROOM_FUNCS = [junk_bags, open_box, newspapers, lumber, bucket, fittings, workbench, metal_shelf, tool_chest, parts_organizer, organizer_drawer, trash_can, keep_box, tote,
               yard_rack, fluorescent, bulb, boxes_all, tires, lawn_mower, kid_bike, step_ladder, cord_coil,
               water_heater, old_fridge, shop_vac, broom, cooler, soil_bags, paint_stack, house_door, house_door_inner, big_door_inside]
 

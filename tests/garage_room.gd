@@ -127,6 +127,37 @@ func _ready() -> void:
 	check(float(g._messes[0]["progress"]) >= 1.0, "an oil stain scrubs away")
 	check((g._st["available"] as Array).has("kitty_litter"), "which suggests kitty litter")
 
+	# Pull a support from the worktop. A loose item above it must fall, not teleport.
+	g._piles.settle(g._state, g._xf, true)
+	g._piles.settle(g._state, g._xf)
+	check(g._piles.falling.is_empty(), "undisturbed items stay at rest")
+	var base := -1
+	for i in g._state.size():
+		if g._state[i] == 0 and g.kinds[g._kind_of[i]] == "pizza_box" and is_equal_approx(g._piles.pieces[i].surface, g.BENCH_Y):
+			base = i
+			break
+	check(base >= 0, "found a loaded pizza box on the bench")
+	if base >= 0:
+		var initial := g._xf.duplicate()
+		g._pick(base)
+		check(not g._piles.falling.is_empty(), "taking away a support loosens objects above it")
+		if not g._piles.falling.is_empty():
+			var falling := g._piles.falling[0]
+			g._piles.advance(.016, g._xf, g._refresh_item)
+			var y := g._xf[falling].origin.y
+			check(y < initial[falling].origin.y and y > g.BENCH_Y, "falls gradually")
+			for n in 60:
+				g._piles.advance(.016, g._xf, g._refresh_item)
+			check(g._piles.falling.is_empty() and g._xf[falling].origin.y + g._piles.pieces[falling].bottom >= g.BENCH_Y - .0001, "stays on worktop")
+		g._deposit(dest(g, "trash"))
+	var loose := first_loose(g, "handsaw")
+	g._pick(loose)
+	g._put_down()
+	check(g._piles.falling.has(loose), "putting down a saw releases it above the floor")
+	for n in 60:
+		g._piles.advance(.016, g._xf, g._refresh_item)
+	var saved := g._xf.duplicate()
+
 	# save and come back
 	var n_placed := placed(g)
 	g._save()
@@ -137,6 +168,19 @@ func _ready() -> void:
 	await frames(5)
 	check(placed(g2) == n_placed and g2._known("labels") and float(g2._messes[0]["progress"]) >= 1.0, "progress, ideas and stains survive a reload (%d put away)" % n_placed)
 	check(g2._dests[peg0]["claim"] == "wrench", "zones remember what they're for")
+	var stable := true
+	for i in g2._state.size():
+		if g2._state[i] != 0:
+			continue
+		var piece := g2._piles.pieces[i]
+		var support := piece.surface
+		for j in piece.below:
+			if g2._state[j] == 0:
+				var under := g2._piles.pieces[j]
+				support = maxf(support, g2._xf[j].origin.y + under.bottom + under.height)
+		if absf(support - g2._xf[i].origin.y - piece.bottom) > .0001 or saved[i].origin.distance_to(g2._xf[i].origin) > .0001:
+			stable = false
+	check(stable, "every remaining item, including the dropped saw, reloads on its support")
 	g2.debug_finish()
 	await frames(2)
 	check(g2._completed and g2._folder.visible, "finishing shows the folder")

@@ -1,8 +1,8 @@
 shader_type spatial;
 // Unpainted garage drywall: taped seams every 1.22 m, a painted block band at the bottom,
 // water streaks and handprints of grime. World-space so walls line up.
-uniform vec3 board = vec3(0.6, 0.58, 0.53);
-uniform vec3 band = vec3(0.42, 0.41, 0.39);
+uniform vec3 board = vec3(0.45, 0.377, 0.294);
+uniform vec3 band = vec3(0.077, 0.163, 0.155);
 varying vec3 wpos;
 varying vec3 wnrm;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -11,17 +11,31 @@ float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f
 void vertex(){ wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
 void fragment(){
 	float u = abs(wnrm.x) > 0.5 ? wpos.z : wpos.x;
-	if (abs(wnrm.y) > 0.5) u = wpos.x + wpos.z * 0.37;
-	vec2 p = vec2(u, wpos.y);
-	vec3 c = board * (0.92 + 0.08 * noise(p * 3.0));
-	float seam = 1.0 - smoothstep(0.02, 0.06, abs(fract(u / 1.22) - 0.5) * 1.22 - 0.55);
-	c = mix(c, board * 1.08, smoothstep(0.55, 0.61, abs(fract(u / 1.22) - 0.5) * 2.0) * 0.6);
-	float streak = smoothstep(0.62, 0.9, noise(vec2(u * 6.0, 0.0))) * smoothstep(2.6, 0.9, wpos.y) * noise(p * vec2(4.0, 0.6));
-	c *= 1.0 - streak * 0.35;
-	float grime = smoothstep(1.4, 0.0, wpos.y) * (0.4 + 0.6 * noise(p * 1.7));
-	c *= 1.0 - grime * 0.35;
-	if (wpos.y < 0.9 && abs(wnrm.y) < 0.5) c = band * (0.9 + 0.1 * noise(p * 9.0)) * (1.0 - grime * 0.3);
-	c *= 1.0 - (1.0 - smoothstep(0.86, 0.9, wpos.y)) * smoothstep(0.84, 0.86, wpos.y) * 0.4;
+	bool ceiling = abs(wnrm.y) > 0.5;
+	vec2 p = vec2(u, ceiling ? wpos.z : wpos.y);
+	float grit = noise(p * 163.0);
+	float stain = noise(p * vec2(11., 1.8)) * 0.5 + noise(p * 2.5) * 0.5;
+	vec3 c = board * (0.68 + 0.32 * stain + 0.1 * grit);
+	vec2 grid = abs(fract(p / vec2(1.22, 2.44) + 0.5) - 0.5);
+	float seam = min(grid.x, grid.y);
+	c *= 1.0 - 0.29 * (1.0 - smoothstep(.001, .004, seam));
+	c += .048 * (1.0 - smoothstep(.006, .035, seam));
+	if (!ceiling) {
+		float y = p.y + (grit - 0.5) * .007;
+		if (y < .92) {
+			vec2 block = p / vec2(.41, .205);
+			block.x += .5 * mod(floor(block.y), 2.0);
+			vec2 edge = abs(fract(block) - .5);
+			float mortar = smoothstep(.476, .494, max(edge.x, edge.y));
+			c = band * (.78 + .25 * hash(floor(block)) + .21 * grit - mortar * .38);
+		} else if (y < 1.02 || (y > 1.047 && y < 1.068)) {
+			c = mix(vec3(.43,.16,.055), c, smoothstep(.7,.84,stain) * grit);
+		}
+		c *= .65 + .35 * smoothstep(0., 1.5, y);
+		c *= 1.0 - .28 * smoothstep(.42, .82, stain) * noise(p * vec2(43., 1.));
+	} else {
+		c *= .47 + .12 * noise(p * vec2(1.9, 25.0));
+	}
 	ALBEDO = c;
 	ROUGHNESS = 0.92;
 }

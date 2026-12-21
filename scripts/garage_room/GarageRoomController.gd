@@ -2,7 +2,7 @@ class_name GarageRoomController
 extends Node3D
 
 ## Dad's garage: the one room that isn't a fantasy. No shopkeeper, no magic helpers.
-## 574 real things to put away or throw out, 8 stains and drifts to clean, and ideas instead of
+## 628 real things to put away or throw out, 8 stains and drifts to clean, and ideas instead of
 ## money: Alice earns ideas by working and thinks up better ways to sort as she struggles.
 ## When the garage is spotless, the folder under the big heap is the last memory.
 ##
@@ -54,6 +54,9 @@ var _slot_of := PackedInt32Array()
 var _state := PackedInt32Array()     # 0 loose, 1 held, 2 placed
 var _dest_of := PackedInt32Array()   # placed: destination index
 var _xf: Array[Transform3D] = []     # loose transform
+var _piles := preload("res://scripts/garage_room/GaragePiles.gd").new()
+var _boxes: Array[AABB] = []
+var _contacts: MultiMesh
 var _mm: Array[MultiMesh] = []
 var _mmi: Array[MultiMeshInstance3D] = []
 var _size: Array[Vector3] = []       # per kind: scaled AABB size
@@ -100,6 +103,7 @@ func _ready() -> void:
 	_build_messes()
 	_spawn_items()
 	_restore()
+	_piles.settle(_state, _xf, true)
 	_setup_player()
 	_setup_ui()
 	_build_story_spots()
@@ -115,8 +119,8 @@ func _setup_environment() -> void:
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color(0.03, 0.03, 0.035)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("d9d2c4")
-	e.ambient_light_energy = 0.2
+	e.ambient_light_color = Color("adbfda")
+	e.ambient_light_energy = 0.135
 	e.ssao_enabled = true
 	e.ssao_radius = 0.6
 	e.ssao_intensity = 1.8
@@ -179,7 +183,7 @@ func _build_shell() -> void:
 	var concrete := ShaderMaterial.new()
 	concrete.shader = preload("res://assets/shaders/outdoor.gdshader")
 	concrete.set_shader_parameter("kind", 2)
-	concrete.set_shader_parameter("tint", Vector3(0.86, 0.85, 0.82))
+	concrete.set_shader_parameter("tint", Vector3(0.56, 0.56, 0.55))
 	var floor := _solid(Vector3(HX * 2 + 0.4, 0.2, HZ * 2 + 0.4), Vector3(0, -0.1, 0), concrete)
 	floor.name = "Floor"
 	var drywall := ShaderMaterial.new()
@@ -203,17 +207,54 @@ func _build_shell() -> void:
 	# opener rail + motor
 	_solid(Vector3(0.08, 0.06, 3.0), Vector3(0, CEIL - 0.12, HZ - 1.7), _mat(Color("4b4f55"), 0.5, false))
 	_solid(Vector3(0.45, 0.22, 0.5), Vector3(0, CEIL - 0.22, HZ - 3.3), _mat(Color("d8d4cc"), 0.6, false))
-	# lights: two shop lights (one flickers) and a bare bulb over the bench
-	var f1 := _put("garage/fluorescent", Vector3(-1.1, CEIL - 0.03, -0.7), 0.0, 0.2)
+	# lights: two shop lights (one flickers) and a shaded bench light
+	_put("garage/fluorescent", Vector3(-1.1, CEIL - 0.03, -0.7), 0.0, 0.2)
 	var f2 := _put("garage/fluorescent", Vector3(1.2, CEIL - 0.03, 1.6), 90.0, 0.2)
-	_light(Vector3(-1.1, CEIL - 0.25, -0.7), Color("eef3ff"), 1.25, 7.5, true)
-	_flicker = _light(Vector3(1.2, CEIL - 0.25, 1.6), Color("eef3ff"), 1.0, 7.0, false)
+	_light(Vector3(-1.1, CEIL - 0.25, -0.7), Color("d2e5ff"), 0.89, 7.5, true)
+	_flicker = _light(Vector3(1.2, CEIL - 0.25, 1.6), Color("c1dcff"), 0.73, 7.0, false)
 	for mi in f2.find_children("*", "MeshInstance3D", true, false):
 		if (mi as MeshInstance3D).material_override == StoryPieces.glow():
 			_flicker_mat = StoryPieces.glow().duplicate()
 			(mi as MeshInstance3D).material_override = _flicker_mat
-	_put("garage/bulb", Vector3(0.4, CEIL - 0.01, -3.1), 0.0, 0.1)
-	_light(Vector3(0.4, CEIL - 0.45, -3.0), Color("ffd8a0"), 1.1, 4.5, true)
+	_put("garage/fittings", Vector3.ZERO)
+	_workshop_notes()
+	_light(Vector3(0.4, 2.34, -3.12), Color("ffcc83"), .81, 3.9, true)
+	_light(Vector3(-2.1, 1.87, -2.41), Color("ffd096"), .26, 2.5, false)
+	_light(Vector3(0, 1.95, 3.56), Color("a6ceff"), .35, 2.9, false)
+
+
+func _workshop_notes() -> void:
+	var plates := ["BVR  402", "AUG  91", "GRN  228", "MAY  04", "HLY  873", "JUN  08"]
+	for i in plates.size():
+		var plate := _label(plates[i], Vector3(-1.1 + i * .44, 2.713, 3.933), 180, 64)
+		plate.font = preload("res://assets/fonts/VarelaRound-Regular.ttf")
+		plate.pixel_size = .00094
+		plate.modulate = Color("212533") if i in [1, 3] else Color("ffeeca")
+		plate.visible = true
+	for i in SHELF_Z.size():
+		var tag := _label(["AUTO", "SPORT", "GARDEN"][i], Vector3(3.066, 1.87, SHELF_Z[i]), -90, 64)
+		tag.font = preload("res://assets/fonts/Sniglet-ExtraBold.ttf")
+		tag.pixel_size = .0016
+		tag.modulate = Color("ffedc7")
+		tag.visible = true
+	var sign := _label("MOTOR  SERVICE", Vector3(.4, 2.66, -3.903), 0, 64)
+	sign.font = preload("res://assets/fonts/Sniglet-ExtraBold.ttf")
+	sign.pixel_size = .00164
+	sign.modulate = Color("ffe9ab")
+	sign.visible = true
+	var notes := ["Alice's bike\n26 in tubes", "Pick her up\nat four!", "oil + filter\nat 92,000", "Save the tin\nfor screws"]
+	for i in notes.size():
+		var note := _label(notes[i], Vector3(-1.056, 2.074 - i * .264, -3.905), 0, 48)
+		note.pixel_size = .00076
+		note.rotation.z = .04 * sin(i * 7.0)
+		note.visible = true
+	var heights := [1.03, 1.19, 1.34, 1.52, 1.663]
+	var ages := ["Alice 4", "Alice 6", "Alice 9", "Alice 12", "Alice 16"]
+	for i in ages.size():
+		var mark := _label(ages[i], Vector3(-3.489, heights[i] + .027, -2.0), 90, 48)
+		mark.pixel_size = .00071
+		mark.modulate = Color("253352")
+		mark.visible = true
 
 
 func _light(at: Vector3, col: Color, energy: float, rng: float, shadow: bool) -> OmniLight3D:
@@ -273,7 +314,7 @@ func _build_furniture() -> void:
 	_put("garage/broom", Vector3(-3.45, 0, 2.85), -90.0, 0.3)
 	_put("garage/boxes_0", Vector3(-2.6, 0, -3.55), 10.0, 0.25)
 	_solid(Vector3(0.65, 1.1, 0.5), Vector3(-2.6, 0.55, -3.55))
-	_put("garage/cord_coil", Vector3(1.6, BENCH_Y, -3.8), 0.0, 0.2)
+	_put("garage/cord_coil", Vector3(1.397, BENCH_Y, -3.79), 0.0, 0.2)
 	_put("garage/cooler", Vector3(-0.9, 0, 3.55), 0.0, 0.3)
 	_solid(Vector3(0.62, 0.42, 0.4), Vector3(-0.9, 0.21, 3.55))
 	# more junk: bags nobody took out, a tipped box, papers, offcuts, a bucket
@@ -378,7 +419,7 @@ func _build_destinations() -> void:
 					Vector3(SHELF_X + (-0.1 if row == 0 else 0.1), y, z0 - 0.42 + col * 0.28)))
 			var i := _add_dest({"type": "level", "cat": cats[s], "spots": spots, "shelf": s})
 			_dest_body(Vector3(0.45, 0.44 if lv < 3 else 0.3, 1.18), Vector3(SHELF_X, y + 0.2, z0), i)
-			_dests[i]["label"] = _label("", Vector3(SHELF_X - 0.24, y - 0.03, z0), -90.0, 20)
+			_dests[i]["label"] = _label("", Vector3(SHELF_X - 0.252, y - 0.03, z0), -90.0, 20)
 	# trash and keep
 	var trash_can := _put("garage/trash_can", TRASH_POS, 20.0, 0.5)
 	trash_can.name = "TrashCan"
@@ -419,7 +460,6 @@ func _spawn_items() -> void:
 		kinds.append(k)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED
-	var heights := {}   # Vector2i cell -> stack height
 	var spills: Array[Vector3] = []
 	for n in 16:
 		var z := _pick_zone(rng, "fasteners")
@@ -437,6 +477,7 @@ func _spawn_items() -> void:
 		var sc := float(def["scale"])
 		var aabb := mesh.get_aabb()
 		_size.append(aabb.size * sc)
+		_boxes.append(AABB(aabb.position * sc, aabb.size * sc))
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
@@ -469,17 +510,27 @@ func _spawn_items() -> void:
 				var a := rng.randf() * TAU
 				var r := sqrt(rng.randf()) * float(zone[2])
 				p = Vector3(float(zone[0]) + cos(a) * r, float(zone[3]), float(zone[1]) + sin(a) * r)
-			var cell := Vector2i(floori(p.x / 0.17), floori(p.z / 0.17))
-			var h: float = heights.get(cell, 0.0)
-			var tilt := 0.0 if h < 0.01 else 0.28
-			var b := Basis.from_euler(Vector3(rng.randf_range(-tilt, tilt), rng.randf() * TAU, rng.randf_range(-tilt, tilt))).scaled(Vector3.ONE * sc)
-			p.y += h
-			heights[cell] = h + maxf(0.014, aabb.size.y * sc * (0.7 if cat != "fasteners" else 0.4))
+			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc)
 			_kind_of.append(ki)
 			_slot_of.append(li)
 			_state.append(0)
 			_dest_of.append(-1)
 			_xf.append(Transform3D(b, p))
+	_piles.setup(_xf, _boxes, _kind_of)
+	# Contact shade for small objects below the resolution of the ceiling shadow maps.
+	var shade := MultiMeshInstance3D.new()
+	_contacts = MultiMesh.new()
+	_contacts.transform_format = MultiMesh.TRANSFORM_3D
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE
+	_contacts.mesh = plane
+	_contacts.instance_count = _state.size()
+	shade.multimesh = _contacts
+	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://assets/shaders/garage_contact.gdshader")
+	shade.material_override = material
+	add_child(shade)
 
 
 func _pick_zone(rng: RandomNumberGenerator, cat: String) -> int:
@@ -511,7 +562,9 @@ func _item_xf(i: int) -> Transform3D:
 			if d["type"] == "peg":
 				# hang it: the item's length (X) points down, its face toward the room
 				b = Basis(Vector3(0, 0, 1), -PI * 0.5) * Basis(Vector3(1, 0, 0), PI * 0.5)
-				return Transform3D(b.scaled(Vector3.ONE * sc), t.origin + Vector3(0, 0.0, 0))
+				var box := _boxes[_kind_of[i]]
+				var center := t.origin + Vector3(0, PEG_SIZE.y / 6.0 - .067 - box.size.x * .5, 0)
+				return Transform3D(b.scaled(Vector3.ONE * sc), center - b * box.get_center())
 			return Transform3D(b.scaled(Vector3.ONE * sc), t.origin)
 	return Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -20, 0))
 
@@ -553,13 +606,21 @@ func _refresh_items() -> void:
 	for i in _state.size():
 		var mm := _mm[_kind_of[i]]
 		var li := _slot_of[i]
-		mm.set_instance_transform(li, _item_xf(i))
+		_refresh_item(i)
 		var glow := 1.0 if (_state[i] == 0 and light_kinds.has(_kind_of[i])) else 0.0
 		mm.set_instance_custom_data(li, Color(glow, 0, 0, 0))
 
 
 func _refresh_item(i: int) -> void:
 	_mm[_kind_of[i]].set_instance_transform(_slot_of[i], _item_xf(i))
+	var piece := _piles.pieces[i]
+	if _state[i] != 0 or _xf[i].origin.y + piece.bottom > piece.surface + .07:
+		_contacts.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(0, -10, 0)))
+		return
+	var width := piece.half * 3.2 + Vector2(.019, .019)
+	var axes := _xf[i].basis.orthonormalized().scaled_local(Vector3(width.x, 1, width.y))
+	var at := Vector3(piece.center.x, piece.surface + .002, piece.center.y)
+	_contacts.set_instance_transform(i, Transform3D(axes, at))
 
 
 # ── save / restore ───────────────────────────────────────────────────────
@@ -572,6 +633,14 @@ func _restore() -> void:
 			_dest_of[i] = int(de[i]) if i < de.size() else -1
 			if _state[i] == 2 and (_dest_of[i] < 0 or _dest_of[i] >= _dests.size()):
 				_state[i] = 0
+		for row in _st.get("drops", []):
+			if not row is Array or row.size() != 5:
+				continue
+			var idx := int(row[0])
+			if idx < 0 or idx >= _state.size() or _state[idx] == 2:
+				continue
+			var pos := Vector3(float(row[1]), BENCH_Y if row[2] else 0.0, float(row[3]))
+			_drop_at(idx, pos, float(row[4]), false)
 	var claims: Dictionary = _st["claims"]
 	for k in claims:
 		var di := int(k)
@@ -590,6 +659,12 @@ func _save(write := true) -> void:
 		de.append(_dest_of[i] if _state[i] == 2 else -1)
 	_st["state"] = st
 	_st["dest"] = de
+	var drops := []
+	for i in _piles.moved:
+		if _state[i] != 2:
+			var t := _xf[i]
+			drops.append([i, t.origin.x, _piles.pieces[i].surface > 0.0, t.origin.z, atan2(-t.basis.x.z, t.basis.x.x)])
+	_st["drops"] = drops
 	var claims := {}
 	for d in _dests:
 		if str(d["claim"]) != "":
@@ -880,6 +955,11 @@ func _on_idea_learned(id: String) -> void:
 
 
 func _sync_board() -> void:
+	var tools := PackedInt32Array()
+	for d in _dests:
+		if d["type"] == "peg":
+			tools.append(["wrench", "screwdriver", "hammer", "pliers", "tape_measure", "handsaw"].find(str(d["claim"])))
+	_peg_mat.set_shader_parameter("tools", tools)
 	_peg_mat.set_shader_parameter("outlines", 1.0 if _known("shadow_board") else 0.0)
 	for d in _dests:
 		if not d.has("label"):
@@ -922,6 +1002,7 @@ func _process(delta: float) -> void:
 		_save()
 	if _is_paused or _ui_open or _player.input_locked or MemoryViewer.is_open():
 		return
+	_piles.advance(delta, _xf, _refresh_item)
 	_aim(delta)
 
 
@@ -933,7 +1014,7 @@ func _flicker_light(delta: float) -> void:
 	var on := 1.0
 	if _flicker_t < 0.5:
 		on = 1.0 if fmod(_flicker_t * 23.0, 1.0) > 0.45 else 0.15
-	_flicker.light_energy = 1.0 * on
+	_flicker.light_energy = 0.73 * on
 	if _flicker_mat:
 		_flicker_mat.albedo_color = Color(1.6, 1.5, 1.3) * maxf(on, 0.25)
 
@@ -1015,24 +1096,32 @@ func _hand_title() -> String:
 
 func _find_item(o: Vector3, d: Vector3, max_t: float) -> int:
 	var best := -1
-	var best_s := 1e9
+	var nearest := INF
 	for i in _state.size():
 		if _state[i] != 0:
 			continue
 		var t := _xf[i]
-		var sz := _size[_kind_of[i]]
-		var c := t.origin + Vector3(0, sz.y * 0.5, 0)
-		var along := (c - o).dot(d)
-		if along < 0.15 or along > max_t:
+		var box := _boxes[_kind_of[i]]
+		var inv := t.basis.orthonormalized().transposed()
+		var ray := inv * (o - t.origin)
+		var dir := inv * d
+		var along := (box.get_center() - ray).dot(dir)
+		if along < .15 or along > max_t:
 			continue
-		var r := maxf(0.045, maxf(sz.x, sz.z) * 0.5)
-		var off := (c - (o + d * along)).length()
-		if off > r + 0.03:
+		var pad := .042 if box.size.length() < .105 else .019
+		if (ray + dir * along).distance_squared_to(box.get_center()) > pow(box.size.length() * .5 + pad * 1.74, 2):
 			continue
-		var s := off / r + along * 0.08 - c.y * 0.3
-		if s < best_s:
-			best_s = s
-			best = i
+		# Direct hits take precedence over the forgiving margin around tiny objects.
+		var hit = box.intersects_ray(ray, dir)
+		var penalty := 0.0
+		if hit == null:
+			hit = box.grow(pad).intersects_ray(ray, dir)
+			penalty = .14
+		if hit != null:
+			var score := ray.distance_to(hit) + penalty
+			if score < nearest:
+				nearest = score
+				best = i
 	return best
 
 
@@ -1089,6 +1178,7 @@ func _pick(i: int) -> void:
 		_state[j] = 1
 		_hand.append(j)
 		_refresh_item(j)
+	_piles.settle(_state, _xf)
 	if cat == "fasteners":
 		SoundManager.play_sfx("screw_rattle", randf_range(0.95, 1.1), -6.0)
 		if not _known("magnet"):
@@ -1101,23 +1191,27 @@ func _pick(i: int) -> void:
 	_refresh_hand()
 
 
+func _drop_at(i: int, pos: Vector3, yaw: float, animate: bool) -> void:
+	var sc := float(GarageCatalog.KINDS[kinds[_kind_of[i]]]["scale"])
+	var t := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * sc), pos)
+	_xf[i] = _piles.drop(i, t, _boxes[_kind_of[i]], not animate, _state)
+	if animate:
+		_xf[i].origin.y += .28
+
+
 func _put_down() -> void:
 	var o := _player.global_position
 	var fwd := -_player.global_transform.basis.z
 	fwd.y = 0
 	fwd = fwd.normalized()
 	var base := o + fwd * 0.7
-	var n := 0
 	for j in _hand:
 		var p := base + Vector3(randf_range(-0.2, 0.2), 0, randf_range(-0.2, 0.2))
-		p.x = clampf(p.x, -HX + 0.3, HX - 0.3)
-		p.z = clampf(p.z, -HZ + 0.3, HZ - 0.3)
-		p.y = 0.0
-		var sc := float(GarageCatalog.KINDS[kinds[_kind_of[j]]]["scale"])
-		_xf[j] = Transform3D(Basis.from_euler(Vector3(0, randf() * TAU, 0)).scaled(Vector3.ONE * sc), p)
+		p.y = BENCH_Y if p.z < -3.23 and p.x > -.8 and p.x < 1.6 else 0.0
+		_drop_at(j, p, randf() * TAU, true)
 		_state[j] = 0
 		_refresh_item(j)
-		n += 1
+	_piles.settle(_state, _xf)
 	_hand.clear()
 	SoundManager.play_sfx("tool_clank_0", 0.8, -10.0)
 	_refresh_hand()
