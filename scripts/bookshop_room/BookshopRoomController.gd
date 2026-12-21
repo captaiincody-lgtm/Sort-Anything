@@ -2,12 +2,10 @@ class_name BookshopRoomController
 extends Node3D
 
 ## Door 6: THE MOON & MOTH BOOKSHOP (Cozy Fantasy Bookshop)
-## - Giant 2-story fantasy bookshop (26m x 24m x 9.6m) with wrap-around upper mezzanine balcony,
-##   twin oak staircases, stained-glass rose window, crackling fireplace nook, and brass chandeliers.
-## - 2,400 fantasy volumes across 12 genres (Grimoires, Ancient Scrolls, Witchcraft, Fairy Tales,
-##   Star Charts, Alchemy, Dragon Lore, Gothic Verse, Feywild Botany, Clockwork, Sea Legends, Apocrypha).
+## - Six galleries around a central atrium and a passenger and book lift.
+## - 24,000 volumes in 24 genres, including the catchable flying copies.
 ## - Creative mechanics:
-##   1. 24 Runaway Enchanted Flying Books fluttering through the rafters (catch mid-air for +8 Bookmarks).
+##   1. 48 Runaway Enchanted Flying Books fluttering through the rafters (catch mid-air for +8 Bookmarks).
 ##   2. Summonable Rolling Wooden Book Cart ([R] summon, [E] load/unload, auto-cascades into nearby bookcases!).
 ##   3. [Q] Moon-Moth Reading Lantern highlights matching volumes & guides you to their claimed bookcase.
 ##   4. Owlet Assistants swoop from the rafters to shelve claimed genres automatically.
@@ -18,29 +16,44 @@ signal exit_to_hallway_requested()
 const REACH := 3.85
 const ROOM_HALF_X := 12.6
 const ROOM_HALF_Z := 11.6
-const MEZZ_Y := 4.15
-const FLYING_COUNT := 24
+const Hall := preload("res://scripts/bookshop_room/MoonGalleries.gd")
+const Routes := preload("res://scripts/bookshop_room/BookCartRoutes.gd")
+const MEZZ_Y := Hall.RISE
+enum Lift { IDLE, BOARD, CLOSE, MOVE, OPEN }
+var _hall := Hall.new()
+var _routes := Routes.new()
+var _cart_path: Array[Vector3] = []
+var _phase := Lift.IDLE
+var _level := 0
+var _choice := 1
+var _destination := 0
+var _elapsed := 0.0
+var _rider := false
+var _deliver := false
+var _delivery_pos := Vector3.ZERO
+const FLYING_PER_GENRE := 2
 const FORMS := ["grimoire", "scroll", "folio", "pocket"]
 
-# 12 Bookcases: 6 Ground Floor + 6 Upper Mezzanine
+# Keep save indices and the Wonderland gap stable across the gallery expansion.
+const SHELF_PITCH := .289
 ## Story: the bookcase and shelf that end up one book short (see ShelfGap).
 const STORY_CASE := 2
-const STORY_TIER := 2
+const STORY_TIER := 4
 var _gap: ShelfGap
 
 const BOOKCASE_SPECS: Array[Dictionary] = [
-	{"pos": Vector3(-11.55, 0.0, -6.2), "rot_y": PI * 0.5, "floor": "Ground West"},
-	{"pos": Vector3(-11.55, 0.0, -1.6), "rot_y": PI * 0.5, "floor": "Ground West"},
-	{"pos": Vector3(-11.55, 0.0, 3.0), "rot_y": PI * 0.5, "floor": "Ground West"},
-	{"pos": Vector3(11.55, 0.0, -6.2), "rot_y": -PI * 0.5, "floor": "Ground East"},
-	{"pos": Vector3(11.55, 0.0, -1.6), "rot_y": -PI * 0.5, "floor": "Ground East"},
-	{"pos": Vector3(11.55, 0.0, 3.0), "rot_y": -PI * 0.5, "floor": "Ground East"},
-	{"pos": Vector3(-11.55, MEZZ_Y, -6.2), "rot_y": PI * 0.5, "floor": "Balcony West"},
-	{"pos": Vector3(-11.55, MEZZ_Y, -1.6), "rot_y": PI * 0.5, "floor": "Balcony West"},
-	{"pos": Vector3(-11.55, MEZZ_Y, 3.0), "rot_y": PI * 0.5, "floor": "Balcony West"},
-	{"pos": Vector3(11.55, MEZZ_Y, -6.2), "rot_y": -PI * 0.5, "floor": "Balcony East"},
-	{"pos": Vector3(11.55, MEZZ_Y, -1.6), "rot_y": -PI * 0.5, "floor": "Balcony East"},
-	{"pos": Vector3(11.55, MEZZ_Y, 3.0), "rot_y": -PI * 0.5, "floor": "Balcony East"},
+	{"pos": Vector3(-11.55, 0.0, -5.05), "rot_y": PI * 0.5, "floor": "Hearth Hall / West"},
+	{"pos": Vector3(-11.55, 2.0 * MEZZ_Y, -5.05), "rot_y": PI * 0.5, "floor": "Star Loft / West"},
+	{"pos": Vector3(-11.55, 0.0, 4.0), "rot_y": PI * 0.5, "floor": "Hearth Hall / West"},
+	{"pos": Vector3(11.55, 0.0, -5.05), "rot_y": -PI * 0.5, "floor": "Hearth Hall / East"},
+	{"pos": Vector3(11.55, 2.0 * MEZZ_Y, -5.05), "rot_y": -PI * 0.5, "floor": "Star Loft / East"},
+	{"pos": Vector3(11.55, 0.0, 4.0), "rot_y": -PI * 0.5, "floor": "Hearth Hall / East"},
+	{"pos": Vector3(-11.55, MEZZ_Y, -5.05), "rot_y": PI * 0.5, "floor": "Fern Gallery / West"},
+	{"pos": Vector3(-11.55, 2.0 * MEZZ_Y, 4.0), "rot_y": PI * 0.5, "floor": "Star Loft / West"},
+	{"pos": Vector3(-11.55, MEZZ_Y, 4.0), "rot_y": PI * 0.5, "floor": "Fern Gallery / West"},
+	{"pos": Vector3(11.55, MEZZ_Y, -5.05), "rot_y": -PI * 0.5, "floor": "Fern Gallery / East"},
+	{"pos": Vector3(11.55, 2.0 * MEZZ_Y, 4.0), "rot_y": -PI * 0.5, "floor": "Star Loft / East"},
+	{"pos": Vector3(11.55, MEZZ_Y, 4.0), "rot_y": -PI * 0.5, "floor": "Fern Gallery / East"},
 ]
 
 var _player: FirstPersonController
@@ -61,18 +74,22 @@ var _pull_cd := 0.0
 
 # Book meshes extracted from Blender GLBs
 var _form_meshes: Dictionary = {}  # form -> Mesh
-var _loose_mmis: Dictionary = {}   # form -> MultiMeshInstance3D
-var _loose_counts: Dictionary = {} # form -> int (capacity)
+var _batches: Array[Dictionary] = []
+var _distant_meshes := {}
+var _stacks := {}
+var _cells := {}
+var _available: Array[Dictionary] = []
+var _detail_timer := 0.
 
 # Loose books data (arrays indexed by book_id)
 # Each dict: {genre, form, form_idx, pos, basis, scale, active}
 var _loose_books: Array[Dictionary] = []
 
-# 24 Enchanted Flying Books
-# Each dict: {genre, node, wing_phase, center, rx, rz, base_y, speed, angle, active}
+# Enchanted flying copies
+# Each dict: {genre, node, active}
 var _flying_books: Array[Dictionary] = []
 
-# 12 Bookcases
+# Claimable cases
 # Each dict: {idx, root, pos, rot_y, floor, genre, count, plaque, mmi, beacon}
 var _bookcases: Array[Dictionary] = []
 
@@ -85,11 +102,11 @@ var _cart_body: StaticBody3D
 var _cart_cargo_mmi: MultiMeshInstance3D
 var _cart_label: Label3D
 var _cart_books: Dictionary = {} # genre_idx -> int
-var _cart_target: Vector3 = Vector3(-2.4, 0.0, 4.8)
+var _cart_target: Vector3 = Vector3(-3.6, 0.0, 5.5)
 var _cart_moving := false
 
 # Barnaby Quill & Owlet Assistants
-var _barnaby_owl: Node3D
+var _shopkeeper := preload("res://scripts/bookshop_room/FinchCounter.gd").new()
 var _fire_light: OmniLight3D
 var _owlets: Array[Dictionary] = [] # {node, state, timer, target_book, target_case, genre, pos, start_pos}
 
@@ -109,6 +126,7 @@ func _ready() -> void:
 	_setup_player()
 	PeripheralHaunt.attach(self, [Vector3(-9.5, 0.0, -8.0), Vector3(9.5, 0.0, -8.0), Vector3(-9.5, 0.0, 7.5), Vector3(9.5, 0.0, 7.5), Vector3(0.0, 0.0, -9.5)] as Array[Vector3])
 	_setup_books_and_restore()
+	_restore_lift()
 	_sync_owlets()
 	_setup_ui()
 
@@ -120,7 +138,7 @@ func _ready() -> void:
 	_completed = GameState.completed_rooms.has("cozy_bookshop")
 	_refresh_hud()
 	_hud.show_toast(
-		"Welcome to The Moon & Moth Bookshop! [LMB] Grab books & catch flying tomes • [R] Call Book Cart • [Q] Lantern • [T] Shop",
+		"Moon & Moth   /   [R] Cart    [Q] Lantern    [E] Ride the brass lift with your cart",
 		5.8,
 		Color("5be296")
 	)
@@ -144,40 +162,45 @@ func _setup_environment() -> void:
 	e.background_color = Color("101918")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("f6e8d2")
-	e.ambient_light_energy = 0.46
+	e.ambient_light_energy = 0.32
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.glow_enabled = true
-	e.glow_intensity = 0.38
+	e.glow_intensity = 0.28
 	e.glow_bloom = 0.07
 	env.environment = e
 	add_child(env)
 
 
 func _extract_book_meshes() -> void:
+	# Blender exports each cover, page block and fitting as a separate child.
+	# Bake their transforms once, batching by finish so only covers take genre dye.
 	for form in FORMS:
-		var path := BookCatalog.form_glb(form)
-		var mesh: Mesh = null
-		if ResourceLoader.exists(path):
-			var packed := load(path) as PackedScene
-			if packed:
-				var inst := packed.instantiate()
-				mesh = _find_first_mesh(inst)
-				inst.queue_free()
-		if mesh == null:
-			var bm := BoxMesh.new()
-			bm.size = Vector3(0.18, 0.26, 0.06)
-			mesh = bm
+		var packed := load(BookCatalog.form_glb(form)) as PackedScene
+		var model := packed.instantiate() as Node3D
+		var parts := model.find_children("*","MeshInstance3D",true,false)
+		var bounds := AABB()
+		var groups := {}
+		for part: MeshInstance3D in parts:
+			var box := part.transform * part.mesh.get_aabb()
+			bounds = bounds.merge(box) if bounds.has_volume() else box
+		var flat := Basis.IDENTITY if form=="scroll" else Basis(Vector3.BACK,PI/2.)
+		var offset := Transform3D(flat,flat*(-bounds.get_center()))
+		for part: MeshInstance3D in parts:
+			for i in part.mesh.get_surface_count():
+				var mat := part.get_active_material(i) as StandardMaterial3D
+				if not groups.has(mat):
+					groups[mat] = SurfaceTool.new()
+				var tool: SurfaceTool = groups[mat]
+				tool.append_from(part.mesh,i,offset*part.transform)
+		var mesh := ArrayMesh.new()
+		for mat: StandardMaterial3D in groups:
+			var tool: SurfaceTool = groups[mat]
+			var finish := mat.duplicate() as StandardMaterial3D
+			finish.vertex_color_use_as_albedo = "Cover" in mat.resource_name or "Tint" in mat.resource_name
+			tool.set_material(finish)
+			tool.commit(mesh)
 		_form_meshes[form] = mesh
-
-
-func _find_first_mesh(node: Node) -> Mesh:
-	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
-		return (node as MeshInstance3D).mesh
-	for ch in node.get_children():
-		var m := _find_first_mesh(ch)
-		if m != null:
-			return m
-	return null
+		model.free()
 
 
 func _make_mat(col: Color, rough := 0.72, metal := 0.0, emit := Color.BLACK, emit_e := 0.0) -> StandardMaterial3D:
@@ -218,80 +241,8 @@ func _make_box(size: Vector3, pos: Vector3, mat: Material, collide := true, rot 
 
 
 func _build_architecture() -> void:
-	var floor_mat := _make_mat(Color("3c2419"), 0.58)
-	var wall_mat := _make_mat(Color("1c3129"), 0.80)
-	var wainscot_mat := _make_mat(Color("341e15"), 0.62)
-	var ceil_mat := _make_mat(Color("221712"), 0.86)
-	var beam_mat := _make_mat(Color("2c1911"), 0.68)
-	var brass_mat := _make_mat(Color("d6ab54"), 0.28, 0.82)
-
-	# Main Floor & Ceiling
-	_make_box(Vector3(26.4, 0.24, 24.4), Vector3(0.0, -0.12, 0.0), floor_mat)
-	_make_box(Vector3(26.4, 0.24, 24.4), Vector3(0.0, 9.72, 0.0), ceil_mat)
-
-	# Four Outer Walls
-	_make_box(Vector3(0.3, 9.8, 24.4), Vector3(-13.0, 4.9, 0.0), wall_mat)
-	_make_box(Vector3(0.3, 9.8, 24.4), Vector3(13.0, 4.9, 0.0), wall_mat)
-	_make_box(Vector3(26.4, 9.8, 0.3), Vector3(0.0, 4.9, -12.0), wall_mat)
-	_make_box(Vector3(26.4, 9.8, 0.3), Vector3(0.0, 4.9, 12.0), wall_mat)
-
-	# Dark Mahogany Wainscoting Trim
-	_make_box(Vector3(0.12, 1.35, 23.8), Vector3(-12.82, 0.675, 0.0), wainscot_mat, false)
-	_make_box(Vector3(0.12, 1.35, 23.8), Vector3(12.82, 0.675, 0.0), wainscot_mat, false)
-	_make_box(Vector3(25.8, 1.35, 0.12), Vector3(0.0, 0.675, -11.82), wainscot_mat, false)
-
-	# Vaulted Timber Ceiling Beams
-	for z_b in [-9.0, -4.5, 0.0, 4.5, 9.0]:
-		_make_box(Vector3(25.8, 0.38, 0.36), Vector3(0.0, 9.42, z_b), beam_mat, false)
-
-	# Wrap-around Upper Mezzanine Balcony (y = MEZZ_Y = 4.15m)
-	# West Balcony Deck (x in [-12.9, -7.8], z in [-11.9, 6.2])
-	_make_box(Vector3(5.2, 0.24, 18.2), Vector3(-10.35, MEZZ_Y - 0.12, -2.8), floor_mat)
-	# East Balcony Deck (x in [7.8, 12.9], z in [-11.9, 6.2])
-	_make_box(Vector3(5.2, 0.24, 18.2), Vector3(10.35, MEZZ_Y - 0.12, -2.8), floor_mat)
-	# North Gallery Bridge (x in [-7.8, 7.8], z in [-11.9, -7.4])
-	_make_box(Vector3(16.0, 0.24, 4.6), Vector3(0.0, MEZZ_Y - 0.12, -9.65), floor_mat)
-
-	# Support Pillars under Mezzanine
-	for px in [-8.0, 8.0]:
-		for pz in [-7.6, -2.2, 3.2, 5.8]:
-			_make_box(Vector3(0.32, MEZZ_Y, 0.32), Vector3(px, MEZZ_Y * 0.5, pz), beam_mat)
-
-	# Balcony Railings (with gaps at the top of the twin staircases z in [3.2, 6.2])
-	# West & East inner railings (z from -7.4 to 3.4)
-	_make_box(Vector3(0.14, 0.96, 10.8), Vector3(-7.82, MEZZ_Y + 0.48, -2.0), wainscot_mat)
-	_make_box(Vector3(0.18, 0.08, 10.8), Vector3(-7.82, MEZZ_Y + 0.98, -2.0), brass_mat, false)
-	_make_box(Vector3(0.14, 0.96, 10.8), Vector3(7.82, MEZZ_Y + 0.48, -2.0), wainscot_mat)
-	_make_box(Vector3(0.18, 0.08, 10.8), Vector3(7.82, MEZZ_Y + 0.98, -2.0), brass_mat, false)
-	# North Bridge railing
-	_make_box(Vector3(15.6, 0.96, 0.14), Vector3(0.0, MEZZ_Y + 0.48, -7.42), wainscot_mat)
-	_make_box(Vector3(15.6, 0.08, 0.18), Vector3(0.0, MEZZ_Y + 0.98, -7.42), brass_mat, false)
-
-	# Twin Climbable Oak Staircases leading up to West & East Mezzanine (from z=10.6 up to z=5.8)
-	for sx in [-9.6, 9.6]:
-		var num_steps := 16
-		var z_start := 10.6
-		var z_end := 5.8
-		var step_depth := (z_start - z_end) / float(num_steps)
-		var step_h := MEZZ_Y / float(num_steps)
-		for s in range(num_steps):
-			var sy := (float(s) + 0.5) * step_h
-			var sz := z_start - (float(s) + 0.5) * step_depth
-			_make_box(Vector3(2.2, step_h, step_depth + 0.04), Vector3(sx, sy, sz), wainscot_mat, false)
-		# Smooth ramp collider so Alice walks effortlessly up & down
-		var run_len := z_start - z_end
-		var hyp := sqrt(run_len * run_len + MEZZ_Y * MEZZ_Y)
-		var slope := atan2(MEZZ_Y, run_len)
-		var ramp := StaticBody3D.new()
-		ramp.collision_layer = 1
-		ramp.position = Vector3(sx, MEZZ_Y * 0.5 - 0.10, (z_start + z_end) * 0.5)
-		ramp.rotation.x = slope
-		var rcol := CollisionShape3D.new()
-		var rbs := BoxShape3D.new()
-		rbs.size = Vector3(2.2, 0.22, hyp + 0.25)
-		rcol.shape = rbs
-		ramp.add_child(rcol)
-		add_child(ramp)
+	add_child(_hall)
+	_hall.build()
 
 	# South Exit Door back to Sorting Hallway
 	var door_root := StaticBody3D.new()
@@ -310,18 +261,15 @@ func _build_architecture() -> void:
 
 
 func _build_decorations() -> void:
-	var rug_red := _make_mat(Color("5d1b28"), 0.92)
-	var rug_gold := _make_mat(Color("c99a44"), 0.85)
-	var rug_green := _make_mat(Color("1c4b3a"), 0.90)
 	var table_mat := _make_mat(Color("4a2b1c"), 0.55)
 	var stone_mat := _make_mat(Color("443c3c"), 0.88)
 	var velvet_mat := _make_mat(Color("682240"), 0.85)
 	var brass_mat := _make_mat(Color("ddb45a"), 0.26, 0.85)
 
-	# Central Persian Rug + Trim
-	_make_box(Vector3(11.6, 0.025, 13.6), Vector3(0.0, 0.012, -1.2), rug_gold, false)
-	_make_box(Vector3(10.9, 0.030, 12.9), Vector3(0.0, 0.015, -1.2), rug_red, false)
-	_make_box(Vector3(7.6, 0.034, 9.2), Vector3(0.0, 0.017, -1.2), rug_green, false)
+	var rug := ShaderMaterial.new()
+	rug.shader = preload("res://scripts/bookshop_room/MothRug.gdshader")
+	rug.set_shader_parameter("field",Color("21443e"))
+	_make_box(Vector3(11.6,.034,13.6),Vector3(0,.017,-1.2),rug,false)
 
 	# 4 Oak Reading Tables on Ground Floor
 	var table_positions := [
@@ -348,79 +296,54 @@ func _build_decorations() -> void:
 		add_child(lgt)
 		var _unused := [lamp_base, lamp_stem]
 
-	# Towering Stained-Glass Rose Window on North Wall (z = -11.82, y = 6.7)
-	var rose_frame := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 2.05
-	torus.outer_radius = 2.38
-	torus.material = _make_mat(Color("281a18"), 0.65)
-	rose_frame.mesh = torus
-	rose_frame.position = Vector3(0.0, 6.75, -11.82)
-	rose_frame.rotation.x = PI * 0.5
-	add_child(rose_frame)
-
-	var rose_glass := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 2.08
-	cyl.bottom_radius = 2.08
-	cyl.height = 0.08
-	cyl.material = _make_mat(Color("4ec898"), 0.15, 0.1, Color("66e0b8"), 1.45)
-	rose_glass.mesh = cyl
-	rose_glass.position = Vector3(0.0, 6.75, -11.85)
-	rose_glass.rotation.x = PI * 0.5
-	add_child(rose_glass)
-
-	var moon_light := OmniLight3D.new()
-	moon_light.position = Vector3(0.0, 6.6, -10.4)
-	moon_light.light_color = Color("a6f0df")
-	moon_light.light_energy = 1.9
-	moon_light.omni_range = 16.0
-	add_child(moon_light)
-
-	# Cozy Fireplace Reading Nook (North-Center Ground Floor, z = -11.35)
-	_make_box(Vector3(3.4, 2.5, 1.1), Vector3(0.0, 1.25, -11.35), stone_mat)
-	_make_box(Vector3(3.8, 0.22, 1.35), Vector3(0.0, 2.55, -11.25), table_mat, false)
-	var hearth_glow := _make_mat(Color("ff7a2a"), 0.4, 0.0, Color("ff8c34"), 2.6)
-	_make_box(Vector3(1.5, 0.95, 0.35), Vector3(0.0, 0.58, -10.82), hearth_glow, false)
+	# Cozy Fireplace Reading Nook (Southwest, in the former stair bay)
+	_make_box(Vector3(3.4, 2.5, 1.1), Vector3(-7.65, 1.25, 11.25), stone_mat)
+	_make_box(Vector3(3.8, 0.22, 1.35), Vector3(-7.65, 2.55, 11.15), table_mat, false)
 	_fire_light = OmniLight3D.new()
-	_fire_light.position = Vector3(0.0, 1.0, -10.1)
+	_fire_light.position = Vector3(-7.65, 1.0, 10.1)
 	_fire_light.light_color = Color("ff9e52")
 	_fire_light.light_energy = 2.4
 	_fire_light.omni_range = 11.5
 	add_child(_fire_light)
 
 	# Plush Velvet Armchairs flanking the Fireplace
-	for ax in [-2.6, 2.6]:
-		var ap := Vector3(ax, 0.0, -9.2)
+	for ax in [-2.35, 2.35]:
+		var ap := Vector3(ax - 7.65, 0.0, 9.5)
 		_make_box(Vector3(1.05, 0.44, 0.95), ap + Vector3(0.0, 0.22, 0.0), velvet_mat)
-		_make_box(Vector3(1.05, 0.85, 0.24), ap + Vector3(0.0, 0.68, -0.38), velvet_mat, false)
+		_make_box(Vector3(1.05, 0.85, 0.24), ap + Vector3(0.0, 0.68, 0.38), velvet_mat, false)
 
 	# 3 Hanging Brass Chandeliers down the center nave
-	for cz in [-5.5, 0.5, 6.5]:
-		_make_box(Vector3(0.06, 2.3, 0.06), Vector3(0.0, 8.45, cz), brass_mat, false)
+	for cz in [-3.0, 0.8, 4.6]:
+		_make_box(Vector3(0.043, 3.32, 0.043), Vector3(0.0, Hall.TOP-1.66, cz), brass_mat, false)
 		var ring := MeshInstance3D.new()
 		var tm := TorusMesh.new()
 		tm.inner_radius = 1.05
 		tm.outer_radius = 1.18
 		tm.material = brass_mat
 		ring.mesh = tm
-		ring.position = Vector3(0.0, 7.25, cz)
+		ring.position = Vector3(0.0, Hall.TOP-3.32, cz)
 		add_child(ring)
+		var candle := _make_mat(Color("ffd481"),0.3,0.1,Color("ffbc57"),2.8)
+		for j in 12:
+			var v := Vector3(cos(j*PI/6),0,sin(j*PI/6))
+			_make_box(Vector3(.095,.31,.095),ring.position + v*1.11 + Vector3.UP*.17,candle,false)
+			if j%3==0:
+				_make_box(Vector3(.05,.05,1.14),ring.position+v*.55,brass_mat,false,Vector3(0,PI/2-j*PI/6,0))
 		var clgt := OmniLight3D.new()
-		clgt.position = Vector3(0.0, 7.0, cz)
+		clgt.position = Vector3(0.0, Hall.TOP-3.42, cz)
 		clgt.light_color = Color("ffe2b2")
-		clgt.light_energy = 2.5
+		clgt.light_energy = 1.55
 		clgt.omni_range = 17.5
 		add_child(clgt)
 
 	# Floating Golden Dust Motes across the Bookshop
 	var dust := CPUParticles3D.new()
-	dust.position = Vector3(0.0, 4.4, -1.0)
-	dust.amount = 90
+	dust.position = Vector3(0.0, Hall.TOP*.5, -1.0)
+	dust.amount = 190
 	dust.lifetime = 8.0
 	dust.preprocess = 4.0
 	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	dust.emission_box_extents = Vector3(11.0, 3.6, 10.0)
+	dust.emission_box_extents = Vector3(11.0, Hall.TOP*.48, 10.0)
 	dust.gravity = Vector3(0.0, 0.02, 0.0)
 	dust.initial_velocity_min = 0.04
 	dust.initial_velocity_max = 0.14
@@ -431,32 +354,20 @@ func _build_decorations() -> void:
 	dust.mesh = dm
 	add_child(dust)
 
-	# Barnaby Quill's Moon & Moth Shop Counter (Southeast alcove, near entrance)
-	var counter_pos := Vector3(5.2, 0.0, 8.6)
-	var counter := _make_box(Vector3(2.8, 1.04, 1.15), counter_pos + Vector3(0.0, 0.52, 0.0), table_mat)
-	counter.collision_layer = 1 | 4
-	counter.set_meta("bookshop_counter", true)
-	_make_box(Vector3(2.94, 0.09, 1.28), counter_pos + Vector3(0.0, 1.06, 0.0), brass_mat, false)
+	_shopkeeper.position = Vector3(5.65,0.,11.58)
+	_shopkeeper.rotation.y = PI
+	add_child(_shopkeeper)
+	_shopkeeper.build()
 
-	# Barnaby Quill 3D Owl perched behind the counter
-	if ResourceLoader.exists("res://assets/models/bookshop/bookshop_owl.glb"):
-		_barnaby_owl = AssetHelper.instantiate_glb("res://assets/models/bookshop/bookshop_owl.glb", Vector3.ONE * 1.45)
-	else:
-		_barnaby_owl = Node3D.new()
-	_barnaby_owl.position = counter_pos + Vector3(0.0, 1.11, -0.15)
-	_barnaby_owl.rotation.y = PI
-	add_child(_barnaby_owl)
 
-	var sign_lbl := Label3D.new()
-	sign_lbl.text = "BARNABY'S MOON & MOTH\n[E] Upgrades & Owlets"
-	sign_lbl.font_size = 34
-	sign_lbl.pixel_size = 0.0042
-	sign_lbl.modulate = Color("ffd87a")
-	sign_lbl.outline_modulate = Color("16241f")
-	sign_lbl.outline_size = 7
-	sign_lbl.position = counter_pos + Vector3(0.0, 2.22, 0.0)
-	sign_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	add_child(sign_lbl)
+func _case_specs() -> Array[Dictionary]:
+	var specs := BOOKCASE_SPECS.duplicate()
+	for level in range(3,Hall.LEVELS.size()):
+		for side in [-1.,1.]:
+			for z in [-5.05,4.]:
+				specs.append({"pos":Vector3(side*11.55,level*MEZZ_Y,z), "rot_y":-side*PI/2.,
+					"floor":Hall.LEVELS[level]+(" / West" if side<0. else " / East")})
+	return specs
 
 
 func _build_bookcases() -> void:
@@ -468,8 +379,9 @@ func _build_bookcases() -> void:
 	book_mat.roughness = 0.48
 	book_mat.metallic = 0.08
 
-	for i in range(BOOKCASE_SPECS.size()):
-		var spec: Dictionary = BOOKCASE_SPECS[i]
+	var specs := _case_specs()
+	for i in specs.size():
+		var spec: Dictionary = specs[i]
 		var root := StaticBody3D.new()
 		root.collision_layer = 1 | 4
 		root.position = spec["pos"]
@@ -484,7 +396,7 @@ func _build_bookcases() -> void:
 		col.position = Vector3(0.0, 1.625, 0.0)
 		root.add_child(col)
 
-		# Backboard, sides, top crown, and 5 shelves
+		# Backboard, sides, top crown, and 10 shelves
 		var parts := [
 			[Vector3(3.20, 3.16, 0.08), Vector3(0.0, 1.58, -0.28), back_mat],
 			[Vector3(0.14, 3.18, 0.62), Vector3(-1.55, 1.59, 0.0), wood_mat],
@@ -492,9 +404,17 @@ func _build_bookcases() -> void:
 			[Vector3(3.34, 0.16, 0.72), Vector3(0.0, 3.18, 0.02), wood_mat],
 			[Vector3(3.28, 0.14, 0.68), Vector3(0.0, 0.07, 0.0), wood_mat],
 		]
+		for side in [-1.,1.]:
+			parts.append([Vector3(.044,3.08,.041),Vector3(1.55*side,1.59,.326),brass_mat])
+			for y in [.16,2.99]:
+				parts.append([Vector3(.20,.16,.70),Vector3(1.55*side,y,0),wood_mat])
+				parts.append([Vector3(.21,.035,.71),Vector3(1.55*side,y+.09,0),brass_mat])
+		parts.append([Vector3(3.46,.081,.78),Vector3(0,3.3,.02),wood_mat])
+		parts.append([Vector3(3.49,.042,.80),Vector3(0,3.36,.02),brass_mat])
 		for tier in range(BookCatalog.TIERS_PER_BOOKCASE):
-			var sy := 0.22 + float(tier) * 0.58
-			parts.append([Vector3(3.04, 0.07, 0.56), Vector3(0.0, sy, 0.0), wood_mat])
+			var sy := 0.22 + float(tier) * SHELF_PITCH
+			parts.append([Vector3(3.04,.017,.029),Vector3(0,sy,.289),brass_mat])
+			parts.append([Vector3(3.04, 0.042, 0.56), Vector3(0.0, sy, 0.0), wood_mat])
 		for p in parts:
 			var mi := MeshInstance3D.new()
 			var bm := BoxMesh.new()
@@ -523,19 +443,17 @@ func _build_bookcases() -> void:
 		plaque.position = Vector3(0.0, 3.22, 0.43)
 		root.add_child(plaque)
 
-		# MultiMesh for up to 200 shelved spines (5 tiers x 40 books)
+		# MultiMesh for up to 1,000 shelved spines
 		var mmi := MultiMeshInstance3D.new()
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
 		mm.instance_count = BookCatalog.BOOKS_PER_GENRE
 		var spine_mesh := BoxMesh.new()
-		spine_mesh.size = Vector3(0.064, 0.38, 0.24)
+		spine_mesh.size = Vector3(.0265,.222,.18)
 		spine_mesh.material = book_mat
 		mm.mesh = spine_mesh
-		for slot_i in range(BookCatalog.BOOKS_PER_GENRE):
-			mm.set_instance_transform(slot_i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3(0.0, -50.0, 0.0)))
-			mm.set_instance_color(slot_i, Color.WHITE)
+		mm.visible_instance_count = 0
 		mmi.multimesh = mm
 		root.add_child(mmi)
 
@@ -565,7 +483,7 @@ func _build_bookcases() -> void:
 		if i == STORY_CASE:
 			_gap = ShelfGap.new()
 			_gap.name = "ShelfGap"
-			_gap.position = Vector3(0.0, 0.22 + float(STORY_TIER) * 0.58 + 0.035, 0.06)
+			_gap.position = Vector3(0.0, 0.22 + float(STORY_TIER) * SHELF_PITCH + 0.021, 0.06)
 			_gap.toast = func(msg: String): _hud.show_toast(msg, 4.0, Color("ffd87a"))
 			_gap.shelved.connect(func():
 				_refresh_bookcase_visuals(STORY_CASE)
@@ -595,7 +513,7 @@ func _build_cart() -> void:
 	_cart_body.set_meta("book_cart", true)
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
-	bs.size = Vector3(1.15, 1.15, 0.72)
+	bs.size = Vector3(0.72, 1.15, 1.15)
 	col.shape = bs
 	col.position = Vector3(0.0, 0.58, 0.0)
 	_cart_body.add_child(col)
@@ -607,20 +525,14 @@ func _build_cart() -> void:
 	cmm.transform_format = MultiMesh.TRANSFORM_3D
 	cmm.use_colors = true
 	cmm.instance_count = 40
-	var bmat := StandardMaterial3D.new()
-	bmat.vertex_color_use_as_albedo = true
-	bmat.roughness = 0.5
-	var cmesh := BoxMesh.new()
-	cmesh.size = Vector3(0.08, 0.20, 0.16)
-	cmesh.material = bmat
-	cmm.mesh = cmesh
+	cmm.mesh = _form_meshes["grimoire"]
 	for i in range(40):
 		cmm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3(0, -50, 0)))
 	_cart_cargo_mmi.multimesh = cmm
 	_cart_node.add_child(_cart_cargo_mmi)
 
 	_cart_label = Label3D.new()
-	_cart_label.text = "Book Cart (0 / 60)\n[E] Load / Unload  •  [R] Call"
+	_cart_label.text = "Book Cart (0 / 60)\n[E] Load / Unload  /  [R] Call"
 	_cart_label.font_size = 24
 	_cart_label.pixel_size = 0.0038
 	_cart_label.modulate = Color("ffe6a8")
@@ -640,8 +552,11 @@ func _setup_player() -> void:
 		var g := BookCatalog.get_genre(genre_idx)
 		var form := str(g["form"])
 		var mi := MeshInstance3D.new()
-		mi.mesh = _form_meshes.get(form, _form_meshes["grimoire"])
-		mi.material_override = _make_mat(g["color"], 0.45, 0.1)
+		mi.mesh = (_form_meshes[form] as Mesh).duplicate()
+		for i in mi.mesh.get_surface_count():
+			var finish := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if finish.vertex_color_use_as_albedo:
+				mi.mesh.surface_set_material(i,_make_mat(g["color"],0.45,0.1))
 		mi.scale = Vector3.ONE * 0.42
 		return mi
 	add_child(_player)
@@ -655,6 +570,21 @@ func _setup_books_and_restore() -> void:
 	for _g in range(BookCatalog.GENRES.size()):
 		remaining_per_genre.append(BookCatalog.BOOKS_PER_GENRE)
 
+	if GameState.is_room_completed("cozy_bookshop") and not state.has("flying_left"):
+		# Preserve earned completion and the original shelf assignments in old saves.
+		var prior: Array = state.get("bookcases",[])
+		var used := {}
+		var restored := []
+		for i in _bookcases.size():
+			var genre := int(prior[i].get("genre",-1)) if i<prior.size() else -1
+			if genre<0 or genre>=_bookcases.size() or used.has(genre):
+				genre = 0
+				while used.has(genre):
+					genre+=1
+			used[genre] = true
+			restored.append({"genre":genre,"count":BookCatalog.BOOKS_PER_GENRE})
+		state = {"bookcases":restored}
+		has_save = true
 	if has_save:
 		var bc_arr: Array = state.get("bookcases", [])
 		for i in range(mini(bc_arr.size(), _bookcases.size())):
@@ -690,10 +620,12 @@ func _setup_books_and_restore() -> void:
 			_cart_node.position = _cart_target
 		_refresh_cart_visuals()
 
-	# Spawn up to 24 Enchanted Flying Books (2 per genre if available)
+	# A caught copy remains a normal unsorted volume through save and reload.
+	var airborne: Array = state.get("flying_left",[])
 	var flying_per_genre: Array[int] = []
 	for g_idx in range(BookCatalog.GENRES.size()):
-		var fcnt := mini(2, remaining_per_genre[g_idx])
+		var limit := clampi(int(airborne[g_idx]),0,FLYING_PER_GENRE) if g_idx<airborne.size() else FLYING_PER_GENRE
+		var fcnt := mini(limit, remaining_per_genre[g_idx])
 		flying_per_genre.append(fcnt)
 		remaining_per_genre[g_idx] -= fcnt
 
@@ -703,140 +635,104 @@ func _setup_books_and_restore() -> void:
 
 
 func _spawn_flying_books(flying_per_genre: Array[int]) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 60624
-	# Each book uses a solid genre tint, so skip the per-surface texture overrides.
-	var flying_scene := load("res://assets/models/bookshop/book_flying.glb") as PackedScene if ResourceLoader.exists("res://assets/models/bookshop/book_flying.glb") else null
-	var flying_idx := 0
-	for g_idx in range(flying_per_genre.size()):
-		var cnt := flying_per_genre[g_idx]
-		var g := BookCatalog.get_genre(g_idx)
-		for _k in range(cnt):
-			var holder := Node3D.new()
-			var vis: Node3D
-			if flying_scene:
-				vis = flying_scene.instantiate()
-				vis.scale = Vector3.ONE * 1.15
-			else:
-				var mi := MeshInstance3D.new()
-				var bm := BoxMesh.new()
-				bm.size = Vector3(0.32, 0.08, 0.22)
-				mi.mesh = bm
-				vis = mi
-			_tint_node(vis, g["color"], g["trim"])
-			holder.add_child(vis)
-
-			# Sparkle aura particle trail
-			var sp := CPUParticles3D.new()
-			sp.amount = 10
-			sp.lifetime = 0.85
-			sp.gravity = Vector3(0.0, -0.15, 0.0)
-			sp.initial_velocity_min = 0.1
-			sp.initial_velocity_max = 0.35
-			var sm := SphereMesh.new()
-			sm.radius = 0.024
-			sm.height = 0.048
-			sm.material = _make_mat(g["trim"], 0.1, 0.0, g["trim"], 2.4)
-			sp.mesh = sm
-			holder.add_child(sp)
-
-			var center := Vector3(rng.randf_range(-5.5, 5.5), 0.0, rng.randf_range(-6.0, 5.5))
-			var base_y := rng.randf_range(2.2, 5.8)
-			var rx := rng.randf_range(1.6, 3.6)
-			var rz := rng.randf_range(1.4, 3.2)
-			var angle := float(flying_idx) * 0.72
-			var speed := rng.randf_range(0.55, 0.95)
-			holder.position = Vector3(center.x + cos(angle) * rx, base_y, center.z + sin(angle) * rz)
-			add_child(holder)
-
-			_flying_books.append({
-				"genre": g_idx,
-				"node": holder,
-				"vis": vis,
-				"center": center,
-				"rx": rx,
-				"rz": rz,
-				"base_y": base_y,
-				"angle": angle,
-				"speed": speed,
-				"wing_phase": rng.randf_range(0.0, TAU),
-				"active": true,
-			})
-			flying_idx += 1
+	var paper := _make_mat(Color("fff1c4"),.7,0.,Color("ffcb81"),.16)
+	for genre in flying_per_genre.size():
+		var dye := BookCatalog.color(genre)
+		var gold := BookCatalog.trim(genre)
+		var cover := _make_mat(dye,.53,.04,dye,.16)
+		var trim := _make_mat(gold,.3,.38,gold,.68)
+		for copy in flying_per_genre[genre]:
+			var book := preload("res://scripts/bookshop_room/WingedVolume.gd").new()
+			book.build(genre*FLYING_PER_GENRE+copy,cover,trim,paper)
+			add_child(book)
+			_flying_books.append({"genre":genre,"node":book,"active":true})
+	_update_flying_books(0.)
 
 
-func _tint_node(node: Node, col: Color, emit: Color) -> void:
-	if node is MeshInstance3D:
-		var mi := node as MeshInstance3D
-		var mat := _make_mat(col, 0.42, 0.12, emit, 0.32)
-		mi.material_override = mat
-	for ch in node.get_children():
-		_tint_node(ch, col, emit)
+func _batch_for(center: Vector3, form: String, count: int) -> MultiMeshInstance3D:
+	var mmi := MultiMeshInstance3D.new()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = _distant_meshes[form]
+	mm.instance_count = count
+	mm.visible_instance_count = 0
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+	_batches.append({"node":mmi,"pos":center,"form":form,"close":false})
+	return mmi
+
+
+func _update_bindings() -> void:
+	var camera := get_viewport().get_camera_3d()
+	if not camera:
+		return
+	for batch in _batches:
+		var d := camera.global_position.distance_squared_to(batch.pos)
+		var close := d < (49. if batch.close else 36.)
+		if close!=batch.close:
+			batch.close = close
+			batch.node.multimesh.mesh = _form_meshes[batch.form] if close else _distant_meshes[batch.form]
+
+
+func _cell(p: Vector3) -> Vector3i:
+	return Vector3i(floori(p.x/4.),_floor_at(p.y),floori(p.z/4.))
+
+
+func _index_volume(i: int) -> void:
+	var book := _loose_books[i]
+	var cell := _cell(book.pos)
+	if not _cells.has(cell):
+		_cells[cell] = {}
+	_cells[cell][i] = true
+	_available[book.genre][i] = true
+	if book.stack>=0:
+		if not _stacks.has(book.stack):
+			_stacks[book.stack] = []
+		_stacks[book.stack].append(i)
+
+
+func _nearby(p: Vector3) -> Array:
+	var c := _cell(p)
+	var result := []
+	for x in range(c.x-1,c.x+2):
+		for z in range(c.z-1,c.z+2):
+			var key := Vector3i(x,c.y,z)
+			if _cells.has(key):
+				result.append_array(_cells[key].keys())
+	return result
 
 
 func _spawn_loose_books(remaining_per_genre: Array[int]) -> void:
-	# Count how many of each physical form we need
-	var form_totals := {}
-	for f in FORMS:
-		form_totals[f] = 0
-	for g_idx in range(remaining_per_genre.size()):
-		var f := str(BookCatalog.get_genre(g_idx)["form"])
-		form_totals[f] = int(form_totals[f]) + remaining_per_genre[g_idx]
+	for genre in remaining_per_genre.size():
+		_available.append({})
+	for form in FORMS:
+		var simplified := BoxMesh.new()
+		simplified.size = _form_meshes[form].get_aabb().size
+		var binding := ShaderMaterial.new()
+		binding.shader = preload("res://scripts/bookshop_room/DistantBook.gdshader")
+		binding.set_shader_parameter("span",simplified.size)
+		simplified.material = binding
+		_distant_meshes[form] = simplified
 
-	# Build 4 MultiMeshInstance3D pools (one per form) with vertex-color tinting
-	var book_mat := StandardMaterial3D.new()
-	book_mat.vertex_color_use_as_albedo = true
-	book_mat.roughness = 0.48
-	book_mat.metallic = 0.08
-
-	var form_cursors := {}
-	for f in FORMS:
-		var cap := maxi(1, int(form_totals[f]))
-		var mmi := MultiMeshInstance3D.new()
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.instance_count = cap
-		var mesh: Mesh = (_form_meshes[f] as Mesh).duplicate()
-		if mesh is ArrayMesh:
-			for s_i in range((mesh as ArrayMesh).get_surface_count()):
-				(mesh as ArrayMesh).surface_set_material(s_i, book_mat)
-		mm.mesh = mesh
-		for idx in range(cap):
-			mm.set_instance_transform(idx, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3(0, -50, 0)))
-			mm.set_instance_color(idx, Color.WHITE)
-		mmi.multimesh = mm
-		add_child(mmi)
-		_loose_mmis[f] = mmi
-		_loose_counts[f] = cap
-		form_cursors[f] = 0
-
-	# Curated spawn clusters: central rug towers, 4 reading tables, fireplace nook, & mezzanine balcony heaps!
-	var clusters: Array[Dictionary] = [
-		# Central Persian Rug Book Heaps & Towers
-		{"pos": Vector3(-1.4, 0.04, -3.2), "rad": 1.7, "max_h": 0.95},
-		{"pos": Vector3(1.5, 0.04, -2.6), "rad": 1.6, "max_h": 0.90},
-		{"pos": Vector3(-0.2, 0.04, 0.4), "rad": 1.8, "max_h": 1.05},
-		{"pos": Vector3(-1.6, 0.04, 3.4), "rad": 1.5, "max_h": 0.85},
-		{"pos": Vector3(1.8, 0.04, 3.6), "rad": 1.5, "max_h": 0.85},
-		{"pos": Vector3(0.0, 0.04, -6.4), "rad": 1.6, "max_h": 0.80},
-		# 4 Oak Reading Table Tops (y = 0.88)
-		{"pos": Vector3(-4.0, 0.88, -4.4), "rad": 0.95, "max_h": 0.48},
-		{"pos": Vector3(4.0, 0.88, -4.4), "rad": 0.95, "max_h": 0.48},
-		{"pos": Vector3(-4.0, 0.88, 1.4), "rad": 0.95, "max_h": 0.48},
-		{"pos": Vector3(4.0, 0.88, 1.4), "rad": 0.95, "max_h": 0.48},
-		# Side Aisles
-		{"pos": Vector3(-6.4, 0.04, -1.5), "rad": 1.2, "max_h": 0.72},
-		{"pos": Vector3(6.4, 0.04, -1.5), "rad": 1.2, "max_h": 0.72},
-		# Mezzanine Balcony Heaps (y = MEZZ_Y + 0.02)
-		{"pos": Vector3(-9.4, MEZZ_Y + 0.02, -4.0), "rad": 1.0, "max_h": 0.65},
-		{"pos": Vector3(-9.4, MEZZ_Y + 0.02, 0.8), "rad": 1.0, "max_h": 0.65},
-		{"pos": Vector3(9.4, MEZZ_Y + 0.02, -4.0), "rad": 1.0, "max_h": 0.65},
-		{"pos": Vector3(9.4, MEZZ_Y + 0.02, 0.8), "rad": 1.0, "max_h": 0.65},
-		{"pos": Vector3(-3.2, MEZZ_Y + 0.02, -9.4), "rad": 1.2, "max_h": 0.68},
-		{"pos": Vector3(3.2, MEZZ_Y + 0.02, -9.4), "rad": 1.2, "max_h": 0.68},
+	# Stacks sit in staggered rows. Heights are measured from each actual binding.
+	var clusters: Array[Vector3] = [
+		Vector3(-1.35,.035,-3.35),Vector3(1.35,.035,-2.65),
+		Vector3(-.2,.035,.4),Vector3(-1.65,.035,3.4),Vector3(1.8,.035,3.6),
+		Vector3(-5.,0.,-8.8),
 	]
-
+	for side in [-1.,1.]:
+		for z in [-4.4,1.4]:
+			clusters.append(Vector3(4.*side,.88,z))
+		clusters.append(Vector3(6.4,0.,-1.5))
+		for z in [-8.9,-5.6,-.4,4.4]:
+			clusters.append(Vector3(9.36*side,0.,z))
+		for level in range(1,Hall.LEVELS.size()):
+			var y := level*MEZZ_Y
+			for v in [Vector2(9.4,-2.75),Vector2(9.4,2.),Vector2(5.3,-9.4),Vector2(3.8,9.5),Vector2(9.4,8.25),Vector2(9.4,5.78),Vector2(9.4,-6.2),Vector2(9.4,-9.5),Vector2(1.26,9.5)]:
+				clusters.append(Vector3(side*v.x,y+.012 if v.x==9.4 and absf(v.y)<8.8 else y,v.y))
+	var stack_heights := {}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 24006
 
@@ -851,31 +747,40 @@ func _spawn_loose_books(remaining_per_genre: Array[int]) -> void:
 		pool[i] = pool[j]
 		pool[j] = tmp
 
+	# Cull piles independently. Only nearby covers need every clasp and bevel.
+	var pools := {}
+	var batch_sizes := {}
+	for idx in pool.size():
+		var pool_key := Vector2i(idx%clusters.size(),FORMS.find(BookCatalog.GENRES[pool[idx]].form))
+		batch_sizes[pool_key] = batch_sizes.get(pool_key,0)+1
 	for idx in range(pool.size()):
 		var g_idx := pool[idx]
 		var g := BookCatalog.get_genre(g_idx)
 		var form := str(g["form"])
-		var f_idx := int(form_cursors[form])
-		form_cursors[form] = f_idx + 1
+		var pool_key := Vector2i(idx%clusters.size(),FORMS.find(form))
+		if not pools.has(pool_key):
+			pools[pool_key] = _batch_for(clusters[pool_key.x],form,batch_sizes[pool_key])
+		var mmi: MultiMeshInstance3D = pools[pool_key]
+		var f_idx := mmi.multimesh.visible_instance_count
+		mmi.multimesh.visible_instance_count += 1
 
-		var cl: Dictionary = clusters[idx % clusters.size()]
-		var ang := rng.randf_range(0.0, TAU)
-		var dist := sqrt(rng.randf()) * float(cl["rad"])
-		var mound_h := (1.0 - (dist / maxf(0.1, float(cl["rad"])))) * float(cl["max_h"])
-		var y_off := rng.randf_range(0.03, maxf(0.06, mound_h))
-		var pos: Vector3 = (cl["pos"] as Vector3) + Vector3(cos(ang) * dist, y_off, sin(ang) * dist)
-
-		# Mix flat-stacked books and slightly tilted volumes for cozy organic bookshop piles
-		var rot := Vector3(
-			PI * 0.5 + rng.randf_range(-0.18, 0.18) if form != "scroll" else rng.randf_range(-0.15, 0.15),
-			rng.randf_range(0.0, TAU),
-			rng.randf_range(-0.14, 0.14)
-		)
-		var basis := Basis.from_euler(rot)
-		var sc := rng.randf_range(0.88, 1.12)
+		var center := clusters[idx % clusters.size()]
+		var n := floori(float(idx)/clusters.size())
+		# Leave the banker's lamp standing clear in the center of every desk.
+		var slot := n%14
+		if slot>=7:
+			slot+=1
+		var key := (idx%clusters.size())*16 + slot
+		var x := float(slot%5-2)*.44
+		var z := (floorf(slot/5.)-1.)*.44
+		var sc := rng.randf_range(.94,1.06)
+		var thickness := (_form_meshes[form] as Mesh).get_aabb().size.y*sc
+		var base := float(stack_heights.get(key,0.))
+		stack_heights[key] = base+thickness
+		var pos := center+Vector3(x+rng.randf_range(-.012,.012),base+thickness*.5,z+rng.randf_range(-.012,.012))
+		var basis := Basis(Vector3.UP,sin(key*2.4)*1.4+rng.randf_range(-.22,.22))
 		var tf := Transform3D(basis.scaled(Vector3.ONE * sc), pos)
 
-		var mmi: MultiMeshInstance3D = _loose_mmis[form]
 		mmi.multimesh.set_instance_transform(f_idx, tf)
 		mmi.multimesh.set_instance_color(f_idx, g["color"])
 
@@ -883,11 +788,17 @@ func _spawn_loose_books(remaining_per_genre: Array[int]) -> void:
 			"genre": g_idx,
 			"form": form,
 			"form_idx": f_idx,
+			"batch": mmi,
 			"pos": pos,
 			"basis": basis,
+			"stack": key,
+			"thickness": thickness,
 			"scale": sc,
 			"active": true,
 		})
+
+		_index_volume(idx)
+	_update_bindings()
 
 
 func _setup_ui() -> void:
@@ -1032,6 +943,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if _ui_open:
 			return
+		if _phase != Lift.IDLE:
+			return
 		if kc == KEY_R:
 			summon_cart()
 			get_viewport().set_input_as_handled()
@@ -1052,9 +965,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _ui_open or _is_paused:
 		return
 
+	if _phase != Lift.IDLE:
+		return
 	if event is InputEventMouseButton and event.pressed:
 		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+		if _in_car() and mb.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			_select_floor(1 if mb.button_index==MOUSE_BUTTON_WHEEL_UP else -1)
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_cycle_active_genre(1)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_cycle_active_genre(-1)
@@ -1068,16 +985,19 @@ func _process(delta: float) -> void:
 	if _is_paused:
 		return
 	_time += delta
+	_detail_timer -= delta
+	if _detail_timer<=0.:
+		_detail_timer = .18
+		_update_bindings()
 	_sfx_cd = maxf(0.0, _sfx_cd - delta)
 	_pull_cd = maxf(0.0, _pull_cd - delta)
 
 	# Continuous hold-LMB pickup for comfy book-stacking
-	if not _ui_open and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _pull_cd <= 0.0:
-		if _try_pickup_aimed_book():
+	if not _ui_open and _phase == Lift.IDLE and not _in_car() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _pull_cd <= 0.0:
+		if _find_aimed_flying_book()<0 and _try_pickup_aimed_book():
 			_pull_cd = 0.14
 
 	_update_flying_books(delta)
-	_update_cart(delta)
 	_update_owlets(delta)
 	_update_lantern(delta)
 	_update_ambient_life()
@@ -1091,52 +1011,145 @@ func _process(delta: float) -> void:
 
 
 func _update_ambient_life() -> void:
-	if _barnaby_owl:
-		_barnaby_owl.position.y = 1.11 + sin(_time * 2.2) * 0.025
-		_barnaby_owl.rotation.y = PI + sin(_time * 0.85) * 0.22
+	_shopkeeper.tend(_time,_player.position)
 	if _fire_light:
 		_fire_light.light_energy = 2.25 + sin(_time * 9.5) * 0.22 + cos(_time * 14.2) * 0.14
 
 
 func _update_flying_books(delta: float) -> void:
-	var quell := GameState.get_book_quell_level()
-	var speed_mult: float = [1.0, 0.62, 0.38][quell]
-	var alt_drop: float = [0.0, 1.35, 2.25][quell]
-
+	var calm := GameState.get_book_quell_level()
 	for fb in _flying_books:
-		if not fb["active"]:
-			continue
-		fb["angle"] = float(fb["angle"]) + delta * float(fb["speed"]) * speed_mult
-		fb["wing_phase"] = float(fb["wing_phase"]) + delta * 8.5 * speed_mult
-		var ang: float = fb["angle"]
-		var c: Vector3 = fb["center"]
-		var rx: float = fb["rx"]
-		var rz: float = fb["rz"]
-		var target_y := maxf(1.45, float(fb["base_y"]) - alt_drop) + sin(ang * 2.0) * 0.42
-		var nx := clampf(c.x + cos(ang) * rx, -9.8, 9.8)
-		var nz := clampf(c.z + sin(ang * 1.5) * rz, -9.5, 8.5)
-		var node: Node3D = fb["node"]
-		var prev := node.position
-		node.position = Vector3(nx, target_y, nz)
-		var dir := node.position - prev
-		if dir.length_squared() > 0.00001:
-			node.rotation.y = atan2(dir.x, dir.z)
-		var vis: Node3D = fb["vis"]
-		vis.rotation.z = sin(float(fb["wing_phase"])) * 0.22
+		if fb.active:
+			fb.node.fly(delta,calm,MEZZ_Y,Hall.LEVELS.size()-1)
+
+
+func _floor_at(y: float) -> int:
+	return clampi(floori((y+.45)/MEZZ_Y),0,Hall.LEVELS.size()-1)
+
+
+func _in_car() -> bool:
+	var p := _player.position
+	return absf(p.y - _level*MEZZ_Y) < 0.95 and absf(p.x)<1.94 and p.z < Hall.FRONT - 0.32
+
+
+func _at_landing() -> bool:
+	var p := _player.position
+	return absf(p.x)<2.5 and p.z >= Hall.FRONT - 0.32 and p.z < Hall.FRONT + 2.75
+
+
+func _select_floor(step: int) -> void:
+	_choice = posmod(_choice+step,Hall.LEVELS.size())
+	if _choice == _level:
+		_choice = posmod(_choice+step,Hall.LEVELS.size())
+	_hall.select(_level,_choice)
+	SoundManager.play_sfx("ui_click",1.15,-7.0)
+
+
+func _restore_lift() -> void:
+	# A pre-lift save may have captured the cart in mid-air over the nave.
+	_level = clampi(roundi(_cart_node.position.y/MEZZ_Y),0,Hall.LEVELS.size()-1)
+	_cart_node.position.y = _level*MEZZ_Y
+	_cart_target = _routes.park(_cart_node.position)
+	_cart_node.position = _cart_target
+	_hall.car.position.y = _cart_target.y
+	_hall.set_open(_level,1.)
+	_choice = 1 if _level==0 else 0
+	_hall.select(_level,_choice)
+
+
+func _roll_to(target: Vector3) -> void:
+	_cart_path = _routes.route(_cart_node.position,target)
+	_cart_target = _cart_path.back()
+	_cart_moving = true
+	SoundManager.play_sfx("cart_roll",randf_range(0.95,1.08),-4.0)
+
+
+func _ride(dest: int, passenger: bool) -> void:
+	if _phase != Lift.IDLE or dest==_level or dest<0 or dest>=Hall.LEVELS.size():
+		return
+	_rider = passenger
+	_destination = dest
+	_phase = Lift.BOARD
+	_elapsed = 0.
+	_hall.select(_level,dest)
+	if passenger:
+		# Hold the feet on the deck while keeping free look active.
+		_player.velocity = Vector3.ZERO
+		_player.set_physics_process(false)
+		_player.position.y = _level*MEZZ_Y
+		_player.position.z = clampf(_player.position.z,-11.17,-8.83)
+		_player.position.x = clampf(_player.position.x,-1.55,1.55)
+	var dock_x := -0.94 if passenger and _player.position.x > 0.0 else 0.94
+	_roll_to(Vector3(dock_x,_level*MEZZ_Y,-10.25))
+
+
+func _physics_process(delta: float) -> void:
+	if _is_paused or _ui_open:
+		return
+	_update_cart(delta)
+	if _phase==Lift.IDLE:
+		_cart_label.visible = not _in_car() and _cart_node.position.distance_to(_player.position)<5.0
+		return
+	_cart_label.visible = false
+	_elapsed += delta
+	match _phase:
+		Lift.BOARD:
+			if _cart_moving:
+				return
+			_cart_node.rotation.y = 0.
+			_phase = Lift.CLOSE
+			_elapsed = 0.
+			SoundManager.play_sfx("drawer_slide",0.74,-5.)
+		Lift.CLOSE:
+			_hall.set_open(_level,1.-smoothstep(0.,0.48,_elapsed))
+			if _elapsed>=0.48:
+				_phase = Lift.MOVE
+				_elapsed = 0.
+				SoundManager.play_sfx("cart_roll",0.58,-6.)
+		Lift.MOVE:
+			var duration := 0.9 + absi(_destination-_level)*0.78
+			var t := smoothstep(0.,duration,_elapsed)
+			var h := lerpf(_level*MEZZ_Y,_destination*MEZZ_Y,t)
+			_hall.car.position.y = h
+			_cart_node.position.y = h
+			if _rider:
+				_player.position.y = h
+			if _elapsed >= duration:
+				_level = _destination
+				_choice = 1 if _level==0 else 0
+				_cart_target = _cart_node.position
+				_hall.select(_level,_choice)
+				_phase = Lift.OPEN
+				_elapsed = 0.
+				SoundManager.play_sfx("idea_ding",0.83+0.1*_level,-6.)
+		Lift.OPEN:
+			_hall.set_open(_level,smoothstep(0.,0.48,_elapsed))
+			if _elapsed>=0.48:
+				_phase = Lift.IDLE
+				if _rider:
+					_player.set_physics_process(true)
+				_rider = false
+				_hud.show_toast("%02d   /   %s" % [_level+1,Hall.LEVELS[_level]],1.8,Color("ffdb9c"))
+				if _deliver:
+					_deliver = false
+					_roll_to(_delivery_pos)
 
 
 func _update_cart(delta: float) -> void:
 	if not _cart_moving:
 		return
-	var diff := _cart_target - _cart_node.position
-	if diff.length() < 0.08:
-		_cart_node.position = _cart_target
-		_cart_moving = false
-		return
-	var step := minf(diff.length(), delta * 7.8)
-	_cart_node.position += diff.normalized() * step
-	if Vector2(diff.x, diff.z).length() > 0.05:
-		_cart_node.rotation.y = lerp_angle(_cart_node.rotation.y, atan2(diff.x, diff.z), minf(1.0, delta * 9.0))
+	var distance := delta*7.8
+	while distance>0.0 and not _cart_path.is_empty():
+		var waypoint := _cart_path[0]
+		var diff := waypoint-_cart_node.position
+		var step := minf(distance,diff.length())
+		_cart_node.position = _cart_node.position.move_toward(waypoint,step)
+		if diff.length_squared()>0.00001:
+			_cart_node.rotation.y = lerp_angle(_cart_node.rotation.y,atan2(diff.x,diff.z),minf(1.,step*6.))
+		distance -= step
+		if _cart_node.position.is_equal_approx(waypoint):
+			_cart_path.pop_front()
+	_cart_moving = not _cart_path.is_empty()
 
 
 func _sync_owlets() -> void:
@@ -1181,11 +1194,10 @@ func _update_owlets(delta: float) -> void:
 				for bc in _bookcases:
 					var g_idx: int = bc["genre"]
 					if g_idx >= 0 and int(bc["count"]) < BookCatalog.BOOKS_PER_GENRE:
-						for bi in range(_loose_books.size()):
-							if _loose_books[bi]["active"] and int(_loose_books[bi]["genre"]) == g_idx:
-								found_case = int(bc["idx"])
-								found_book = bi
-								break
+						var live := _available[g_idx].keys()
+						if not live.is_empty():
+							found_case = int(bc["idx"])
+							found_book = live[randi()%live.size()]
 					if found_book >= 0:
 						break
 				if found_book >= 0:
@@ -1197,13 +1209,18 @@ func _update_owlets(delta: float) -> void:
 					ow["timer"] = 2.5
 		elif st == "fetch":
 			var bi: int = ow["target_book"]
-			if bi < 0 or bi >= _loose_books.size() or not _loose_books[bi]["active"]:
+			if bi < 0 or bi >= _loose_books.size() or not _loose_books[bi]["active"] or _loose_books[bi].genre!=ow.genre:
 				ow["state"] = "idle"
 				ow["timer"] = 1.0
 				continue
 			var tgt: Vector3 = (_loose_books[bi]["pos"] as Vector3) + Vector3(0.0, 0.35, 0.0)
-			var d := tgt - node.position
-			if d.length() < 0.35:
+			var waypoint := tgt
+			if absf(tgt.y-node.position.y)>2.65:
+				waypoint = Vector3(clampf(node.position.x,-5.6,5.6),node.position.y,clampf(node.position.z,-3.7,5.4))
+				if node.position.distance_to(waypoint)<.15:
+					waypoint.y = tgt.y
+			var d := waypoint - node.position
+			if node.position.distance_to(tgt) < 0.35:
 				_deactivate_loose_book(bi)
 				ow["state"] = "deliver"
 			else:
@@ -1213,8 +1230,13 @@ func _update_owlets(delta: float) -> void:
 			var ci: int = ow["target_case"]
 			var bc: Dictionary = _bookcases[ci]
 			var tgt: Vector3 = (bc["pos"] as Vector3) + Vector3(0.0, 2.0, 0.0)
-			var d := tgt - node.position
-			if d.length() < 0.55:
+			var waypoint := tgt
+			if absf(tgt.y-node.position.y)>2.65:
+				waypoint = Vector3(clampf(node.position.x,-5.6,5.6),node.position.y,clampf(node.position.z,-3.7,5.4))
+				if node.position.distance_to(waypoint)<.15:
+					waypoint.y = tgt.y
+			var d := waypoint - node.position
+			if node.position.distance_to(tgt) < 0.55:
 				_shelve_direct(ci, int(ow["genre"]), 1, true)
 				ow["state"] = "idle"
 				ow["timer"] = 1.6
@@ -1254,7 +1276,7 @@ func _apply_lantern_highlight(g_idx: int) -> void:
 	for b in _loose_books:
 		if not b["active"]:
 			continue
-		var mmi: MultiMeshInstance3D = _loose_mmis[b["form"]]
+		var mmi: MultiMeshInstance3D = b.batch
 		var col: Color = glow_col if int(b["genre"]) == g_idx else BookCatalog.color(int(b["genre"])).darkened(0.35)
 		mmi.multimesh.set_instance_color(int(b["form_idx"]), col)
 	for bc in _bookcases:
@@ -1266,13 +1288,17 @@ func _clear_lantern_highlight() -> void:
 	for b in _loose_books:
 		if not b["active"]:
 			continue
-		var mmi: MultiMeshInstance3D = _loose_mmis[b["form"]]
+		var mmi: MultiMeshInstance3D = b.batch
 		mmi.multimesh.set_instance_color(int(b["form_idx"]), BookCatalog.color(int(b["genre"])))
 	for bc in _bookcases:
 		(bc["beacon"] as Node3D).visible = false
 
 
 # ---------------- Aiming & Interactions ----------------
+
+func _same_floor(shelf: Node3D) -> bool:
+	return _floor_at(_player.position.y)==_floor_at(shelf.position.y)
+
 
 func _raycast_interactable() -> Dictionary:
 	var cam: Camera3D = _player.camera
@@ -1304,6 +1330,9 @@ func _find_aimed_flying_book() -> int:
 			continue
 		var perp := (to - fwd * proj).length()
 		if perp < best_score:
+			var ray := PhysicsRayQueryParameters3D.create(origin,p,1)
+			if not get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+				continue
 			best_score = perp
 			best_idx = i
 	return best_idx
@@ -1315,32 +1344,47 @@ func _find_aimed_loose_book() -> int:
 	var fwd := -cam.global_transform.basis.z
 	var best_idx := -1
 	var best_metric := 0.42
-	for i in range(_loose_books.size()):
+	for i in _nearby(_player.position):
 		var b := _loose_books[i]
 		if not b["active"]:
 			continue
 		var p: Vector3 = b["pos"]
 		var to := p - origin
 		var dist := to.length()
-		if dist > REACH or dist < 0.15:
+		if dist > REACH or dist < 0.15 or _floor_at(p.y)!=_floor_at(_player.position.y):
 			continue
 		var proj := to.dot(fwd)
 		if proj <= 0.0:
 			continue
 		var perp := (to - fwd * proj).length()
-		if perp < best_metric:
-			best_metric = perp
+		var metric := perp+dist*.036
+		if metric < best_metric:
+			best_metric = metric
 			best_idx = i
 	return best_idx
 
 
 func _update_crosshair_prompt() -> void:
+	if _phase!=Lift.IDLE:
+		var note := "Boarding cart" if _phase==Lift.BOARD else "Book lift"
+		_hud.set_prompt("%s   /   %s" % [note,Hall.LEVELS[_destination]],"%d books on cart" % _get_cart_total(),Color("ffd893"))
+		return
+	if _in_car():
+		_hud.set_prompt("[E] Ride to %s" % Hall.LEVELS[_choice],"Scroll for floor   /   Cart boards automatically",Color("ffd893"))
+		return
+	if _at_landing():
+		if _floor_at(_player.position.y)!=_level:
+			_hud.set_prompt("[E] Call the book lift","The cart travels with the lift",Color("ffd893"))
+			return
+		if -_player.camera.global_basis.z.z < -0.5:
+			_hud.set_prompt("Step inside the lift","Scroll to choose a floor, then press [E]",Color("ffd893"))
+			return
 	var f_idx := _find_aimed_flying_book()
 	if f_idx >= 0:
 		var g_idx: int = _flying_books[f_idx]["genre"]
 		_hud.set_prompt(
 			"[LMB] Catch Flying %s!" % BookCatalog.display_name(g_idx),
-			"+8 Bonus Bookmarks!",
+			"Catch for +8 bookmarks, then shelve it with its genre",
 			Color("ffd87a")
 		)
 		return
@@ -1352,18 +1396,18 @@ func _update_crosshair_prompt() -> void:
 			_hud.set_prompt("[E] Return to Sorting Hallway", "", Color("5be296"))
 			return
 		if col.has_meta("bookshop_counter"):
-			_hud.set_prompt("[E] Talk to Barnaby Quill", "Moon & Moth Upgrades & Owlets", Color("ffd87a"))
+			_hud.set_prompt("[E] Miss Finch & Barnaby Quill", "Moon & Moth Upgrades & Owlets", Color("ffd87a"))
 			return
 		if col.has_meta("book_cart"):
 			var ct := _get_cart_total()
 			var cap := GameState.get_book_cart_capacity()
 			_hud.set_prompt(
 				"[E] Load Arms -> Cart (%d / %d)" % [ct, cap],
-				"[RMB] Take stack from Cart  •  [R] Summon Cart",
+				"[RMB] Take stack from Cart  /  [R] Summon Cart",
 				Color("5be296")
 			)
 			return
-		if col.has_meta("bookcase_idx"):
+		if col.has_meta("bookcase_idx") and _same_floor(col):
 			var ci: int = int(col.get_meta("bookcase_idx"))
 			var bc: Dictionary = _bookcases[ci]
 			var g_idx: int = bc["genre"]
@@ -1393,6 +1437,11 @@ func _update_crosshair_prompt() -> void:
 
 
 func _handle_primary_action() -> void:
+	if _in_car():
+		var hit_cart := _raycast_interactable()
+		if not hit_cart.is_empty() and hit_cart.collider.has_meta("book_cart"):
+			load_arms_to_cart()
+		return
 	# 1. Catch Enchanted Flying Book mid-air!
 	var f_idx := _find_aimed_flying_book()
 	if f_idx >= 0:
@@ -1403,7 +1452,7 @@ func _handle_primary_action() -> void:
 	var hit := _raycast_interactable()
 	if not hit.is_empty():
 		var col: Object = hit["collider"]
-		if col.has_meta("bookcase_idx"):
+		if col.has_meta("bookcase_idx") and _same_floor(col):
 			shelve_at_bookcase(int(col.get_meta("bookcase_idx")))
 			return
 
@@ -1420,6 +1469,14 @@ func _handle_secondary_action() -> void:
 
 
 func _handle_interact() -> void:
+	if _phase!=Lift.IDLE:
+		return
+	if _in_car():
+		_ride(_choice,true)
+		return
+	if _at_landing() and _floor_at(_player.position.y)!=_level:
+		_ride(_floor_at(_player.position.y),false)
+		return
 	var hit := _raycast_interactable()
 	if hit.is_empty():
 		return
@@ -1434,7 +1491,7 @@ func _handle_interact() -> void:
 			load_arms_to_cart()
 		else:
 			unload_cart_to_arms()
-	elif col.has_meta("bookcase_idx"):
+	elif col.has_meta("bookcase_idx") and _same_floor(col):
 		shelve_at_bookcase(int(col.get_meta("bookcase_idx")))
 
 
@@ -1487,7 +1544,24 @@ func _deactivate_loose_book(bi: int) -> void:
 	if bi < 0 or bi >= _loose_books.size() or not _loose_books[bi]["active"]:
 		return
 	_loose_books[bi]["active"] = false
-	var mmi: MultiMeshInstance3D = _loose_mmis[_loose_books[bi]["form"]]
+	var taken := _loose_books[bi]
+	_cells[_cell(taken.pos)].erase(bi)
+	_available[taken.genre].erase(bi)
+	if int(taken["stack"])>=0:
+		for other in _stacks[taken.stack]:
+			var b := _loose_books[other]
+			if b["active"] and b["stack"]==taken["stack"] and b["pos"].y>taken["pos"].y:
+				var old_cell := _cell(b.pos)
+				b["pos"].y -= float(taken["thickness"])
+				if old_cell!=_cell(b.pos):
+					_cells[old_cell].erase(other)
+					if not _cells.has(_cell(b.pos)):
+						_cells[_cell(b.pos)]={}
+					_cells[_cell(b.pos)][other] = true
+				var pile: MultiMeshInstance3D = b.batch
+				var tf := Transform3D((b["basis"] as Basis).scaled(Vector3.ONE*float(b["scale"])),b["pos"])
+				pile.multimesh.set_instance_transform(int(b["form_idx"]),tf)
+	var mmi: MultiMeshInstance3D = taken.batch
 	mmi.multimesh.set_instance_transform(
 		int(_loose_books[bi]["form_idx"]),
 		Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3(0, -50, 0))
@@ -1518,7 +1592,7 @@ func pickup_loose_book(bi: int) -> int:
 	var picked := 1
 
 	if pull_limit > 1:
-		for i in range(_loose_books.size()):
+		for i in _nearby(origin):
 			if picked >= pull_limit:
 				break
 			var b := _loose_books[i]
@@ -1542,10 +1616,13 @@ func catch_flying_book(f_idx: int) -> bool:
 	if not fb["active"]:
 		return false
 	var g_idx: int = int(fb["genre"])
+	if _get_held_total()>=GameState.get_book_hand_capacity() and _get_cart_total()>=GameState.get_book_cart_capacity():
+		_hud.show_toast("Both arms and cart are full. Shelve a stack first.",2.)
+		return false
 	fb["active"] = false
 	(fb["node"] as Node3D).visible = false
 
-	# If hands are full, send directly into the Cart if it has room, otherwise still add to held
+	# If hands are full, send directly into the Cart if it has room, otherwise leave the book airborne
 	if _get_held_total() < GameState.get_book_hand_capacity():
 		_add_held_book(g_idx, 1)
 	else:
@@ -1553,6 +1630,7 @@ func catch_flying_book(f_idx: int) -> bool:
 		_refresh_cart_visuals()
 
 	GameState.book_flying_caught += 1
+	_snapshot_room()
 	GameState.add_bookmarks(8)
 	GameState.unlock_badge("flying_tome")
 	SoundManager.play_sfx("page_flutter_%d" % (randi() % 2), randf_range(0.95, 1.12), -3.0)
@@ -1562,6 +1640,9 @@ func catch_flying_book(f_idx: int) -> bool:
 
 
 func _drop_one_book() -> void:
+	if _in_car() or _at_landing():
+		_hud.show_toast("Keep the lift entrance clear",1.4)
+		return
 	if _active_genre < 0 or int(_held.get(_active_genre, 0)) <= 0:
 		return
 	var g_idx := _active_genre
@@ -1573,7 +1654,12 @@ func _drop_one_book() -> void:
 			reuse = i
 			break
 	if reuse < 0:
-		return
+		# An airborne or restored held book need not have a former pile slot.
+		reuse = _loose_books.size()
+		var dropped := _batch_for(_player.position,form,1)
+		dropped.multimesh.visible_instance_count = 1
+		_loose_books.append({"form":form,"batch":dropped,"form_idx":0,"scale":1.,
+			"basis":Basis.IDENTITY,"thickness":_form_meshes[form].get_aabb().size.y})
 
 	_held[g_idx] = int(_held[g_idx]) - 1
 	if int(_held[g_idx]) <= 0:
@@ -1586,13 +1672,20 @@ func _drop_one_book() -> void:
 
 	var cam: Camera3D = _player.camera
 	var drop_pos := _player.global_position + (-cam.global_transform.basis.z * 1.15)
-	drop_pos.y = _player.global_position.y + 0.08
+	drop_pos.y = _floor_at(_player.position.y)*MEZZ_Y
+	drop_pos = _routes.park(drop_pos)
+	if absf(drop_pos.x)<2.6:
+		drop_pos.z = maxf(drop_pos.z,-7.25)
+	var rug := absf(drop_pos.x)<5.8 and absf(drop_pos.z+1.2)<6.8
+	drop_pos.y += float(_loose_books[reuse].thickness)*.5 + (.034 if rug else .012)
 	var b := _loose_books[reuse]
 	b["genre"] = g_idx
+	b["stack"] = -1
 	b["pos"] = drop_pos
 	b["active"] = true
+	_index_volume(reuse)
 	var tf := Transform3D((b["basis"] as Basis).scaled(Vector3.ONE * float(b["scale"])), drop_pos)
-	var mmi: MultiMeshInstance3D = _loose_mmis[form]
+	var mmi: MultiMeshInstance3D = b.batch
 	mmi.multimesh.set_instance_transform(int(b["form_idx"]), tf)
 	mmi.multimesh.set_instance_color(int(b["form_idx"]), BookCatalog.color(g_idx))
 	SoundManager.play_sfx("book_thwack_0", 0.85, -6.0)
@@ -1600,20 +1693,25 @@ func _drop_one_book() -> void:
 
 
 func summon_cart() -> void:
-	var cam: Camera3D = _player.camera
-	var fwd := -cam.global_transform.basis.z
-	fwd.y = 0.0
-	if fwd.length_squared() < 0.01:
-		fwd = Vector3.FORWARD
-	fwd = fwd.normalized()
-	var target := _player.global_position + fwd * 1.85
-	target.x = clampf(target.x, -10.5, 10.5)
-	target.z = clampf(target.z, -9.8, 9.8)
-	target.y = MEZZ_Y if _player.global_position.y > 2.5 else 0.0
-	_cart_target = target
-	_cart_moving = true
-	SoundManager.play_sfx("cart_roll", randf_range(0.95, 1.08), -4.0)
-	_hud.show_toast("Rolling Book Cart summoned!", 1.8, Color("5be296"))
+	if _phase != Lift.IDLE:
+		return
+	var p := _player.position
+	var floor_idx := _floor_at(p.y)
+	var forward := -_player.camera.global_transform.basis.z
+	forward.y = 0.0
+	var target := p + forward.normalized()*1.65
+	target.y = floor_idx*MEZZ_Y
+	if _in_car():
+		target = Vector3(-1.0 if p.x>0.0 else 1.0,target.y,-10.25)
+	elif absf(target.x)<2.6:
+		target.z = maxf(target.z,-7.25)
+	if floor_idx != _level:
+		_delivery_pos = target
+		_deliver = true
+		_ride(floor_idx,false)
+	else:
+		_roll_to(target)
+		_hud.show_toast("Cart on its way",1.5,Color("5be296"))
 
 
 func load_arms_to_cart() -> int:
@@ -1680,7 +1778,7 @@ func unload_cart_to_arms() -> int:
 func _refresh_cart_visuals() -> void:
 	var ct := _get_cart_total()
 	var cap := GameState.get_book_cart_capacity()
-	_cart_label.text = "Book Cart (%d / %d)\n[E] Load / Unload  •  [R] Call" % [ct, cap]
+	_cart_label.text = "Book Cart (%d / %d)\n[E] Load / Unload  /  [R] Call" % [ct, cap]
 	var cmm := _cart_cargo_mmi.multimesh
 	var slot := 0
 	var keys := _cart_books.keys()
@@ -1688,16 +1786,20 @@ func _refresh_cart_visuals() -> void:
 	for k in keys:
 		var g_idx := int(k)
 		var cnt := int(_cart_books[g_idx])
-		var icons := clampi(int(ceil(float(cnt) / 4.0)), 0, 12)
+		# Fill both decks with upright books. Beyond 40, sample the mix
+		# proportionally while retaining at least one spine of each genre.
+		var icons := cnt if ct<=40 else 1 + floori((40.-keys.size())*(cnt-1)/maxf(1.,ct-keys.size()))
 		for _i in range(icons):
 			if slot >= 40:
 				break
-			var shelf := 0 if slot < 20 else 1
-			var col_i := slot % 20
-			var x := -0.34 + float(col_i % 10) * 0.075
-			var z := -0.10 + float(int(col_i / 10)) * 0.20
-			var y := (0.34 if shelf == 0 else 0.72)
-			cmm.set_instance_transform(slot, Transform3D(Basis.IDENTITY, Vector3(x, y, z)))
+			var dims := cmm.mesh.get_aabb().size
+			var x := -.135 if (slot%20)<10 else .135
+			var z := -.405 + float(slot%10)*.09
+			var y := (.70 if slot<20 else .24)*1.15
+			var height := .23 + .017*(slot%4)
+			var size := Vector3(.247,.081,height)/dims
+			var pose := Basis(Vector3.RIGHT,PI/2.) * Basis.from_scale(size)
+			cmm.set_instance_transform(slot, Transform3D(pose,Vector3(x,y+height*.5,z)))
 			cmm.set_instance_color(slot, BookCatalog.color(g_idx))
 			slot += 1
 	while slot < 40:
@@ -1712,6 +1814,10 @@ func _find_bookcase_for_genre(g_idx: int) -> int:
 	return -1
 
 
+func _cart_near(p: Vector3) -> bool:
+	return absf(p.y-_cart_node.position.y)<0.2 and _cart_node.position.distance_to(p)<=4.5
+
+
 func shelve_at_bookcase(ci: int) -> int:
 	if ci < 0 or ci >= _bookcases.size():
 		return 0
@@ -1721,7 +1827,7 @@ func shelve_at_bookcase(ci: int) -> int:
 	# If bookcase is unclaimed, claim it using Alice's active held genre (or Cart's first genre if nearby)
 	if target_genre < 0:
 		var candidate := _active_genre
-		if candidate < 0 and _cart_node.position.distance_to(bc["pos"]) <= 4.5:
+		if candidate < 0 and _cart_near(bc["pos"]):
 			for k in _cart_books.keys():
 				if int(_cart_books[k]) > 0:
 					candidate = int(k)
@@ -1759,7 +1865,7 @@ func shelve_at_bookcase(ci: int) -> int:
 
 	# 2. Cascade matching books automatically from the Rolling Book Cart if parked nearby!
 	var from_cart := 0
-	if room > 0 and _cart_node.position.distance_to(bc["pos"]) <= 4.5:
+	if room > 0 and _cart_near(bc["pos"]):
 		var in_cart := int(_cart_books.get(target_genre, 0))
 		if in_cart > 0:
 			from_cart = mini(in_cart, room)
@@ -1798,7 +1904,7 @@ func _shelve_direct(ci: int, g_idx: int, amount: int, by_owl: bool) -> void:
 	_refresh_bookcase_visuals(ci)
 	_recalc_sorted_total()
 
-	# Bookmark payout: +1 per book, +15 per completed 40-book tier, +100 per completed 200-book bookcase!
+	# Bookmark payout: +1 per book, +15 per completed 100-book tier, +100 per completed 1,000-book bookcase!
 	var bonus := amount
 	if new_tier > prev_tier:
 		bonus += (new_tier - prev_tier) * 15
@@ -1811,6 +1917,7 @@ func _shelve_direct(ci: int, g_idx: int, amount: int, by_owl: bool) -> void:
 	elif not by_owl:
 		SoundManager.play_sfx("book_thwack_%d" % (randi() % 3), randf_range(0.92, 1.14), -4.0)
 
+	_snapshot_room()
 	GameState.add_bookmarks(bonus)
 	GameState.unlock_badge("first_book")
 
@@ -1821,7 +1928,7 @@ func _shelve_direct(ci: int, g_idx: int, amount: int, by_owl: bool) -> void:
 			_gap.sync()
 			_refresh_bookcase_visuals(STORY_CASE)
 		SoundManager.play_sfx("set_complete", 1.08, -1.0)
-		var msg := "ALL 2,400 FANTASY VOLUMES SORTED! Barnaby Quill is overjoyed!"
+		var msg := "ALL 24,000 FANTASY VOLUMES SORTED! Barnaby Quill is overjoyed!"
 		if outfit_name != "":
 			msg += " Unlocked %s!" % outfit_name
 		_hud.show_toast(msg, 6.5, Color("ffd87a"))
@@ -1846,22 +1953,21 @@ func _refresh_bookcase_visuals(ci: int) -> void:
 	var mm := (bc["mmi"] as MultiMeshInstance3D).multimesh
 	var base_col: Color = g["color"]
 	var trim_col: Color = g["trim"]
-	for slot in range(BookCatalog.BOOKS_PER_GENRE):
-		if slot < cnt:
-			var tier := int(slot / BookCatalog.BOOKS_PER_TIER)
-			var col_i := slot % BookCatalog.BOOKS_PER_TIER
-			var x := -1.42 + float(col_i) * 0.0728
-			if ci == STORY_CASE and tier == STORY_TIER and ShelfGap.active():
-				# squeeze this shelf a little so there's room for exactly one more book
-				x = -1.42 + float(col_i) * 0.071 + (0.071 if col_i >= 20 else 0.0)
-			var y := 0.255 + float(tier) * 0.58 + 0.19
-			var h_scale := 0.88 + float((slot * 17) % 10) * 0.028
-			var lean := (float((slot * 13) % 7) - 3.0) * 0.012
-			var b := Basis.from_euler(Vector3(0.0, 0.0, lean)).scaled(Vector3(1.0, h_scale, 1.0))
-			mm.set_instance_transform(slot, Transform3D(b, Vector3(x, y, 0.06)))
-			mm.set_instance_color(slot, trim_col.lerp(base_col, 0.72) if (slot % 5 == 0) else base_col)
-		else:
-			mm.set_instance_transform(slot, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3(0, -50, 0)))
+	# Only build the new spines, except when opening the Wonderland gap.
+	var first := mm.visible_instance_count
+	if ci == STORY_CASE and ShelfGap.active():
+		first = 0
+	for slot in range(first,cnt):
+		var tier := floori(float(slot) / BookCatalog.BOOKS_PER_TIER)
+		var col_i := slot % BookCatalog.BOOKS_PER_TIER
+		var x := (col_i-49.5)*.02935
+		if ci == STORY_CASE and tier == STORY_TIER and ShelfGap.active():
+			x = (col_i-49.5)*.0284 + (.046 if col_i>=50 else -.046)
+		var h_scale := .86 + float((slot*17)%10)*.026
+		var y := .241 + tier*SHELF_PITCH + .111*h_scale
+		mm.set_instance_transform(slot,Transform3D(Basis.from_scale(Vector3(1.,h_scale,1.)),Vector3(x,y,.153)))
+		mm.set_instance_color(slot,trim_col.lerp(base_col,.72) if slot%5==0 else base_col)
+	mm.visible_instance_count = cnt
 
 
 func _recalc_sorted_total() -> void:
@@ -1884,7 +1990,7 @@ func _refresh_hud() -> void:
 	for fb in _flying_books:
 		if fb["active"]:
 			flying_left += 1
-	_hud.set_cart_note("Cart: %d / %d [R]  •  Flying Tomes: %d  •  [Q] Lantern" % [_get_cart_total(), GameState.get_book_cart_capacity(), flying_left])
+	_hud.set_cart_note("Cart: %d / %d [R]  /  Flying Tomes: %d  /  [Q] Lantern" % [_get_cart_total(), GameState.get_book_cart_capacity(), flying_left])
 
 	var cap := GameState.get_book_hand_capacity()
 	var total_held := _get_held_total()
@@ -1896,6 +2002,11 @@ func _refresh_hud() -> void:
 
 
 func _save_room_state() -> void:
+	_snapshot_room()
+	GameState.save_game()
+
+
+func _snapshot_room() -> void:
 	var bc_arr: Array = []
 	for bc in _bookcases:
 		bc_arr.append({"genre": int(bc["genre"]), "count": int(bc["count"])})
@@ -1907,10 +2018,20 @@ func _save_room_state() -> void:
 	for k in _cart_books.keys():
 		if int(_cart_books[k]) > 0:
 			cart_save[str(k)] = int(_cart_books[k])
+	# Resume at a complete landing, never half way up the shaft.
+	var parked := _cart_node.position
+	if _phase != Lift.IDLE:
+		parked = Vector3(1.,_destination*MEZZ_Y,-10.25)
+	var flying_left := []
+	flying_left.resize(BookCatalog.GENRES.size())
+	flying_left.fill(0)
+	for fb in _flying_books:
+		if fb.active:
+			flying_left[fb.genre]+=1
 	GameState.bookshop_room_state = {
+		"flying_left":flying_left,
 		"bookcases": bc_arr,
 		"held": held_save,
 		"cart": cart_save,
-		"cart_pos": [_cart_node.position.x, _cart_node.position.y, _cart_node.position.z],
+		"cart_pos": [parked.x, parked.y, parked.z],
 	}
-	GameState.save_game()

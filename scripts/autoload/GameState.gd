@@ -78,9 +78,9 @@ const BADGE_DEFS: Array[Dictionary] = [
 	{"id": "button_jar", "room": "Button Parlour", "icon": "🧵", "name": "Top Drawer", "desc": "Fill one of Grandma's sewing drawers (746 buttons).", "secret": false},
 	{"id": "button_complete", "room": "Button Parlour", "icon": "🎩", "name": "Curiouser and Curiouser", "desc": "Sort all 18,650 buttons in Grandma White's parlour.", "secret": false},
 	{"id": "first_book", "room": "Cozy Bookshop", "icon": "📖", "name": "Page Turner", "desc": "Shelve your very first fantasy volume in the Moon & Moth Bookshop.", "secret": false},
-	{"id": "first_bookcase", "room": "Cozy Bookshop", "icon": "📚", "name": "Head Archivist", "desc": "Fill an entire 200-volume fantasy bookcase.", "secret": false},
+	{"id": "first_bookcase", "room": "Cozy Bookshop", "icon": "📚", "name": "Head Archivist", "desc": "Fill an entire 1,000-volume fantasy bookcase.", "secret": false},
 	{"id": "flying_tome", "room": "Cozy Bookshop", "icon": "🦋", "name": "Grimoire Catcher", "desc": "Catch a fluttering Enchanted Flying Book mid-air.", "secret": false},
-	{"id": "bookshop_complete", "room": "Cozy Bookshop", "icon": "🦉", "name": "Grand Librarian", "desc": "Shelve all 2,400 grimoires, scrolls & fairy tales in the Bookshop!", "secret": false},
+	{"id": "bookshop_complete", "room": "Cozy Bookshop", "icon": "🦉", "name": "Grand Librarian", "desc": "Shelve all 24,000 grimoires, scrolls & fairy tales in the Bookshop!", "secret": false},
 	{"id": "first_prize", "room": "Prize Vault", "icon": "🎟", "name": "Winner Winner", "desc": "Toss your first prize into the right hoop.", "secret": false},
 	{"id": "prize_combo", "room": "Prize Vault", "icon": "🔥", "name": "On Fire", "desc": "Hit a 50-toss combo at the Prize Toss.", "secret": false},
 	{"id": "prize_fever", "room": "Prize Vault", "icon": "🌈", "name": "Fever Pitch", "desc": "Start Prize FEVER with 25 hoops in a row.", "secret": false},
@@ -202,7 +202,7 @@ const BUTTON_UPGRADE_DEFS: Dictionary = {
 
 var book_bookmarks: int = 0
 var book_sorted: int = 0
-var book_total: int = 2400
+var book_total: int = BookCatalog.get_total_books()
 var book_flying_caught: int = 0
 var bookshop_room_state: Dictionary = {}
 var bookshop_upgrades: Dictionary = {
@@ -219,7 +219,7 @@ const BOOKSHOP_UPGRADE_DEFS: Dictionary = {
 	"book_cart": {"name": "Enchanted Book Cart", "max": 3, "costs": [75, 220, 520],
 		"values_label": ["60 cart", "120 cart", "200 cart", "320 cart"]},
 	"bookmark_magnet": {"name": "Silk Bookmark Charm", "max": 3, "costs": [60, 180, 420],
-		"values_label": ["2 pull", "5 pull", "9 pull", "15 pull"]},
+		"values_label": ["3 pull", "9 pull", "18 pull", "32 pull"]},
 	"reading_lantern": {"name": "Moon-Moth Lantern", "max": 3, "costs": [50, 160, 380],
 		"values_label": ["6s glow", "10s glow", "16s glow", "24s glow"]},
 	"quell_chime": {"name": "Silver Owl Bell", "max": 3, "costs": [65, 195, 450],
@@ -949,11 +949,11 @@ func get_book_cart_capacity() -> int:
 
 
 func get_book_pull_count() -> int:
-	return [2, 5, 9, 15][clampi(_book_lvl("bookmark_magnet"), 0, 3)]
+	return [3, 9, 18, 32][clampi(_book_lvl("bookmark_magnet"), 0, 3)]
 
 
 func get_book_pull_radius() -> float:
-	return 0.55 + 0.16 * _book_lvl("bookmark_magnet")
+	return 0.75 + 0.38 * _book_lvl("bookmark_magnet")
 
 
 func get_book_lantern_duration() -> float:
@@ -961,7 +961,7 @@ func get_book_lantern_duration() -> float:
 
 
 func get_book_quell_level() -> int:
-	return clampi(_book_lvl("quell_chime"), 0, 2)
+	return clampi(_book_lvl("quell_chime"), 0, 3)
 
 
 func get_book_owl_count() -> int:
@@ -1522,7 +1522,7 @@ func load_game() -> void:
 	var przs = parsed.get("prize_room_state", {})
 	prize_room_state = przs if typeof(przs) == TYPE_DICTIONARY else {}
 	book_bookmarks = int(parsed.get("book_bookmarks", 0))
-	book_sorted = int(parsed.get("book_sorted", 0))
+	book_sorted = book_total if completed_rooms.has("cozy_bookshop") else int(parsed.get("book_sorted", 0))
 	book_flying_caught = int(parsed.get("book_flying_caught", 0))
 	var bku = parsed.get("bookshop_upgrades", {})
 	if typeof(bku) == TYPE_DICTIONARY:

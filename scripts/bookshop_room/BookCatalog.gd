@@ -1,12 +1,10 @@
 class_name BookCatalog
 extends RefCounted
 
-## Catalog of 12 Fantasy Bookshop genres (200 volumes each = 2,400 books!) for Door 6: The Moon & Moth Bookshop!
-## Forms: "grimoire", "scroll", "folio", "pocket"
-
-const BOOKS_PER_GENRE := 200
-const TIERS_PER_BOOKCASE := 5
-const BOOKS_PER_TIER := 40
+## Each catalogue entry has one claimable case. Indices are save IDs.
+const BOOKS_PER_TIER := 100
+const TIERS_PER_BOOKCASE := 10
+const BOOKS_PER_GENRE := BOOKS_PER_TIER * TIERS_PER_BOOKCASE
 
 const GENRES: Array[Dictionary] = [
 	{
@@ -116,6 +114,66 @@ const GENRES: Array[Dictionary] = [
 		"color": Color("641c4a"),
 		"trim": Color("ff6cb4"),
 		"sample": "The Velvet Ledger of Whispers",
+	},
+	{
+		"id": "dreams", "name": "Dream Diaries", "short": "Dreams", "form": "pocket",
+		"color": Color("8595f6"), "trim": Color("ffeade"),
+		"sample": "I Borrowed the Same Dream Twice",
+	},
+	{
+		"id": "recipes", "name": "Midnight Cookery", "short": "Cookery", "form": "folio",
+		"color": Color("e75532"), "trim": Color("ffec9f"),
+		"sample": "A Supper for Thirteen Strangers",
+	},
+	{
+		"id": "moths", "name": "Moths & Moonlight", "short": "Moths", "form": "grimoire",
+		"color": Color("ece6bf"), "trim": Color("8c5391"),
+		"sample": "A Candle in a Forest of Wings",
+	},
+	{
+		"id": "theatre", "name": "Haunted Theatre", "short": "Plays", "form": "scroll",
+		"color": Color("be304e"), "trim": Color("ffd571"),
+		"sample": "The Understudy in the Mirror",
+	},
+	{
+		"id": "post", "name": "Letters Never Sent", "short": "Letters", "form": "pocket",
+		"color": Color("efa19d"), "trim": Color("861f50"),
+		"sample": "Return to Sender, Care of the Moon",
+	},
+	{
+		"id": "seasons", "name": "Weather Magic", "short": "Weather", "form": "scroll",
+		"color": Color("5b9bac"), "trim": Color("ddffef"),
+		"sample": "Teaching Thunder to Whisper",
+	},
+	{
+		"id": "tales", "name": "Lost Kingdoms", "short": "Kingdoms", "form": "folio",
+		"color": Color("a27348"), "trim": Color("ffe263"),
+		"sample": "The Orchard Beneath the Crown",
+	},
+	{
+		"id": "music", "name": "Nocturnes & Waltzes", "short": "Music", "form": "folio",
+		"color": Color("252536"), "trim": Color("ffd97a"),
+		"sample": "Waltz for a Piano with One Key",
+	},
+	{
+		"id": "curios", "name": "Curious Antiques", "short": "Curios", "form": "grimoire",
+		"color": Color("287575"), "trim": Color("ffe0a3"),
+		"sample": "Inventory of the Impossible",
+	},
+	{
+		"id": "omens", "name": "Oracles & Omens", "short": "Omens", "form": "scroll",
+		"color": Color("c993d0"), "trim": Color("68234d"),
+		"sample": "The Future in the Teacup",
+	},
+	{
+		"id": "trains", "name": "Railway Mysteries", "short": "Railways", "form": "pocket",
+		"color": Color("87a94a"), "trim": Color("ffdf9a"),
+		"sample": "The Last Train to Yesterday",
+	},
+	{
+		"id": "owls", "name": "Owl Etiquette", "short": "Owls", "form": "grimoire",
+		"color": Color("db932e"), "trim": Color("533133"),
+		"sample": "Hoot Only When Spoken To",
 	},
 ]
 

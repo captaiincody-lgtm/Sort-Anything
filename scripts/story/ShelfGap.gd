@@ -1,8 +1,8 @@
 class_name ShelfGap
 extends Node3D
 
-## Cozy Bookshop: with all 2,400 volumes shelved, one shelf still has a single empty slot.
-## Alice's Wonderland book (from the Button Parlour) fits it: 2,401 of 2,400. Before it goes in,
+## Cozy Bookshop: with all 24,000 volumes shelved, one shelf still has a single empty slot.
+## Alice's Wonderland book (from the Button Parlour) fits it: 24,001 of 24,000. Before it goes in,
 ## she opens it to the bookmark, which is a folded note in Mom's hand (a memory, and the code
 ## to Dad's garage). Origin = the middle of the slot, on the shelf board; spines face local +Z.
 
@@ -17,7 +17,7 @@ var _spot: StoryHotspot
 func _ready() -> void:
 	_book = StoryPieces.piece("story/wonderland_book", 0.0)
 	_book.position = Vector3(0, 0, -0.02)
-	_book.scale = Vector3.ONE * 1.55   # the bookshop's volumes are bigger than a real paperback
+	_book.scale = Vector3.ONE * .94
 	add_child(_book)
 	_dust = CPUParticles3D.new()
 	_dust.amount = 10

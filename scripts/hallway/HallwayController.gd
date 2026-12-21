@@ -69,7 +69,7 @@ const DOOR_DEFS: Array[Dictionary] = [
 	{
 		"id": "cozy_bookshop",
 		"title": "DOOR 6: COZY BOOKSHOP",
-		"subtitle": "2,400 Grimoires, Scrolls & Flying Tomes!",
+		"subtitle": "24,000 Grimoires, Scrolls & Flying Tomes!",
 		"playable": true,
 		"side": 1,
 		"z": -10.5,

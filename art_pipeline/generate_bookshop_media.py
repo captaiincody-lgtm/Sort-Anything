@@ -184,47 +184,12 @@ def generate_bookshop_audio() -> None:
         samps.append((rumble * 0.68 + squeak) * env)
     write_wav(AUDIO_DIR / "cart_roll.wav", samps, sr)
 
-    # 5. Cozy Fantasy Bookshop Ambient Music Loop (bookshop_theme.wav — 16s seamless waltz harp + celesta)
-    dur = 16.0
-    n = int(sr * dur)
-    samps = [0.0] * n
-    # Gentle D-minor / F-major cozy waltz arpeggio (120 BPM -> 0.5s per beat, 32 beats = 16s)
-    chords = [
-        [293.66, 349.23, 440.00, 523.25], # Dm7
-        [233.08, 293.66, 349.23, 440.00], # Bbmaj7
-        [261.63, 329.63, 392.00, 523.25], # C
-        [220.00, 261.63, 329.63, 392.00], # Am7
-        [293.66, 349.23, 440.00, 587.33], # Dm
-        [196.00, 293.66, 349.23, 466.16], # Gm7
-        [261.63, 329.63, 440.00, 523.25], # C6
-        [220.00, 277.18, 329.63, 440.00], # A7 -> Dm
-    ]
-    for ci, ch in enumerate(chords):
-        bar_t0 = ci * 2.0
-        # Warm soft cello/pad sustain across bar
-        s0 = int(bar_t0 * sr)
-        s1 = min(n, int((bar_t0 + 2.0) * sr))
-        root_f = ch[0] * 0.5
-        for i in range(s0, s1):
-            lt = (i - s0) / sr
-            env = math.sin(math.pi * (lt / 2.0)) ** 0.7
-            samps[i] += (math.sin(2.0 * math.pi * root_f * lt) * 0.085 + math.sin(2.0 * math.pi * root_f * 1.5 * lt) * 0.04) * env
-        # Plucked harp & celesta notes across 4 sub-beats per bar
-        for bi in range(4):
-            nt0 = bar_t0 + bi * 0.5
-            freq = ch[bi % len(ch)] * (2.0 if bi == 3 and ci % 2 == 1 else 1.0)
-            ns0 = int(nt0 * sr)
-            ns1 = min(n, int((nt0 + 1.15) * sr))
-            for i in range(ns0, ns1):
-                lt = (i - ns0) / sr
-                env = math.exp(-lt * 4.2) * min(1.0, lt / 0.012)
-                harp = math.sin(2.0 * math.pi * freq * lt) * 0.14 + math.sin(2.0 * math.pi * freq * 2.0 * lt) * 0.04 * math.exp(-lt * 8.0)
-                samps[i] += harp * env
-    write_wav(AUDIO_DIR / "bookshop_theme.wav", samps, sr)
+    from moon_waltz import score
+    score(AUDIO_DIR / "bookshop_theme.wav")
 
 
 if __name__ == "__main__":
     generate_barnaby_quill_portrait()
     generate_bookmark_icon()
     generate_bookshop_audio()
-    print("Generated Barnaby Quill portrait, Bookmark icon, Bookshop SFX & 16s fantasy music loop!")
+    print("Generated Barnaby Quill portrait, Bookmark icon, Bookshop SFX & 72s fantasy music loop!")
