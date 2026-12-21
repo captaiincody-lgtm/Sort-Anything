@@ -92,6 +92,17 @@ func _build_interactive_fridge() -> void:
 	_fridge_contents_root.position = Vector3(7.86, FLOOR_Y, 1.45)
 	_fridge_contents_root.visible = false
 	add_child(_fridge_contents_root)
+	var liner := preload("res://scripts/moms_house/HouseCraft.gd").new(_fridge_contents_root)
+	liner.box(.177,.876,0,.024,1.594,.774,"ccd5d0")
+	for side in [-1,1]:
+		liner.box(0,.88,side*.378,.377,1.617,.036,"ebe6d8")
+		liner.box(0,.88+side*.797,0,.377,.036,.769,"dedacf")
+	liner.box(-.2,.308,0,.032,.375,.743,"b9cac6")
+	liner.box(-.21,.455,0,.036,.031,.697,"94a09e")
+	liner.box(-.537,.879,-.478,.807,1.641,.074,"f4f1df")
+	for y in [.26,.781,1.198]:
+		liner.box(-.54,y,-.39,.713,.069,.134,"c4d5cd")
+	liner.flush()
 
 	# 2 illuminated white interior fridge shelves
 	var shelf_mat := _mat(Color("e6ecee"), 0.25)
@@ -172,6 +183,11 @@ func _build_interactive_deep_freezer() -> void:
 	_freezer_contents_root.position = Vector3(6.4, FLOOR_Y + 0.90, -1.95)
 	_freezer_contents_root.visible = false
 	add_child(_freezer_contents_root)
+	var lid := preload("res://scripts/moms_house/HouseCraft.gd").new(_freezer_contents_root)
+	lid.box(0,.402,-.337,1.395,.768,.082,"e3dfd2")
+	lid.border(0,.397,-.286,1.27,.642,.048,.026,"96aaa8")
+	lid.box(0,.015,0,1.283,.026,.611,"9cacb2")
+	lid.flush()
 
 	_freezer_light = OmniLight3D.new()
 	_freezer_light.position = Vector3(0.0, 0.42, 0.12)

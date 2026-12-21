@@ -1450,66 +1450,17 @@ func _sit_on_bed() -> void:
 	_show_toast("Cozy knees-to-chest sit! [R] Lay Down & Sleep  •  [E / Space] Stand Up", 3.5)
 
 
-var _photo_overlay: CanvasLayer = null
-
-
 func _open_shadow_photo_overlay() -> void:
 	_ui_open = true
 	_player.input_locked = true
-	_player.set_mouse_captured(false)
 	GameState.mark_underbed_secret_found()
 	SoundManager.abrupt_stop_music()
-	SoundManager.play_sfx("paper_rustle", 0.72, -6.0)
-	if _photo_overlay != null and is_instance_valid(_photo_overlay):
-		_photo_overlay.queue_free()
-	_photo_overlay = CanvasLayer.new()
-	_photo_overlay.layer = 30
-	add_child(_photo_overlay)
-
-	var bg := ColorRect.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.03, 0.02, 0.05, 0.88)
-	_photo_overlay.add_child(bg)
-
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_photo_overlay.add_child(center)
-
-	var vbox := VBoxContainer.new()
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 14)
-	center.add_child(vbox)
-
-	var tr := TextureRect.new()
-	if ResourceLoader.exists("res://assets/textures/props/underbed_shadow_photo.png"):
-		tr.texture = load("res://assets/textures/props/underbed_shadow_photo.png")
-	tr.custom_minimum_size = Vector2(360, 432)
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	vbox.add_child(tr)
-
-	var cap := Label.new()
-	cap.text = "...I don't remember taking this."
-	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	CuteUI.apply_body_font(cap, 15, Color(0.78, 0.74, 0.80))
-	vbox.add_child(cap)
-
-	var close_btn := Button.new()
-	close_btn.text = "Put Photo Back Down"
-	close_btn.custom_minimum_size = Vector2(220, 42)
-	CuteUI.style_jelly_button(close_btn, Color(0.24, 0.16, 0.28), Color(0.55, 0.36, 0.50), 14, false, 16)
-	close_btn.pressed.connect(func():
-		if _photo_overlay != null and is_instance_valid(_photo_overlay):
-			_photo_overlay.queue_free()
-			_photo_overlay = null
+	MemoryViewer.show_memory(self, "underbed_polaroid", func():
 		_ui_open = false
 		_player.input_locked = false
 		_player.set_mouse_captured(true)
 		SoundManager.fade_in_music(2.8)
 	)
-	var btn_c := CenterContainer.new()
-	btn_c.add_child(close_btn)
-	vbox.add_child(btn_c)
 
 
 func _lay_and_sleep() -> void:

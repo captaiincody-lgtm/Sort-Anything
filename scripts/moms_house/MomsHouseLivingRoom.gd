@@ -144,15 +144,11 @@ func _spawn_living_room_books() -> void:
 	rng.seed = 30318
 	for i in range(18):
 		var cluster_z := 1.95 if i < 9 else 6.15
-		var pos := Vector3(
-			rng.randf_range(-8.15, -7.15),
-			FLOOR_Y + 0.03 + float(i % 3) * 0.045,
-			cluster_z + rng.randf_range(-0.65, 0.65)
-		)
+		var pos := Vector3(-8.05+(i%3)*.336, FLOOR_Y+.044, cluster_z-.47+(floori(i/3.0)%3)*.381)
 		var col: Color = colors[i % colors.size()]
 		var root := Node3D.new()
 		root.position = pos
-		root.rotation = Vector3(0.0, rng.randf_range(0.0, TAU), 0.0)
+		root.rotation = Vector3(0.0, rng.randf_range(-.43,.43), 0.0)
 		add_child(root)
 
 		var mi := MeshInstance3D.new()
@@ -161,6 +157,10 @@ func _spawn_living_room_books() -> void:
 		bm.material = _mat(col, 0.65)
 		mi.mesh = bm
 		root.add_child(mi)
+		var pages := preload("res://scripts/moms_house/HouseCraft.gd").new(root)
+		pages.box(.008,0,0,.17,.028,.252,"ebd7b0")
+		pages.box(0,.021,-.036,.096,.003,.045,"dfb87c")
+		pages.flush()
 
 		var body := StaticBody3D.new()
 		body.collision_layer = 4
@@ -203,17 +203,18 @@ func _spawn_sentimental_items() -> void:
 		{
 			"id": "halloween_photo",
 			"name": "Framed Halloween Photo",
-			"desc": "A dusty wooden frame: little Alice in crooked bat wings on the front porch, smiling wide.",
+			"desc": "The same picture. I can see her face this time.",
+			"photo": preload("res://assets/textures/story/halloween_mantel.png"),
 			"pos": Vector3(-8.42, FLOOR_Y + 1.46, 4.15), # On fireplace mantel
 			"model": "res://assets/models/moms_house/keepsake_frame.glb",
 			"allowed": ["keep"],
 			"pushback": {
 				"donate": "Why would anyone else want a picture of you at seven? Put it in Keep, kiddo.",
-				"toss": "Alice, please—you wouldn't take those little bat wings off for three days. Keep it.",
+				"toss": "Alice, please. You wouldn't take those little bat wings off for three days. Keep it.",
 			},
 			"persuade_toss": false,
 			"agree": {
-				"keep": "We'll wipe the glass off and put it back on the mantel once the dust settles.",
+				"keep": "Leave it right there. Your dad had to stand in the flower bed to get us both in.",
 			},
 		},
 		{
@@ -221,7 +222,6 @@ func _spawn_sentimental_items() -> void:
 			"name": "Shoebox of 2014–2019 Coupons",
 			"desc": "Hundreds of expired grocery flyers and clipped cents-off coupons bound in brittle rubber bands.",
 			"pos": Vector3(-2.9, FLOOR_Y, 4.2),
-			"model": "res://assets/models/moms_house/mail_stack.glb",
 			"allowed": ["toss"],
 			"pushback": {
 				"keep": "...No, you don't have to humor me on those. The store closed four years ago. Toss them.",
@@ -237,7 +237,6 @@ func _spawn_sentimental_items() -> void:
 			"name": "Chipped Porcelain Figurines",
 			"desc": "Three tiny ceramic woodland animals from a thrift shelf; one has a chipped ear.",
 			"pos": Vector3(-8.42, FLOOR_Y + 1.46, 4.75), # On fireplace mantel
-			"model": "res://assets/models/moms_house/keepsake_frame.glb",
 			"allowed": ["keep", "donate"],
 			"pushback": {
 				"toss": "They're still intact, mostly... I can't stand hearing them break in the dumpster. Could we Donate them instead?",
@@ -252,7 +251,7 @@ func _spawn_sentimental_items() -> void:
 			"id": "fantasy_paperbacks",
 			"name": "Dog-Eared Fantasy Paperbacks",
 			"desc": "A bundle of worn fairy-tale and wizard paperbacks with cracked spines and folded corners.",
-			"pos": Vector3(-7.3, FLOOR_Y, 2.7),
+			"pos": Vector3(-6.93, FLOOR_Y + .02, 3.06),
 			"model": "res://assets/models/moms_house/magazine_pile.glb",
 			"allowed": ["keep", "donate"],
 			"pushback": {
@@ -268,8 +267,7 @@ func _spawn_sentimental_items() -> void:
 			"id": "broken_vhs",
 			"name": "Broken VHS Tape Rewinder",
 			"desc": "A red plastic car-shaped tape rewinder missing its power cord.",
-			"pos": Vector3(-2.6, FLOOR_Y + 0.58, 1.82), # Next to CRT TV
-			"model": "res://assets/models/moms_house/sewing_tin_real.glb",
+			"pos": Vector3(-2.148, FLOOR_Y + 0.58, 1.59), # Next to CRT TV
 			"allowed": ["donate", "toss"],
 			"pushback": {
 				"keep": "Honestly? Even I know I'm never fixing it. We shouldn't keep it.",
@@ -302,7 +300,6 @@ func _spawn_sentimental_items() -> void:
 			"name": "Folded Knitted Baby Blanket",
 			"desc": "A faded pale-mint knitted blanket tucked behind the sofa cushion, still soft.",
 			"pos": Vector3(-3.3, FLOOR_Y + 0.46, 2.25), # On sofa end
-			"model": "res://assets/models/moms_house/mail_stack.glb",
 			"allowed": ["keep"],
 			"pushback": {
 				"donate": "No. That was yours from the hospital, Alice. Put it in the Keep box.",
@@ -324,9 +321,15 @@ func _spawn_sentimental_items() -> void:
 		var root := Node3D.new()
 		root.position = d["pos"]
 		add_child(root)
-		var mpath := str(d["model"])
-		if ResourceLoader.exists(mpath):
+		var mpath := str(d.get("model",""))
+		if mpath.is_empty():
+			preload("res://scripts/moms_house/HouseClutter.gd").new(root).keepsake(d["id"])
+		elif ResourceLoader.exists(mpath):
 			root.add_child(AssetHelper.instantiate_glb(mpath, Vector3.ONE))
+
+		if d.has("photo"):
+			root.rotation.y = PI / 2.0
+			_mount_print(root, d["photo"])
 
 		# Subtle warm floating marker dot so players can spot collaborative keepsakes in the clutter
 		var dot := MeshInstance3D.new()
@@ -355,8 +358,34 @@ func _spawn_sentimental_items() -> void:
 		root.add_child(body)
 
 		d["node"] = root
+		d["marker"] = dot
 		d["body"] = body
 		sentimental_items.append(d)
+
+
+# Fit the print to the tilted insert in keepsake_frame.glb, facing into the room.
+func _mount_print(frame: Node3D, photo: Texture2D) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = photo
+	mat.emission_enabled = true
+	mat.emission_texture = photo
+	mat.emission = Color.WHITE
+	mat.emission_energy_multiplier = 0.24
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.18, 0.24)
+	quad.material = mat
+	var picture := MeshInstance3D.new()
+	picture.mesh = quad
+	picture.rotation.x = -0.18
+	picture.position = Vector3(0, 0.15, 0.014) + picture.basis.z * 0.006
+	frame.add_child(picture)
+
+
+func _finish_keepsake(it: Dictionary) -> void:
+	(it["body"] as CollisionObject3D).collision_layer = 0
+	(it["marker"] as Node3D).hide()
+	# Helen wants this one to stay right where it is.
+	(it["node"] as Node3D).visible = it.has("photo") and it["choice"] == "keep"
 
 
 # ---------------- Actions ----------------
@@ -405,7 +434,7 @@ func reshelve_book(idx: int) -> bool:
 	bm.size = Vector3(0.22, 0.25, 0.055)
 	bm.material = _mat(loose_books[idx]["color"], 0.60)
 	mi.mesh = bm
-	mi.position = Vector3(-8.52, FLOOR_Y + 0.65 + float(int(local_i / 5)) * 0.48, bz - 0.52 + float(local_i % 5) * 0.24)
+	mi.position = Vector3(-8.54, FLOOR_Y + 0.65 + float(int(local_i / 5)) * 0.48, bz - 0.52 + float(local_i % 5) * 0.24)
 	_shelved_books_root.add_child(mi)
 
 	SoundManager.play_sfx("book_thwack_0", randf_range(0.95, 1.12), -6.0)
@@ -446,8 +475,7 @@ func evaluate_decision(item_id: String, choice: String) -> Dictionary:
 		it["resolved"] = true
 		it["choice"] = choice
 		sentimental_resolved_total += 1
-		(it["body"] as CollisionObject3D).collision_layer = 0
-		(it["node"] as Node3D).visible = false
+		_finish_keepsake(it)
 
 		if choice == "keep":
 			keep_count += 1
@@ -556,7 +584,7 @@ func deserialize(d: Dictionary) -> void:
 			bm.size = Vector3(0.22, 0.25, 0.055)
 			bm.material = _mat(loose_books[idx]["color"], 0.60)
 			mi.mesh = bm
-			mi.position = Vector3(-8.52, FLOOR_Y + 0.65 + float(int(local_i / 5)) * 0.48, bz - 0.52 + float(local_i % 5) * 0.24)
+			mi.position = Vector3(-8.54, FLOOR_Y + 0.65 + float(int(local_i / 5)) * 0.48, bz - 0.52 + float(local_i % 5) * 0.24)
 			_shelved_books_root.add_child(mi)
 
 	var choices = d.get("choices", {})
@@ -568,8 +596,7 @@ func deserialize(d: Dictionary) -> void:
 				it["resolved"] = true
 				it["choice"] = ch
 				sentimental_resolved_total += 1
-				(it["body"] as CollisionObject3D).collision_layer = 0
-				(it["node"] as Node3D).visible = false
+				_finish_keepsake(it)
 				if ch == "keep":
 					keep_count += 1
 					_keep_label.text = "KEEP BOX (%d)" % keep_count

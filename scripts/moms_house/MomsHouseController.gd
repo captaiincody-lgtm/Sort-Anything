@@ -51,12 +51,13 @@ var _tool_labels: Array[Label] = []
 var _dialogue_panel: PanelContainer
 var _dialogue_speaker: Label
 var _dialogue_text: Label
-var _dialogue_lines: Array[String] = []
+var _dialogue_turns: Array = []
 var _dialogue_idx := 0
 
 # Collaborative Keep / Donate / Toss Decision Modal with Helen
 var _decision_panel: PanelContainer
 var _decision_title: Label
+var _decision_photo: TextureRect
 var _decision_desc: Label
 var _decision_helen_lbl: Label
 var _active_decision_id := ""
@@ -232,7 +233,7 @@ func _trigger_porch_transition(instant := false) -> void:
 			_sky_mat.sky_horizon_color = Color("cbb79f")
 			_sky_mat.sky_top_color = Color("7a8796")
 			if _sun_light:
-				_sun_light.light_energy = 0.96
+				_sun_light.light_energy = 1.44
 				_sun_light.light_color = Color("f4dec0")
 		else:
 			var tw := create_tween()
@@ -240,7 +241,7 @@ func _trigger_porch_transition(instant := false) -> void:
 			tw.tween_property(_sky_mat, "sky_horizon_color", Color("cbb79f"), 2.4)
 			tw.tween_property(_sky_mat, "sky_top_color", Color("7a8796"), 2.4)
 			if _sun_light:
-				tw.tween_property(_sun_light, "light_energy", 0.96, 2.4)
+				tw.tween_property(_sun_light, "light_energy", 1.44, 2.4)
 				tw.tween_property(_sun_light, "light_color", Color("f4dec0"), 2.4)
 	if not instant:
 		show_toast("The whole house is clear. Mom stepped out onto the Front Porch.", 5.5)
@@ -399,18 +400,28 @@ func _setup_environment() -> void:
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("cfd4d6")
-	e.ambient_light_energy = 0.56
+	e.ambient_light_energy = 0.26
+	e.ssao_enabled = true
+	e.ssao_radius = .67
+	e.ssao_intensity = 3.3
+	e.ssao_light_affect = .62
+	e.adjustment_enabled = true
+	e.adjustment_contrast = 1.065
+	e.adjustment_saturation = 1.08
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.fog_enabled = true
 	e.fog_light_color = Color("b2b5b2")
-	e.fog_density = 0.0085
+	e.fog_density = 0.004
 	env.environment = e
 	add_child(env)
 
 	_sun_light = DirectionalLight3D.new()
 	_sun_light.light_color = Color("e8e2d5")
-	_sun_light.light_energy = 0.72
-	_sun_light.rotation_degrees = Vector3(-42.0, -32.0, 0.0)
+	_sun_light.light_energy = 1.12
+	_sun_light.rotation_degrees = Vector3(-28.0, 34.0, 0.0)
+	_sun_light.shadow_enabled = true
+	_sun_light.directional_shadow_max_distance = 48.0
+	_sun_light.shadow_blur = 1.45
 	add_child(_sun_light)
 
 
@@ -650,6 +661,11 @@ func _setup_ui() -> void:
 	_decision_title = Label.new()
 	CuteUI.apply_display_font(_decision_title, 20, Color("f0eee8"))
 	dec_v.add_child(_decision_title)
+	_decision_photo = TextureRect.new()
+	_decision_photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_decision_photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_decision_photo.custom_minimum_size.y = 274
+	dec_v.add_child(_decision_photo)
 	_decision_desc = Label.new()
 	_decision_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	CuteUI.apply_body_font(_decision_desc, 14, Color("c4c8c2"))
@@ -704,7 +720,7 @@ func _setup_ui() -> void:
 	CuteUI.apply_display_font(end_title, 26, Color("f0eee8"))
 	end_v.add_child(end_title)
 	var end_sub := Label.new()
-	end_sub.text = "A clean room doesn't fix everything — but it's a place to begin."
+	end_sub.text = "I put Sunday in my calendar before I could change my mind."
 	end_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	end_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	CuteUI.apply_body_font(end_sub, 15, Color("c4cec2"))
@@ -863,6 +879,10 @@ func open_decision_modal(item_id: String) -> bool:
 	_active_decision_id = item_id
 	_in_decision = true
 	_decision_title.text = str(it["name"])
+	_decision_photo.texture = it.get("photo")
+	_decision_photo.visible = _decision_photo.texture != null
+	_decision_panel.offset_top = -278 if _decision_photo.visible else -155
+	_decision_panel.offset_bottom = -_decision_panel.offset_top
 	_decision_desc.text = str(it["desc"])
 	_decision_helen_lbl.text = "Helen: \"What do you think we should do with this one, Alice?\""
 	_decision_panel.visible = true
@@ -895,13 +915,27 @@ func close_decision_modal() -> void:
 
 
 func _start_dialogue(speaker: String, lines: Array[String]) -> void:
-	if lines.is_empty():
+	var turns := []
+	for line in lines:
+		turns.append([speaker, line])
+	_start_exchange(turns)
+
+
+func _show_turn() -> void:
+	var turn: Array = _dialogue_turns[_dialogue_idx]
+	_dialogue_speaker.text = turn[0]
+	_dialogue_speaker.add_theme_color_override("font_color", Color("9fd9ff") if turn[0] == "Alice" else Color("b4cbb8"))
+	_dialogue_text.text = turn[1]
+
+
+func _start_exchange(turns: Array, ending := false) -> void:
+	if turns.is_empty():
 		return
+	_pending_ending_card = ending
 	_in_dialogue = true
-	_dialogue_lines = lines
+	_dialogue_turns = turns
 	_dialogue_idx = 0
-	_dialogue_speaker.text = speaker
-	_dialogue_text.text = _dialogue_lines[0]
+	_show_turn()
 	_dialogue_panel.visible = true
 	_prompt_panel.visible = false
 	_player.input_locked = true
@@ -911,7 +945,7 @@ func advance_dialogue() -> void:
 	if not _in_dialogue:
 		return
 	_dialogue_idx += 1
-	if _dialogue_idx >= _dialogue_lines.size():
+	if _dialogue_idx >= _dialogue_turns.size():
 		_in_dialogue = false
 		_dialogue_panel.visible = false
 		_player.input_locked = false
@@ -919,7 +953,7 @@ func advance_dialogue() -> void:
 			_pending_ending_card = false
 			open_ending_card()
 	else:
-		_dialogue_text.text = _dialogue_lines[_dialogue_idx]
+		_show_turn()
 
 
 func _raycast() -> Dictionary:
@@ -933,8 +967,7 @@ func _raycast() -> Dictionary:
 
 
 func trigger_porch_ending() -> void:
-	_pending_ending_card = true
-	_start_dialogue("Helen", finale.get_porch_ending_lines())
+	_start_exchange(finale.get_porch_ending_lines(), true)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -946,6 +979,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif _in_decision:
 				close_decision_modal()
 			elif _in_dialogue:
+				_pending_ending_card = false
 				_in_dialogue = false
 				_dialogue_panel.visible = false
 				_player.input_locked = false

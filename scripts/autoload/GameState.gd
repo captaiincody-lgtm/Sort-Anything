@@ -105,15 +105,15 @@ const MEMORY_DEFS: Dictionary = {
 		"title": "Polaroid #1 — Under the Bed",
 		"location": "Alice's Bedroom (underneath her bed frame)",
 		"texture": "res://assets/textures/props/underbed_shadow_photo.png",
-		"caption": "...I don't remember taking this. Who is standing behind me?",
+		"caption": "I remember holding the thread while she cut it.\nI don't remember anyone in the doorway.",
 	},
 	"halloween_window_polaroid": {
 		"kind": "photo",
 		"room": "Halloween Candy",
-		"title": "Polaroid #2 — Watching From Below",
+		"title": "Polaroid #2 — One More House",
 		"location": "Halloween Room Porch (outside the Left Window)",
 		"texture": "res://assets/textures/props/halloween_window_photo.png",
-		"caption": "\"she is always watching\" — It was taken from inside my room while I was asleep.",
+		"caption": "I was seven. I asked for one more house.\nShe took me down both sides of the street.",
 	},
 	"helens_prescription": {
 		"kind": "item",
@@ -153,7 +153,12 @@ const MEMORY_DEFS: Dictionary = {
 		"title": "A Folder of Papers",
 		"location": "Dad's Garage (under everything, once it's clean)",
 		"texture": "res://assets/textures/story/divorce_folder.png",
-		"caption": "Dissolution of marriage. Dad kept it out here, under all of it.\nThe photo tucked inside is the three of us. Nobody's face is missing.",
+		"caption": "Dad kept the divorce papers out here.\nThere's a photograph clipped to the back.",
+		"enclosure": {
+			"title": "The Three of Us",
+			"texture": "res://assets/textures/story/family_photo.png",
+			"caption": "There she is.\nDad and I are looking at the camera. Mom's looking at me.",
+		},
 	},
 }
 ## Older name, kept so existing code and tests still work.

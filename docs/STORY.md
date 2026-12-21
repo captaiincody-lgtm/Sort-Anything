@@ -21,8 +21,8 @@ Seven memories unlock the ending. Each is a real object that slipped into one of
 
 | # | Memory | Room | How it's found | What Alice takes from it |
 | --- | --- | --- | --- | --- |
-| 1 | Polaroid under the bed | Alice's Bedroom | Crawl under the bed | Someone standing behind her as a child |
-| 2 | Halloween window Polaroid | Halloween Candy | After completion, follow the silhouette outside | Alice as a kid on Halloween, Mom as the silhouette (new art coming) |
+| 1 | Polaroid under the bed | Alice's Bedroom | Crawl under the bed | October 30. Alice holds her lavender rabbit beside the unfinished bat wings. Someone is in the doorway. |
+| 2 | Halloween window Polaroid | Halloween Candy | After completion, follow the silhouette outside | October 31. Seven-year-old Alice wears the finished wings. The silhouette rests a hand on her shoulder. |
 | 3 | Helen's prescription | Potion Pantry | Locked mirror cabinet; opens with the claw-machine key | Sertraline 50 mg, the same as Alice's. The name on it is Helen |
 | 4 | The soaked note | Aquarium Gallery | After completion, the corner tank turns murky; reach in | 573-042-2576. She doesn't know whose number it is |
 | 5 | Alice's Adventures in Wonderland | Button Parlour | After completion, it glows on Grandma White's top shelf | The copy from home. It has a bookmark in it |
@@ -104,4 +104,10 @@ Open questions: how Helen is shown; whether Dad appears at the end; whether ther
 | Models / close-up images / sounds | `art_pipeline/garage.py`, `story_notes.py`, `story_audio.py` |
 | Tests | `tests/story_chain.tscn`, `tests/garage_room.tscn` |
 
-Art to replace (keep file names, 680 x 880, in `assets/textures/story/`): `family_photo.png` and the photo in `divorce_folder.png` are painted placeholders. When the Halloween Polaroid is redone, update its caption in `GameState.MEMORY_DEFS` too.
+## Photo continuity
+
+The two childhood photos are a day apart. Either can be found first. The lavender rabbit, Halloween bucket and crooked wings also turn up at Helen's. In the garage, the player turns over the print clipped to the papers. Helen's face is visible for the first time. Her hand is on Alice's shoulder again.
+
+The print is an enclosure in the folder, so it can be revisited in the binder without adding an eighth memory. Keep the five authored textures separate from the generated stationery. The Polaroids live in `assets/textures/props/`, and `divorce_folder.png`, `family_photo.png` and `halloween_mantel.png` live in `assets/textures/story/`.
+
+Helen kept the Halloween print on the mantel. In her copy, Alice can see her mother's face. The last conversation takes place on that same step. Alice can name her anger and their shared depression without promising to make either go away. Helen will call the clinic herself. Alice offers an hour on Sunday for coffee.

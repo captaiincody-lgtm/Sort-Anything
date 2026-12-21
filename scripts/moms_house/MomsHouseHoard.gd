@@ -12,6 +12,7 @@ signal progress_changed()
 signal toast_requested(msg: String)
 signal note_inspected(speaker: String, lines: Array[String])
 
+const Clutter := preload("res://scripts/moms_house/HouseClutter.gd")
 const FLOOR_Y := MomsHouseLayout.FLOOR_Y
 
 var _cleaning: MomsHouseCleaning
@@ -46,20 +47,14 @@ func _build_hoard_mounds() -> void:
 	var specs := [
 		{"pos": Vector3(-3.8, FLOOR_Y, 6.7), "hidden_stain": true},   # Entryway left wall
 		{"pos": Vector3(-0.3, FLOOR_Y, 6.8), "hidden_stain": false},  # Entryway right corner
-		{"pos": Vector3(-8.0, FLOOR_Y, 5.5), "hidden_stain": true},   # Living room SW corner
-		{"pos": Vector3(-8.0, FLOOR_Y, 2.8), "hidden_stain": false},  # Living room NW corner
-		{"pos": Vector3(0.4, FLOOR_Y, 2.0), "hidden_stain": true},    # Living/Kitchen bottleneck
+		{"pos": Vector3(-7.66, FLOOR_Y, 5.5), "hidden_stain": true},   # Living room SW corner
+		{"pos": Vector3(-7.66, FLOOR_Y, 2.8), "hidden_stain": false},  # Living room NW corner
+		{"pos": Vector3(0.32, FLOOR_Y, 2.0), "hidden_stain": true},    # Living/Kitchen bottleneck
 		{"pos": Vector3(2.2, FLOOR_Y, 1.3), "hidden_stain": false},   # Kitchen north wall
 		{"pos": Vector3(7.6, FLOOR_Y, -0.2), "hidden_stain": false},  # Utility porch corner
-		{"pos": Vector3(-1.4, FLOOR_Y, -0.6), "hidden_stain": true},  # Hallway west pinch
-		{"pos": Vector3(0.4, FLOOR_Y, -3.0), "hidden_stain": false},  # Hallway east pinch
-		{"pos": Vector3(-1.4, FLOOR_Y, -5.8), "hidden_stain": false}, # Back hallway corner
-	]
-
-	var layer_models := [
-		["res://assets/models/moms_house/cardboard_box.glb", "res://assets/models/moms_house/trash_bag.glb"],
-		["res://assets/models/moms_house/cardboard_box.glb", "res://assets/models/moms_house/magazine_pile.glb"],
-		["res://assets/models/moms_house/mail_stack.glb", "res://assets/models/moms_house/trash_bag.glb"],
+		{"pos": Vector3(-1.32, FLOOR_Y, -0.6), "hidden_stain": true},  # Hallway west pinch
+		{"pos": Vector3(0.32, FLOOR_Y, -3.0), "hidden_stain": false},  # Hallway east pinch
+		{"pos": Vector3(-1.32, FLOOR_Y, -5.8), "hidden_stain": false}, # Back hallway corner
 	]
 
 	for i in range(specs.size()):
@@ -67,25 +62,14 @@ func _build_hoard_mounds() -> void:
 		var pos: Vector3 = sp["pos"]
 		var root := Node3D.new()
 		root.position = pos
-		root.rotation.y = float(i) * 0.72
+		root.rotation.y = sin(i*1.29)*.148
 		add_child(root)
 
 		var layer_nodes: Array[Node3D] = []
 		for lv in range(3):
 			var lnode := Node3D.new()
 			lnode.position = Vector3(0.0, float(lv) * 0.36, 0.0)
-			var m0 := str(layer_models[lv][0])
-			var m1 := str(layer_models[lv][1])
-			if ResourceLoader.exists(m0):
-				var a := AssetHelper.instantiate_glb(m0, Vector3.ONE * (1.08 - float(lv) * 0.12))
-				a.position = Vector3(-0.18, 0.0, 0.04)
-				a.rotation.y = float(lv) * 0.45
-				lnode.add_child(a)
-			if ResourceLoader.exists(m1):
-				var b := AssetHelper.instantiate_glb(m1, Vector3.ONE * (1.02 - float(lv) * 0.10))
-				b.position = Vector3(0.22, 0.0, -0.06)
-				b.rotation.y = -float(lv) * 0.55
-				lnode.add_child(b)
+			Clutter.new(lnode).mound(i, lv)
 			root.add_child(lnode)
 			layer_nodes.append(lnode)
 
@@ -110,14 +94,7 @@ func _build_hoard_mounds() -> void:
 			stain_node = Node3D.new()
 			stain_node.position = Vector3(0.0, 0.025, 0.0)
 			stain_node.visible = false
-			var smi := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.38
-			cm.bottom_radius = 0.40
-			cm.height = 0.012
-			cm.material = _mat(Color("3f3325"), 0.52, 0.78)
-			smi.mesh = cm
-			stain_node.add_child(smi)
+			Clutter.spill(stain_node, i, _mat(Color("3f3325"), .52, .78))
 			stain_body = StaticBody3D.new()
 			stain_body.collision_layer = 0 # Enabled only once mound is cleared!
 			stain_body.set_meta("moms_hidden_stain_idx", i)

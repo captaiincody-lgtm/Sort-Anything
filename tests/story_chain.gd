@@ -149,16 +149,25 @@ func _ready() -> void:
 	garage.debug_finish()
 	await frames(2)
 	check(GameState.is_room_completed("dads_garage") and garage._folder.visible, "a clean garage shows the folder")
+	var call := HelenCall.new()
+	add_child(call)
 	garage._take_folder()
+	var reveal := find(garage, MemoryViewer) as MemoryViewer
+	check(reveal != null and reveal._image.texture.resource_path.ends_with("divorce_folder.png"), "The folder opens with the picture face down")
+	if reveal:
+		call._process(HelenCall.RING_DELAY + 0.1)
+		check(call._state == "idle", "Helen waits while the folder is open")
+		reveal._advance()
+		call._process(HelenCall.RING_DELAY + 0.1)
+		check(call._state == "idle", "Helen waits for Alice to put the photo away")
+		check(reveal._image.texture.resource_path.ends_with("family_photo.png") and not reveal._body.text.is_empty(), "Turning the print reveals Helen and Alice's caption")
 	check(GameState.all_memories_collected() and GameState.helen_call_due(), "the last memory makes Mom's call due")
 	await close_viewers()
 	garage.queue_free()
 	await frames(3)
 
 	# ── Mom calls ──
-	var call := HelenCall.new()
-	add_child(call)
-	call.ring_now()
+	call._process(HelenCall.RING_DELAY + 0.1)
 	await frames(5)
 	check(call._state == "ringing", "the phone rings")
 	call._answer()

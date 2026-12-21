@@ -51,7 +51,6 @@ var _shadow_haunt: ShadowHauntingController = null
 var _cat_tree_node: Node3D = null
 var _stuffed_goose_node: Node3D = null
 var _on_porch: bool = false
-var _porch_photo_overlay: CanvasLayer = null
 
 const CAT_TREE_POS := Vector3(6.468, 0.0, 4.37)
 const STUFFED_GOOSE_POS := Vector3(-4.65, 0.0, 5.25)
@@ -1285,60 +1284,14 @@ func _handle_delivery_window_interaction() -> void:
 func _open_porch_photo_overlay() -> void:
 	_ui_open = true
 	_player.input_locked = true
-	_player.set_mouse_captured(false)
 	GameState.record_photo_discovered("halloween_window_polaroid")
 	SoundManager.abrupt_stop_music()
-	SoundManager.play_sfx("paper_rustle", 0.68, -5.0)
-	if _porch_photo_overlay != null and is_instance_valid(_porch_photo_overlay):
-		_porch_photo_overlay.queue_free()
-	_porch_photo_overlay = CanvasLayer.new()
-	_porch_photo_overlay.layer = 30
-	add_child(_porch_photo_overlay)
-
-	var bg := ColorRect.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.02, 0.01, 0.04, 0.92)
-	_porch_photo_overlay.add_child(bg)
-
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_porch_photo_overlay.add_child(center)
-
-	var vbox := VBoxContainer.new()
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 14)
-	center.add_child(vbox)
-
-	var tr := TextureRect.new()
-	if ResourceLoader.exists("res://assets/textures/props/halloween_window_photo.png"):
-		tr.texture = load("res://assets/textures/props/halloween_window_photo.png")
-	tr.custom_minimum_size = Vector2(360, 480)
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	vbox.add_child(tr)
-
-	var cap := Label.new()
-	cap.text = "...When was this taken? That's my bed."
-	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	CuteUI.apply_body_font(cap, 15, Color(0.82, 0.78, 0.86))
-	vbox.add_child(cap)
-
-	var close_btn := Button.new()
-	close_btn.text = "Put Photo Back Down"
-	close_btn.custom_minimum_size = Vector2(220, 42)
-	CuteUI.style_jelly_button(close_btn, Color(0.22, 0.14, 0.26), Color(0.58, 0.30, 0.44), 14, false, 16)
-	close_btn.pressed.connect(func():
-		if _porch_photo_overlay != null and is_instance_valid(_porch_photo_overlay):
-			_porch_photo_overlay.queue_free()
-			_porch_photo_overlay = null
+	MemoryViewer.show_memory(self, "halloween_window_polaroid", func():
 		_ui_open = false
 		_player.input_locked = false
 		_player.set_mouse_captured(true)
 		SoundManager.fade_in_music(2.8)
 	)
-	var btn_c := CenterContainer.new()
-	btn_c.add_child(close_btn)
-	vbox.add_child(btn_c)
 
 
 func _pick_up_jar(jar: CandyJar) -> void:

@@ -11,6 +11,9 @@ extends Node3D
 ##   - Alice's Old Bedroom       (echoes Candy Room & Aquarium)
 ##   - Helen's Master Bedroom    (final emotional space)
 
+const Craft := preload("res://scripts/moms_house/HouseCraft.gd")
+const Furnishings := preload("res://scripts/moms_house/HouseFurnishings.gd")
+const Trim := preload("res://scripts/moms_house/HouseTrim.gd")
 const FLOOR_Y := 0.24
 const WALL_H := 2.75
 const CEIL_Y := FLOOR_Y + WALL_H
@@ -25,6 +28,8 @@ func build() -> void:
 	_build_interior_walls_and_doors()
 	_build_room_fixtures()
 	_build_interior_lights()
+	Trim.new(self).build()
+	Furnishings.new(self).build()
 
 
 func _mat(col: Color, rough := 0.80, metal := 0.0, emit := Color.BLACK, emit_e := 0.0) -> StandardMaterial3D:
@@ -115,6 +120,7 @@ func _add_hinged_door(id: String, display_name: String, hinge_pos: Vector3, widt
 		body.add_child(knob)
 
 	pivot.add_child(body)
+	Trim.new(self).door(pivot, width, id == "front_door")
 	doors.append({
 		"id": id,
 		"name": display_name,
@@ -150,13 +156,13 @@ func get_door_info(door_id: String) -> Dictionary:
 
 func _build_floors_and_ceilings() -> void:
 	var foundation := _mat(Color("66635d"), 0.92)
-	var carpet := _mat(Color("8f8472"), 0.95)
-	var linoleum := _mat(Color("b8b19c"), 0.58)
-	var hall_wood := _mat(Color("6e523a"), 0.68)
-	var bath_tile := _mat(Color("9eb5ab"), 0.42)
-	var alice_carpet := _mat(Color("8c8294"), 0.94)
-	var master_carpet := _mat(Color("7c756d"), 0.95)
-	var porch_conc := _mat(Color("838079"), 0.90)
+	var carpet := Craft.surface(8, "9b7960", 1)
+	var linoleum := Craft.surface(5, "dad1aa", 0.41)
+	var hall_wood := Craft.surface(4, "925a35", 0.175)
+	var bath_tile := Craft.surface(5, "a7bea3", 0.15)
+	var alice_carpet := Craft.surface(8, "907386", 1)
+	var master_carpet := Craft.surface(8, "7e7565", 1)
+	var porch_conc := Craft.surface(8, "897e75", 1)
 	var ceiling_mat := _mat(Color("dbd7ce"), 0.92)
 
 	# Solid concrete foundation slab under main house (X in [-9, 9], Z in [-7.5, 7.5])
@@ -210,32 +216,47 @@ func _build_floors_and_ceilings() -> void:
 	_box(Vector3(18.3, 0.18, 15.3), Vector3(0.0, CEIL_Y + 0.09, 0.0), ceiling_mat)
 
 
+func _side_window(x: float, z: float, w: float, siding: Material, glass: Material) -> void:
+	_wall_z(z-w*.5, z+w*.5, x, siding, .85)
+	_wall_z(z-w*.5, z+w*.5, x, siding, .45, FLOOR_Y+2.30)
+	_box(Vector3(.055,1.45,w), Vector3(x,FLOOR_Y+1.575,z),glass)
+
+
 func _build_exterior_shell_and_roof() -> void:
-	var siding := _mat(Color("879083"), 0.84) # Weathered muted sage-gray siding
+	var siding := Craft.surface(6, "73887b", 0.15)
 	var trim := _mat(Color("d3d0c6"), 0.76)
 	var roof := _mat(Color("343230"), 0.92)
-	var brick := _mat(Color("6d3d34"), 0.88)
+	var brick := Craft.surface(7, "884734", 0.105)
 	var glass := _mat(Color("6e8591"), 0.16, 0.1)
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.albedo_color.a = 0.28
+	glass.albedo_color.a = 0.16
+	glass.metallic_specular = .075
 
 	# South Front Wall (Z = 7.5) with Front Door opening (X in [-2.75, -1.65]) & Living Room picture window (X in [-7.2, -4.4])
 	_wall_x(-9.0, -7.2, 7.5, siding)
 	_wall_x(-7.2, -4.4, 7.5, siding, 0.85, FLOOR_Y) # under picture window
 	_wall_x(-7.2, -4.4, 7.5, siding, 0.45, FLOOR_Y + 2.30) # above picture window
-	_box(Vector3(2.8, 1.45, 0.06), Vector3(-5.8, FLOOR_Y + 1.58, 7.5), glass, false)
+	_box(Vector3(2.8, 1.45, 0.06), Vector3(-5.8, FLOOR_Y + 1.575, 7.5), glass)
 	_wall_x(-4.4, -2.75, 7.5, siding)
 	_wall_x(-2.75, -1.65, 7.5, siding, WALL_H - 2.12, FLOOR_Y + 2.12) # transom above front door
-	_wall_x(-1.65, 9.0, 7.5, siding)
+	_wall_x(-1.65, 1.58, 7.5, siding)
+	_wall_x(1.58, 3.98, 7.5, siding, .85)
+	_wall_x(1.58, 3.98, 7.5, siding, .45, FLOOR_Y+2.30)
+	_box(Vector3(2.4,1.45,.06), Vector3(2.78,FLOOR_Y+1.575,7.5),glass)
+	_wall_x(3.98, 9.0, 7.5, siding)
 
 	# North Back Wall (Z = -7.5)
 	_wall_x(-9.0, 9.0, -7.5, siding)
 
 	# West Wall (X = -9.0)
-	_wall_z(-7.5, 7.5, -9.0, siding)
+	_wall_z(-7.5, -4.0, -9.0, siding)
+	_wall_z(-2.0, 7.5, -9.0, siding)
+	_side_window(-9.0, -3.0, 2.0, siding, glass)
 
 	# East Wall (X = 9.0) — open at Back Utility Porch (Z in [-2.5, 0.5]) so you can walk out to the dumpster!
-	_wall_z(-7.5, -2.5, 9.0, siding)
+	_wall_z(-7.5, -5.5, 9.0, siding)
+	_wall_z(-3.7, -2.5, 9.0, siding)
+	_side_window(9.0, -4.6, 1.8, siding, glass)
 	_wall_z(0.5, 7.5, 9.0, siding)
 
 	# Front Porch overhang & 2 weathered wood posts
@@ -250,7 +271,7 @@ func _build_exterior_shell_and_roof() -> void:
 	_box(Vector3(1.1, 2.2, 1.1), Vector3(-8.4, CEIL_Y + 1.4, 4.2), brick, false)
 
 	# Front Door (hinged at X = -2.75, Z = 7.5, swings inward into Living Room)
-	_add_hinged_door("front_door", "Front Door", Vector3(-2.75, FLOOR_Y, 7.5), 1.06, 0.0, -1.45, Color("5a4434"))
+	_add_hinged_door("front_door", "Front Door", Vector3(-2.75, FLOOR_Y, 7.5), 1.06, 0.0, 1.45, Color("5a4434"))
 
 
 func _build_interior_walls_and_doors() -> void:
@@ -276,7 +297,7 @@ func _build_interior_walls_and_doors() -> void:
 	_wall_z(-7.5, -4.72, -2.0, alice_wall)
 	_wall_z(-3.68, 1.0, -2.0, hall_wall)
 	_wall_z(-4.72, -3.68, -2.0, hall_wall, WALL_H - 2.12, FLOOR_Y + 2.12)
-	_add_hinged_door("alice_bedroom_door", "Alice's Old Bedroom", Vector3(-2.0, FLOOR_Y, -3.68), 0.98, -PI * 0.5, 1.45, Color("c9c2b8"))
+	_add_hinged_door("alice_bedroom_door", "Alice's Old Bedroom", Vector3(-2.0, FLOOR_Y, -3.68), 0.98, PI * 0.5, 1.45, Color("c9c2b8"))
 
 	# South wall of Kitchen / Back Utility Porch divider (Z = 0.5, X from 1.0 to 9.0)
 	# Back Kitchen Door at X in [5.68, 6.72]
@@ -298,24 +319,23 @@ func _build_interior_walls_and_doors() -> void:
 	_wall_x(1.0, 1.85, -3.8, bath_wall)
 	_wall_x(2.85, 4.2, -3.8, bath_wall)
 	_wall_x(1.85, 2.85, -3.8, bath_wall, WALL_H - 2.12, FLOOR_Y + 2.12)
-	_add_hinged_door("bathroom_door", "Bathroom", Vector3(1.85, FLOOR_Y, -3.8), 0.96, 0.0, 1.45, Color("d4d0c8"))
+	_add_hinged_door("bathroom_door", "Bathroom", Vector3(2.85, FLOOR_Y, -3.8), 0.96, PI, -1.45, Color("d4d0c8"))
 
 	# Helen's Master Bedroom West wall (X = 4.2, Z from -3.8 to -2.5 -> Doorway at Z in [-3.65, -2.65])
 	_wall_z(-3.65, -2.65, 4.2, hall_wall, WALL_H - 2.12, FLOOR_Y + 2.12)
-	_add_hinged_door("master_bedroom_door", "Mom's Bedroom", Vector3(4.2, FLOOR_Y, -3.65), 0.96, PI * 0.5, -1.45, Color("c9c2b8"))
+	_add_hinged_door("master_bedroom_door", "Mom's Bedroom", Vector3(4.2, FLOOR_Y, -3.65), 0.96, -PI * 0.5, 1.45, Color("c9c2b8"))
 
 
 func _build_room_fixtures() -> void:
-	var oak := _mat(Color("7b5434"), 0.60)
+	var oak := Craft.surface(4, "925b36", 0.27)
 	var counter := _mat(Color("bdb7a6"), 0.48)
 	var steel := _mat(Color("8a8f94"), 0.28, 0.78)
-	var brick := _mat(Color("6d3d34"), 0.88)
+	var brick := Craft.surface(7, "884734", 0.105)
 	var dark_wood := _mat(Color("3f2c1f"), 0.64)
 	var porcelain := _mat(Color("eae7e0"), 0.20)
 	var fabric_chair := _mat(Color("5b4d44"), 0.92)
 	var bed_sheet := _mat(Color("c8c3ba"), 0.90)
 	var alice_bed_sheet := _mat(Color("9d8eb0"), 0.90)
-	var curtain := _mat(Color("4e4c49"), 0.92)
 
 	# --- 1. LIVING ROOM FIXTURES ---
 	# Brick fireplace & oak mantel along West wall
@@ -323,14 +343,14 @@ func _build_room_fixtures() -> void:
 	_box(Vector3(0.92, 0.12, 2.45), Vector3(-8.48, FLOOR_Y + 1.40, 4.2), dark_wood, false)
 	# Built-in sagging oak bookshelves (echo of the Bookshop)
 	for bz in [1.85, 6.35]:
-		_box(Vector3(0.45, 2.1, 1.55), Vector3(-8.68, FLOOR_Y + 1.05, bz), oak)
+		_box(Vector3(0.45, 2.1, 1.55), Vector3(-8.68, FLOOR_Y + 1.05, bz), oak).get_child(1).hide()
 	# Lived-in Sofa (where Helen is nearby)
 	if ResourceLoader.exists("res://assets/models/moms_house/sofa.glb"):
 		var sofa := AssetHelper.instantiate_glb("res://assets/models/moms_house/sofa.glb", Vector3.ONE)
 		sofa.position = Vector3(-4.2, FLOOR_Y, 2.2)
 		add_child(sofa)
 	# Armchair & old CRT TV console
-	_box(Vector3(0.95, 0.44, 0.92), Vector3(-6.2, FLOOR_Y + 0.22, 5.2), fabric_chair)
+	_box(Vector3(0.95, 0.44, 0.92), Vector3(-6.2, FLOOR_Y + 0.22, 5.2), _mat(Color("874f40")))
 	_box(Vector3(0.95, 0.82, 0.22), Vector3(-6.2, FLOOR_Y + 0.65, 5.56), fabric_chair, false)
 	_box(Vector3(1.15, 0.58, 0.56), Vector3(-2.6, FLOOR_Y + 0.29, 1.55), dark_wood)
 	_box(Vector3(0.72, 0.56, 0.46), Vector3(-2.6, FLOOR_Y + 0.86, 1.55), _mat(Color("222428"), 0.45))
@@ -377,7 +397,6 @@ func _build_room_fixtures() -> void:
 		add_child(toilet)
 	# Alcove Tub / Shower at North end of Bathroom
 	_box(Vector3(2.9, 0.54, 1.02), Vector3(2.6, FLOOR_Y + 0.27, -6.92), porcelain)
-	_box(Vector3(2.9, 1.85, 0.04), Vector3(2.6, FLOOR_Y + 1.42, -6.38), _mat(Color("d6dfd8"), 0.88), false)
 
 	# --- 5. ALICE'S OLD CHILDHOOD BEDROOM (echo of Candy Room & Aquarium) ---
 	# Twin bed frame
@@ -393,7 +412,6 @@ func _build_room_fixtures() -> void:
 	_box(Vector3(1.85, 0.46, 2.15), Vector3(7.45, FLOOR_Y + 0.23, -5.9), dark_wood)
 	_box(Vector3(1.78, 0.24, 2.06), Vector3(7.45, FLOOR_Y + 0.54, -5.9), bed_sheet, false)
 	_box(Vector3(1.45, 0.92, 0.56), Vector3(5.3, FLOOR_Y + 0.46, -7.08), dark_wood)
-	_box(Vector3(2.1, 1.75, 0.08), Vector3(8.86, FLOOR_Y + 1.48, -4.6), curtain, false)
 
 
 var interior_lights: Array[OmniLight3D] = []
@@ -411,7 +429,7 @@ func _build_interior_lights() -> void:
 		Vector3(6.6, CEIL_Y - 0.14, -4.8),   # Helen's Bedroom
 		Vector3(6.5, CEIL_Y - 0.14, -1.0),   # Back Utility Porch
 	]
-	var dome_mat := _mat(Color("f4eedc"), 0.3, 0.0, Color("f6e8c8"), 1.1)
+	var dome_mat := _mat(Color("f4eedc"), 0.85, 0.0, Color("f6c786"), 1.15)
 	for fp in fixtures:
 		var dome := MeshInstance3D.new()
 		var sm := SphereMesh.new()
@@ -419,6 +437,7 @@ func _build_interior_lights() -> void:
 		sm.height = 0.14
 		sm.material = dome_mat
 		dome.mesh = sm
+		dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		dome.position = fp
 		add_child(dome)
 
@@ -426,15 +445,23 @@ func _build_interior_lights() -> void:
 		lgt.position = fp - Vector3(0.0, 0.22, 0.0)
 		lgt.light_color = Color("f2e4c8")
 		lgt.light_energy = 1.15
-		lgt.omni_range = 8.2
+		lgt.omni_range = 5.7 if fp.x != 2.6 else 3.45
+		lgt.omni_attenuation = 1.45
+		lgt.light_specular = .09
+		lgt.shadow_enabled = fp.x in [-4.2,5.2,-5.5,6.6]
+		lgt.shadow_blur = 2.0
+		lgt.distance_fade_enabled = true
+		lgt.distance_fade_begin = 10
+		lgt.distance_fade_shadow = 6
+		lgt.distance_fade_length = 3
 		add_child(lgt)
 		interior_lights.append(lgt)
 
 
 func set_warmth_ratio(t: float) -> void:
 	var k := clampf(t, 0.0, 1.0)
-	var energy := lerpf(1.12, 1.44, k)
-	var col := Color("ebe0c9").lerp(Color("fae9c8"), k)
+	var energy := lerpf(1.42, 1.8, k)
+	var col := Color("ffdcb2").lerp(Color("ffe3bc"), k)
 	for lgt in interior_lights:
 		if is_instance_valid(lgt):
 			lgt.light_energy = energy

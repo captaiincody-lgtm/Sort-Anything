@@ -159,6 +159,10 @@ func _build_bathroom_fixtures_and_cabinet() -> void:
 	_med_contents_root.position = Vector3(3.45, FLOOR_Y + 1.32, -4.10)
 	_med_contents_root.visible = false
 	add_child(_med_contents_root)
+	var tray := preload("res://scripts/moms_house/HouseCraft.gd").new(_med_contents_root)
+	tray.box(0,.02,0,.68,.038,.192,"d6dacd")
+	tray.box(0,.058,-.088,.68,.044,.015,"bbb497")
+	tray.flush()
 
 	# 5 Expired Empty Bottles + 1 Active Current Prescription Bottle (left untouched!)
 	for i in range(5):
@@ -276,22 +280,22 @@ func _build_alice_old_bedroom() -> void:
 			"start": Vector3(-7.0, FLOOR_Y, -4.6),
 			"target": Vector3(-7.9, FLOOR_Y + 0.62, -6.45), # On Alice's old twin bed pillow
 			"model": "res://assets/models/moms_house/childhood_plush.glb",
-			"note": "My old lavender bunny. Put it back on the pillow where it belongs.",
+			"note": "My bunny. That orange stitch in her ear is the same thread Mom used for my bat wings.",
 		},
 		{
 			"id": "pumpkin_bucket",
 			"name": "Old Plastic Halloween Bucket",
 			"start": Vector3(-5.8, FLOOR_Y, -4.2),
 			"target": Vector3(-6.0, FLOOR_Y + 0.88, -7.10), # On dresser
-			"model": "res://assets/models/moms_house/sewing_tin_real.glb",
-			"note": "The orange bucket I used to dump out on the rug every October.",
+			"model": "res://assets/models/props/pumpkin_bucket.glb",
+			"note": "I used to sort the candy on the rug. Mom got all the black licorice.",
 		},
 		{
 			"id": "sketchbook",
 			"name": "Crayons & Childhood Sketchbook",
 			"start": Vector3(-4.8, FLOOR_Y, -6.0),
 			"target": Vector3(-5.5, FLOOR_Y + 0.88, -7.10), # On dresser
-			"model": "res://assets/models/moms_house/keepsake_frame.glb",
+			"model": "",
 			"note": "Drawings of castles and giant jars of candy. Set it neatly on the dresser.",
 		},
 		{
@@ -310,7 +314,9 @@ func _build_alice_old_bedroom() -> void:
 		root.position = d["start"]
 		add_child(root)
 		var mpath := str(d["model"])
-		if ResourceLoader.exists(mpath):
+		if d["id"] == "sketchbook":
+			preload("res://scripts/moms_house/HouseClutter.gd").new(root).sketchbook()
+		elif ResourceLoader.exists(mpath):
 			root.add_child(AssetHelper.instantiate_glb(mpath, Vector3.ONE))
 		var body := StaticBody3D.new()
 		body.collision_layer = 4

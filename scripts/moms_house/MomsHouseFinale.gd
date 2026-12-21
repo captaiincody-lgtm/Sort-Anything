@@ -19,6 +19,8 @@ signal master_bedroom_cleared()
 signal ending_dialogue_requested(speaker: String, lines: Array[String])
 signal toast_requested(msg: String)
 
+const Craft := preload("res://scripts/moms_house/HouseCraft.gd")
+const Furnishings := preload("res://scripts/moms_house/HouseFurnishings.gd")
 const FLOOR_Y := MomsHouseLayout.FLOOR_Y
 
 var _cleaning: MomsHouseCleaning
@@ -66,12 +68,10 @@ func _build_curtains_and_window_light() -> void:
 	_curtain_node.position = Vector3(8.78, FLOOR_Y + 1.48, -4.6)
 	add_child(_curtain_node)
 
-	var cmi := MeshInstance3D.new()
-	var cbm := BoxMesh.new()
-	cbm.size = Vector3(0.10, 1.78, 2.15)
-	cbm.material = _mat(Color("484644"), 0.94)
-	cmi.mesh = cbm
-	_curtain_node.add_child(cmi)
+	var drape := Craft.new(_curtain_node)
+	drape.at(0,0,0,-PI/2)
+	drape.curtain(0,0,0,2.15,1.84,"5d4648",19)
+	drape.flush()
 
 	_curtain_body = StaticBody3D.new()
 	_curtain_body.collision_layer = 4
@@ -88,7 +88,7 @@ func _build_curtains_and_window_light() -> void:
 	_window_light.position = Vector3(8.0, FLOOR_Y + 1.65, -4.6)
 	_window_light.light_color = Color("f4dec2")
 	_window_light.light_energy = 0.0
-	_window_light.omni_range = 7.2
+	_window_light.omni_range = 4.8
 	add_child(_window_light)
 
 
@@ -97,37 +97,13 @@ func _build_master_bed_state() -> void:
 	_bed_mess_node = Node3D.new()
 	_bed_mess_node.position = Vector3(7.45, FLOOR_Y + 0.68, -5.9)
 	add_child(_bed_mess_node)
-	var rumpled_mat := _mat(Color("686c67"), 0.95)
-	for off in [Vector3(-0.35, 0.05, 0.2), Vector3(0.28, 0.08, -0.15), Vector3(0.0, 0.06, 0.45)]:
-		var mi := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.46
-		sm.height = 0.24
-		sm.material = rumpled_mat
-		mi.mesh = sm
-		mi.position = off
-		_bed_mess_node.add_child(mi)
+	Furnishings.new(_bed_mess_node).master_bedding(true)
 
 	_bed_tidy_node = Node3D.new()
 	_bed_tidy_node.position = Vector3(7.45, FLOOR_Y + 0.68, -5.9)
 	_bed_tidy_node.visible = false
 	add_child(_bed_tidy_node)
-	var quilt := MeshInstance3D.new()
-	var qbm := BoxMesh.new()
-	qbm.size = Vector3(1.80, 0.08, 1.62)
-	qbm.material = _mat(Color("7b8c7d"), 0.92)
-	quilt.mesh = qbm
-	quilt.position = Vector3(0.0, 0.0, 0.22)
-	_bed_tidy_node.add_child(quilt)
-	var pillow_mat := _mat(Color("e2ded6"), 0.90)
-	for px in [-0.44, 0.44]:
-		var pil := MeshInstance3D.new()
-		var pbm := BoxMesh.new()
-		pbm.size = Vector3(0.68, 0.14, 0.42)
-		pbm.material = pillow_mat
-		pil.mesh = pbm
-		pil.position = Vector3(px, 0.05, -0.76)
-		_bed_tidy_node.add_child(pil)
+	Furnishings.new(_bed_tidy_node).master_bedding(false)
 
 	_bed_body = StaticBody3D.new()
 	_bed_body.collision_layer = 4
@@ -223,7 +199,7 @@ func open_curtains() -> bool:
 	tw.set_parallel(true)
 	tw.tween_property(_curtain_node, "scale:z", 0.16, 0.45).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(_curtain_node, "position:z", -5.52, 0.45).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(_window_light, "light_energy", 1.85, 0.65)
+	tw.tween_property(_window_light, "light_energy", 1.15, 0.65)
 	SoundManager.play_sfx("paper_rustle", 0.78, -5.0)
 	toast_requested.emit("Opened the heavy curtains. Pale autumn light fills Mom's room.")
 	progress_changed.emit()
@@ -297,18 +273,25 @@ func _check_master_cleared() -> void:
 		master_bedroom_cleared.emit()
 
 
-func get_porch_ending_lines() -> Array[String]:
+func get_porch_ending_lines() -> Array:
 	ending_seen = true
-	var lines: Array[String] = [
-		"Hey... I needed a minute of cold air.",
-		"I walked through the kitchen and your old room while you were finishing up in mine.",
-		"A clean floor doesn't fix ten years, Alice. I know that. And I know I made you carry things a kid shouldn't have to carry.",
-		"I saw that clinic card you set on the dresser. ...I'll call them Monday. For real this time.",
-		"You don't have to come back if it's too much. I mean it.",
-		"Alice: \"I'll come back next Sunday, Mom. We can do the hall closet together.\"",
-		"...Okay. Next Sunday, then. Drive safe, kiddo.",
+	return [
+		["Helen", "You used to stand right there on that step. One more house, Mom. Just one more."],
+		["Alice", "My bucket was so heavy you had to carry it."],
+		["Helen", "I kept telling you we had plenty of candy."],
+		["Alice", "I just wanted to keep walking with you."],
+		["Helen", "..."],
+		["Helen", "I'm sorry I left you waiting for me so many times, Alice."],
+		["Alice", "I still get mad about it. Even today."],
+		["Helen", "I kept thinking I'd call you when the depression let up. Then I'd have to explain where I'd been."],
+		["Alice", "I know what it's like, Mom. I have it too."],
+		["Helen", "Oh, honey. I didn't know."],
+		["Helen", "That card on the dresser... I'll call the clinic Monday. I'll do that part."],
+		["Alice", "I could come by next Sunday for an hour. Maybe have coffee."],
+		["Helen", "You don't have to come back to clean."],
+		["Alice", "I know. Just coffee."],
+		["Helen", "Sunday, then."],
 	]
-	return lines
 
 
 func get_summary_text() -> String:
@@ -344,7 +327,7 @@ func deserialize(d: Dictionary) -> void:
 		_curtain_body.collision_layer = 0
 		_curtain_node.scale.z = 0.16
 		_curtain_node.position.z = -5.52
-		_window_light.light_energy = 1.85
+		_window_light.light_energy = 1.15
 	if bool(d.get("bed_made", false)) and not bed_made:
 		bed_made = true
 		_bed_mess_node.visible = false

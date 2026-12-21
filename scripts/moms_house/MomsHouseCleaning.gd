@@ -2,7 +2,7 @@ class_name MomsHouseCleaning
 extends Node3D
 
 ## Mom's House — Section 2 Cleaning & Trash Manager:
-##  - Loose Trash bagging (MultiMeshInstance3D) into Alice's trash bag (0..12)
+##  - Loose Trash bagging into Alice's trash bag (0..12)
 ##  - 3 Indoor Trash Cans (deposit loose bag, or pull a tied bag out to haul to the dumpster)
 ##  - Tied Trash Bag -> Green Rental Dumpster runs (with physical stacked bags inside dumpster!)
 ##  - Cardboard Box breakdown (box -> flattened & bagged)
@@ -17,9 +17,8 @@ const BAG_CAPACITY := 12
 const CAN_CAPACITY := 24
 const FLOOR_Y := MomsHouseLayout.FLOOR_Y
 
-# Loose trash MultiMesh pool
-var _trash_mmi: MultiMeshInstance3D
-var trash_items: Array[Dictionary] = [] # {pos, basis, scale, active}
+const Clutter := preload("res://scripts/moms_house/HouseClutter.gd")
+var trash_items: Array[Dictionary] = [] # {pos, node, active}
 
 # Indoor trash cans: {id, name, pos, count, node, label}
 var trash_cans: Array[Dictionary] = []
@@ -78,7 +77,7 @@ func _spawn_indoor_trash_cans() -> void:
 	var specs := [
 		{"id": "can_kitchen", "name": "Kitchen Trash Can", "pos": Vector3(7.45, FLOOR_Y, 6.2)},
 		{"id": "can_porch", "name": "Porch Trash Can", "pos": Vector3(4.85, FLOOR_Y, -1.8)},
-		{"id": "can_bath", "name": "Bathroom Trash Can", "pos": Vector3(2.55, FLOOR_Y, -4.25)},
+		{"id": "can_bath", "name": "Bathroom Trash Can", "pos": Vector3(3.86, FLOOR_Y, -4.88)},
 	]
 	for sp in specs:
 		var root := Node3D.new()
@@ -147,43 +146,28 @@ func _spawn_loose_trash() -> void:
 		Vector3(6.6, FLOOR_Y + 0.04, 3.6),   # Kitchen floor
 		Vector3(6.0, FLOOR_Y + 0.04, -0.6),  # Back Utility Porch
 	]
-	var colors := [
-		Color("d6cfc0"), # crumpled paper / receipt
-		Color("9e5b44"), # takeout wrapper
-		Color("5d7382"), # plastic bottle / bag
-		Color("b59b68"), # cardboard scrap
-		Color("7c8568"), # empty carton
-	]
-
 	var total := 48
-	_trash_mmi = MultiMeshInstance3D.new()
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.instance_count = total
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.16, 0.09, 0.14)
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.86
-	mesh.material = mat
-	mm.mesh = mesh
-	_trash_mmi.multimesh = mm
-	add_child(_trash_mmi)
-
+	var templates := []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20262
 	for i in range(total):
 		var c: Vector3 = clusters[i % clusters.size()]
 		var ang := rng.randf_range(0.0, TAU)
 		var r := rng.randf_range(0.12, 1.35)
-		var pos := c + Vector3(cos(ang) * r, rng.randf_range(0.0, 0.04), sin(ang) * r)
-		var rot := Vector3(rng.randf_range(-0.3, 0.3), rng.randf_range(0.0, TAU), rng.randf_range(-0.3, 0.3))
-		var sc := Vector3(rng.randf_range(0.75, 1.4), rng.randf_range(0.65, 1.3), rng.randf_range(0.75, 1.35))
-		var basis := Basis.from_euler(rot)
-		mm.set_instance_transform(i, Transform3D(basis.scaled(sc), pos))
-		mm.set_instance_color(i, colors[i % colors.size()])
-		trash_items.append({"pos": pos, "basis": basis, "scale": sc, "active": true})
+		var pos := c + Vector3(cos(ang) * r, 0, sin(ang)*r)
+		pos.y = FLOOR_Y+.024
+		var item: Node3D
+		if i < 5:
+			item = Node3D.new()
+			Clutter.new(item).scraps(i)
+			templates.append(item)
+		else:
+			item = templates[i%5].duplicate()
+		item.position = pos
+		item.rotation.y = rng.randf_range(0.0, TAU)
+		item.scale = Vector3.ONE*rng.randf_range(.87,1.14)
+		add_child(item)
+		trash_items.append({"pos": pos, "node": item, "active": true})
 
 
 func _spawn_cardboard_boxes() -> void:
@@ -234,20 +218,11 @@ func _spawn_dust_piles() -> void:
 		Vector3(2.2, FLOOR_Y + 0.02, -5.2),
 		Vector3(-4.2, FLOOR_Y + 0.02, -3.5),
 	]
-	var dust_mat := _mat(Color("7d7569"), 0.96, 0.88)
 	for i in range(positions.size()):
 		var root := Node3D.new()
 		root.position = positions[i]
 		add_child(root)
-		for k in range(3):
-			var mi := MeshInstance3D.new()
-			var sm := SphereMesh.new()
-			sm.radius = 0.14 - float(k) * 0.025
-			sm.height = 0.07
-			sm.material = dust_mat
-			mi.mesh = sm
-			mi.position = Vector3(cos(float(k) * 2.1) * 0.11, 0.02, sin(float(k) * 2.1) * 0.11)
-			root.add_child(mi)
+		Clutter.new(root).dust(i)
 		var body := StaticBody3D.new()
 		body.collision_layer = 4
 		body.set_meta("moms_dust_idx", i)
@@ -283,14 +258,7 @@ func _spawn_floor_stains() -> void:
 		root.position = positions[i]
 		add_child(root)
 		var mat := _mat(stain_colors[i % stain_colors.size()], 0.42, 0.78)
-		var mi := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.36
-		cm.bottom_radius = 0.38
-		cm.height = 0.012
-		cm.material = mat
-		mi.mesh = cm
-		root.add_child(mi)
+		Clutter.spill(root, i, mat)
 		var body := StaticBody3D.new()
 		body.collision_layer = 4
 		body.set_meta("moms_stain_idx", i)
@@ -335,7 +303,7 @@ func bag_trash_item(idx: int) -> bool:
 		toast_requested.emit("Carry this full trash bag out to the green dumpster first!")
 		return false
 	trash_items[idx]["active"] = false
-	_trash_mmi.multimesh.set_instance_transform(idx, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3(0, -50, 0)))
+	(trash_items[idx]["node"] as Node3D).hide()
 	bag_fill += 1
 	trash_bagged_total += 1
 	SoundManager.play_sfx("paper_rustle", randf_range(0.92, 1.12), -5.0)
@@ -557,7 +525,7 @@ func deserialize(d: Dictionary) -> void:
 		var idx := int(idx_v)
 		if idx >= 0 and idx < trash_items.size() and trash_items[idx]["active"]:
 			trash_items[idx]["active"] = false
-			_trash_mmi.multimesh.set_instance_transform(idx, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3(0, -50, 0)))
+			(trash_items[idx]["node"] as Node3D).hide()
 
 	for idx_v in d.get("boxes_done", []):
 		var idx := int(idx_v)

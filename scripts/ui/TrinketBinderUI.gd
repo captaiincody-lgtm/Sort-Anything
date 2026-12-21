@@ -749,7 +749,7 @@ func _make_mystery_stats_card() -> PanelContainer:
 	var foot := Label.new()
 	foot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if hidden_rooms.is_empty():
-		foot.text = "Mom called." if GameState.story_flag("helen_called") else "All of them. My phone's about to ring, isn't it."
+		foot.text = "Mom called." if GameState.story_flag("helen_called") else "Seven memories. I know that handwriting now."
 	else:
 		foot.text = "Still hidden in: " + ", ".join(hidden_rooms)
 	CuteUI.apply_body_font(foot, 10, Color(0.76, 0.68, 0.78))
@@ -788,15 +788,20 @@ func _open_binder_photo_viewer(pdef: Dictionary) -> void:
 
 	var cap := Label.new()
 	cap.text = str(pdef.get("caption", "..."))
+	cap.custom_minimum_size.x = 540
+	cap.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	CuteUI.apply_body_font(cap, 14, Color(0.84, 0.78, 0.86))
 	vbox.add_child(cap)
 
 	var close_btn := Button.new()
-	close_btn.text = "Put It Away"
+	close_btn.text = "Turn the Photo Over" if pdef.has("enclosure") else "Put It Away"
 	close_btn.custom_minimum_size = Vector2(190, 40)
 	CuteUI.style_jelly_button(close_btn, Color("ffd2c0"), Color(0.62, 0.28, 0.44), 13, false, 14)
 	close_btn.pressed.connect(func():
+		if pdef.has("enclosure"):
+			_open_binder_photo_viewer(pdef["enclosure"])
+			return
 		if _binder_photo_overlay != null and is_instance_valid(_binder_photo_overlay):
 			_binder_photo_overlay.queue_free()
 			_binder_photo_overlay = null

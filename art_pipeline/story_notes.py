@@ -1,8 +1,7 @@
 """Close-up images for the memories Alice finds (shown in the memory viewer and the binder).
 Run: python3 art_pipeline/story_notes.py   ->  assets/textures/story/*.png
 Mom's handwriting uses alice_script.otf; printed text uses DejaVu. Drawn at 2x, then downsampled.
-The family photo in divorce_folder.png is a painted placeholder; swap in a real image any time
-(keep the file name, 680x880)."""
+The folder and its removable photograph are separate authored textures. Leave them intact."""
 from pathlib import Path
 from random import Random
 from math import sin, cos, pi
@@ -263,96 +262,8 @@ def bookmark():
     done(im, 'birthday_bookmark')
 
 
-# ── 5. The divorce folder and the family photo ────────────────────────────
-def family_photo(size):
-    """Painted placeholder: a sunny backyard, Dad, Mom and little Alice. Replace with real art."""
-    rng = Random(21)
-    w, h = size
-    ph = Image.new('RGBA', size, (250, 246, 236, 255))
-    pic = Image.new('RGBA', (w - 40 * K, int(h * .78)), (0, 0, 0, 255))
-    pdr = ImageDraw.Draw(pic)
-    pw, phh = pic.size
-    for i in range(phh):
-        t = i / phh
-        c = (int(150 + 90 * t), int(196 + 30 * t), int(230 - 40 * t), 255) if t < .55 else (int(110 - 30 * t), int(160 - 40 * t), int(80 - 20 * t), 255)
-        pdr.line((0, i, pw, i), fill=c)
-    pdr.rectangle((int(pw * .62), int(phh * .18), pw, int(phh * .58)), fill=(214, 196, 170, 255))  # the house
-    pdr.polygon([(int(pw * .58), int(phh * .2)), (int(pw * .81), int(phh * .02)), (pw + 10, int(phh * .2))], fill=(120, 60, 60, 255))
-    pdr.rectangle((int(pw * .7), int(phh * .3), int(pw * .78), int(phh * .42)), fill=(120, 150, 180, 255))
-
-    def person(cx, foot, height, shirt, hair, legs=(60, 64, 90, 255), skin=(240, 200, 170, 255), long_hair=False):
-        head = height * .15
-        neck = foot - height * .8
-        hd = (cx - head * .55, neck - head * 1.1, cx + head * .55, neck)
-        if long_hair:
-            pdr.rounded_rectangle((cx - head * .72, neck - head * 1.18, cx + head * .72, neck + head * .9), radius=int(head * .5), fill=hair)
-        pdr.rounded_rectangle((cx - height * .15, neck, cx + height * .15, foot - height * .36), radius=int(height * .07), fill=shirt)
-        pdr.rounded_rectangle((cx - height * .12, foot - height * .4, cx - height * .015, foot), radius=int(height * .02), fill=legs)
-        pdr.rounded_rectangle((cx + height * .015, foot - height * .4, cx + height * .12, foot), radius=int(height * .02), fill=legs)
-        pdr.ellipse(hd, fill=skin)
-        pdr.chord((hd[0] - head * .06, hd[1] - head * .08, hd[2] + head * .06, hd[3] - head * .35), 180, 360, fill=hair)
-        for s_ in (-1, 1):
-            pdr.ellipse((cx + s_ * head * .2 - head * .05, neck - head * .62, cx + s_ * head * .2 + head * .05, neck - head * .52), fill=(50, 40, 40, 255))
-        pdr.arc((cx - head * .2, neck - head * .5, cx + head * .2, neck - head * .25), 20, 160, fill=(150, 70, 70, 255), width=max(1, int(head * .05)))
-    foot = int(phh * .93)
-    person(pw * .27, foot, phh * .7, (70, 110, 160, 255), (70, 48, 34, 255))
-    person(pw * .62, foot, phh * .64, (214, 112, 140, 255), (52, 30, 34, 255), legs=(90, 70, 110, 255), long_hair=True)
-    person(pw * .45, foot, phh * .38, (40, 34, 50, 255), (40, 26, 34, 255), legs=(40, 34, 50, 255), long_hair=True)
-    # Dad's and Mom's arms around her
-    pdr.line((pw * .33, foot - phh * .44, pw * .41, foot - phh * .27), fill=(70, 110, 160, 255), width=int(phh * .045))
-    pdr.line((pw * .56, foot - phh * .4, pw * .49, foot - phh * .27), fill=(214, 112, 140, 255), width=int(phh * .045))
-    pic = pic.filter(ImageFilter.GaussianBlur(1.6 * K))
-    warm = Image.new('RGBA', pic.size, (255, 200, 140, 60))
-    pic = Image.alpha_composite(pic, warm)
-    ph.alpha_composite(pic, (20 * K, 20 * K))
-    ImageDraw.Draw(ph).text((w / 2, h - 46 * K), 'the three of us', font=font(SCRIPT, 34), fill=(70, 60, 80, 255), anchor='mm')
-    return ph
-
-
-def divorce_folder():
-    rng = Random(31)
-    im = canvas((34, 30, 28, 255))
-    folder = paper((600 * K, 760 * K), (214, 180, 116, 255), rng, 16)
-    fd = ImageDraw.Draw(folder)
-    fw, fh = folder.size
-    fd.rectangle((0, 0, 220 * K, 40 * K), fill=(200, 166, 104, 255))
-    # the court papers peeking out
-    sheet = paper((520 * K, 640 * K), (246, 244, 236, 255), rng, 5)
-    sd = ImageDraw.Draw(sheet)
-    sd.text((260 * K, 50 * K), 'IN THE CIRCUIT COURT', font=font(SERIF_B, 20), fill=(30, 30, 36, 255), anchor='mm')
-    sd.text((260 * K, 84 * K), 'IN RE THE MARRIAGE OF', font=font(SERIF, 16), fill=(30, 30, 36, 255), anchor='mm')
-    sd.text((260 * K, 128 * K), 'PETITION FOR DISSOLUTION', font=font(SERIF_B, 22), fill=(30, 30, 36, 255), anchor='mm')
-    sd.text((260 * K, 158 * K), 'OF MARRIAGE', font=font(SERIF_B, 22), fill=(30, 30, 36, 255), anchor='mm')
-    for i in range(14):
-        y = (206 + i * 26) * K
-        sd.line((40 * K, y, (480 - rng.uniform(0, 140)) * K, y), fill=(120, 120, 130, 255), width=3 * K)
-    sd.text((300 * K, 590 * K), 'Respondent', font=font(SERIF, 14), fill=(60, 60, 70, 255), anchor='mm')
-    sd.line((200 * K, 570 * K, 420 * K, 570 * K), fill=(60, 60, 70, 255), width=2)
-    hand(sd, (226 * K, 530 * K), 'Helen', 40, (40, 40, 110, 255), rng, 1)
-    folder.alpha_composite(sheet.rotate(2, resample=Image.BICUBIC, expand=True), (30 * K, 70 * K))
-    photo = family_photo((300 * K, 360 * K)).rotate(-7, resample=Image.BICUBIC, expand=True)
-    folder.alpha_composite(photo, (250 * K, 330 * K))
-    fd = ImageDraw.Draw(folder)
-    fd.rounded_rectangle((388 * K, 318 * K, 404 * K, 384 * K), radius=6 * K, outline=(170, 176, 186, 255), width=4 * K)  # paper clip
-    # oil and dirt
-    stain = Image.new('L', folder.size, 0)
-    std = ImageDraw.Draw(stain)
-    for cx, cy, r in [(60, 690, 110), (540, 80, 70), (470, 700, 50), (90, 210, 40)]:
-        std.ellipse(((cx - r) * K, (cy - r * .7) * K, (cx + r) * K, (cy + r * .7) * K), fill=150)
-    for i in range(5):  # greasy smears
-        x, y = rng.uniform(20, 560) * K, rng.uniform(20, 720) * K
-        std.line((x, y, x + rng.uniform(60, 160) * K, y + rng.uniform(-30, 30) * K), fill=110, width=int(rng.uniform(10, 22) * K))
-    stain = stain.filter(ImageFilter.GaussianBlur(14 * K))
-    folder = Image.composite(Image.new('RGBA', folder.size, (58, 40, 20, 255)), folder, stain.point(lambda v: int(v * .7)))
-    im.alpha_composite(folder.rotate(-2, resample=Image.BICUBIC, expand=True), (30 * K, 40 * K))
-    done(im, 'divorce_folder')
-    fp = family_photo((560 * K, 680 * K))
-    full = canvas((34, 30, 28, 255))
-    full.alpha_composite(fp.rotate(-3, resample=Image.BICUBIC, expand=True), (40 * K, 80 * K))
-    done(full, 'family_photo')
-
-
-# ── 6. Dad's garage calendar ──────────────────────────────────────────────
+# The folder and family photograph are authored separately.
+# 6. Dad's garage calendar
 def calendar():
     rng = Random(41)
     im = canvas((242, 238, 226, 255))
@@ -387,5 +298,4 @@ if __name__ == '__main__':
     wet_number()
     wonderland()
     bookmark()
-    divorce_folder()
     calendar()

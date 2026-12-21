@@ -13,12 +13,13 @@ const RING_DELAY := 2.2
 const CALL := [
 	["Helen", "...Alice? Baby, is that you?"],
 	["Alice", "...Mom?"],
-	["Helen", "I'm sorry. I know. I know I'm the last person you want to hear from."],
-	["Helen", "I'm not okay. The house is... I can't find the floor anymore. I can't find anything."],
-	["Helen", "I didn't know who else to call."],
-	["Helen", "Can you come over? Please. I need help. I need you to help me."],
-	["Alice", "..."],
-	["Alice", "Okay. I'm coming."],
+	["Helen", "I had your number written down. I kept picking up the phone and putting it back."],
+	["Alice", "Mom, what's wrong?"],
+	["Helen", "It's the house. I tried to clear a path to the kitchen today. There's nowhere left to put anything."],
+	["Helen", "Could you come over? Please, Alice. I need help."],
+	["Alice", "...Okay. I can come over."],
+	["Helen", "Will you ask me before you throw things away? Even if it looks like junk?"],
+	["Alice", "I'll ask. Give me a minute to find my keys."],
 ]
 
 var main: Node
@@ -35,6 +36,7 @@ var _hint: Label
 var _bubble: PanelContainer
 var _speaker: Label
 var _text: Label
+var _route: Label
 var _age := 0.0
 
 
@@ -85,6 +87,7 @@ func _start_ringing() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	visible = true
 	_bubble.visible = false
+	_route.hide()
 	_caller.text = GameState.HELEN_NUMBER
 	_status.text = "Incoming call"
 	_hint.text = "[E] Answer"
@@ -141,7 +144,8 @@ func _end_call() -> void:
 	_status.text = "Call ended"
 	_speaker.text = "Mom (text)"
 	_speaker.add_theme_color_override("font_color", Color("ff9fb4"))
-	_text.text = "thank you. same house. the door is unlocked\n\nMom's House is unlocked. Alice's car is in the driveway, out the front door."
+	_text.text = "thank you. same house. i'll leave the porch light on"
+	_route.show()
 	_hint.text = "[E] Put the phone away"
 	get_tree().create_timer(0.6, true, false, true).timeout.connect(func(): SoundManager.play_sfx("text_chime", 1.0, -4.0))
 	GameState.story_flags["helen_call_due"] = false
@@ -230,3 +234,10 @@ func _build() -> void:
 	_text.custom_minimum_size = Vector2(400, 0)
 	CuteUI.apply_body_font(_text, 19, Color("fff1f6"))
 	bcol.add_child(_text)
+
+	_route = Label.new()
+	_route.text = "To visit Mom's house, go out the front door and take the car in the driveway."
+	_route.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	CuteUI.apply_body_font(_route, 15, Color("8be0a8"))
+	bcol.add_child(_route)
+	_route.hide()

@@ -24,6 +24,20 @@ func _ready() -> void:
 	for door_id in ["front_door", "alice_bedroom_door", "back_door", "bathroom_door", "master_bedroom_door"]:
 		check(house.layout.toggle_door(door_id), "Opened " + door_id)
 		check(not house.layout.toggle_door(door_id), "Closed " + door_id)
+	# A reversed hinge leaves the doorway completely bare even when its flag is closed.
+	var openings := {
+		"front_door": Vector3(-2.2,0,7.5), "back_door": Vector3(6.2,0,.5),
+		"alice_bedroom_door": Vector3(-2,0,-4.2), "bathroom_door": Vector3(2.35,0,-3.8),
+		"master_bedroom_door": Vector3(4.2,0,-3.15)
+	}
+	for d in house.layout.doors:
+		var pivot: Node3D = d["pivot"]
+		var opening: Vector3 = openings[d["id"]]
+		opening.y = MomsHouseLayout.FLOOR_Y
+		var center := pivot.position + Basis(Vector3.UP,d["closed_yaw"]).x * .5
+		check(center.distance_to(opening) < .06, str(d["id"]) + " covers the opening")
+		var swung := pivot.position + Basis(Vector3.UP,d["open_yaw"]).x * .5
+		check(swung.distance_to(opening) > .56, str(d["id"]) + " clears the opening")
 	check(house.helen != null and house.helen._head != null and house.helen._eyelids != null, "Helen NPC rig intact")
 	house.helen.update_presence(0.1, Vector3(-4.2, 1.5, 6.0))
 	var lines := house.helen.interact()
@@ -44,6 +58,7 @@ func _ready() -> void:
 	# Bag 3 loose trash pieces -> deposit into Kitchen Trash Can -> pull tied liner -> dump in dumpster!
 	for i in range(3):
 		check(cl.bag_trash_item(i), "Bagged trash #%d" % i)
+		check(not cl.trash_items[i]["node"].visible, "Picked up trash model disappears")
 	check(cl.bag_fill == 3, "Bag fill is 3")
 	check(cl.interact_trash_can("can_kitchen"), "Emptied bag into kitchen trash can")
 	check(cl.bag_fill == 0, "Bag empty after depositing into can")
@@ -88,8 +103,12 @@ func _ready() -> void:
 	check(lr.reshelve_book(0), "Reshelved living room book #0")
 	check(lr.books_shelved_total == 1, "Books shelved total == 1")
 
+	check(house.open_decision_modal("halloween_photo"), "Can examine the mantel photo")
+	check(house._decision_photo.visible and house._decision_photo.texture != null, "Helen's copy shows the real print")
+	house.close_decision_modal()
 	# Collaborative Keep/Donate/Toss: Helen refuses tossing the Blue Cookie Tin, accepts Keep!
 	check(house.open_decision_modal("cookie_tin"), "Opened decision modal for Blue Cookie Tin")
+	check(not house._decision_photo.visible, "Other items do not show the Halloween photo")
 	var push := house.choose_decision("toss")
 	check(not bool(push["accepted"]), "Helen pushed back against tossing Cookie Tin")
 	check(house._in_decision, "Modal stayed open after Helen's pushback")
@@ -232,6 +251,9 @@ func _ready() -> void:
 	check(house2.hoard.mounds_cleared_total == 1 and house2.hoard.hidden_stains_cleaned == 1, "Reloaded hoard mound & hidden stain progress")
 	check(house2.living_room.keep_count == 1 and house2.living_room.donate_count == 1, "Reloaded Keep & Donate box counts")
 	check(house2.back_rooms.bath_scrubbed_total == 3, "Reloaded 3 scrubbed bathroom fixtures")
+	check(not house2.cleaning.trash_items[0]["node"].visible, "Discarded models stay hidden after reload")
+	check(house2.finale._bed_tidy_node.visible and not house2.finale._bed_mess_node.visible, "Made quilt survives reload")
+	check(house2.finale._curtain_node.scale.z < .2, "Bedroom window is uncovered after reload")
 	check(house2.finale.is_master_complete(), "Reloaded Mom's bedroom completion")
 	check(house2.helen.current_zone == "kitchen", "Reloaded Helen's room zone")
 
@@ -321,7 +343,10 @@ func _ready() -> void:
 	# Play final porch conversation and verify Ending Card opens cleanly
 	house2.trigger_porch_ending()
 	check(house2._in_dialogue and house2.finale.ending_seen, "Final porch conversation started")
-	for _i in range(12):
+	check(house2._dialogue_speaker.text == "Helen", "Helen starts the porch conversation")
+	house2.advance_dialogue()
+	check(house2._dialogue_speaker.text == "Alice", "Alice speaks under her own name")
+	for _i in range(20):
 		if house2._in_dialogue:
 			house2.advance_dialogue()
 	check(house2._in_ending and house2._ending_panel.visible, "Quiet Ending Card opened after porch conversation")

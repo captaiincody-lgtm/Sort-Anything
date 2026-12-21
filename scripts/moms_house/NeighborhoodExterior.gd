@@ -13,7 +13,7 @@ func build() -> void:
 	_build_ground_and_street()
 	_build_neighbor_houses()
 	_build_fences_and_yard_details()
-	_build_trees()
+	preload("res://scripts/moms_house/AutumnYard.gd").new(self).build()
 	_build_utility_poles()
 	_build_car_and_dumpster()
 
@@ -53,7 +53,7 @@ func _box(size: Vector3, pos: Vector3, mat: Material, collide := true, rot := Ve
 
 func _build_ground_and_street() -> void:
 	var mowed_grass := _mat(Color("556643"), 0.94)
-	var overgrown_grass := _mat(Color("4f5b3a"), 0.96)
+	var overgrown_grass := preload("res://scripts/moms_house/HouseCraft.gd").surface(8,"586136")
 	var asphalt := _mat(Color("2e3034"), 0.90)
 	var stripe := _mat(Color("a39158"), 0.82)
 	var concrete := _mat(Color("8a8882"), 0.88)
@@ -144,7 +144,6 @@ func _build_neighbor_houses() -> void:
 
 func _build_fences_and_yard_details() -> void:
 	var wood_fence := _mat(Color("685b4e"), 0.92)
-	var weed_mat := _mat(Color("455132"), 0.95)
 	var post_mat := _mat(Color("4a3d33"), 0.85)
 	var mail_mat := _mat(Color("34393e"), 0.55, 0.45)
 
@@ -153,68 +152,9 @@ func _build_fences_and_yard_details() -> void:
 	_box(Vector3(0.14, 1.75, 23.0), Vector3(-13.4, 0.875, -5.0), wood_fence)
 	_box(Vector3(0.14, 1.75, 23.0), Vector3(13.4, 0.875, -5.0), wood_fence)
 
-	# Unclipped overgrown grass tufts & wild hedges along the front foundation
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 40504
-	for _i in range(42):
-		var tx := rng.randf_range(-11.5, 4.0)
-		var tz := rng.randf_range(8.6, 17.0)
-		if absf(tx - (-2.2)) < 1.1:
-			continue
-		var h := rng.randf_range(0.18, 0.42)
-		_box(Vector3(rng.randf_range(0.22, 0.55), h, rng.randf_range(0.22, 0.55)), Vector3(tx, h * 0.5, tz), weed_mat, false, Vector3(0, rng.randf_range(0, PI), 0))
-
-	# Overgrown shaggy bushes along the front porch
-	for bx in [-7.8, -5.4, 1.8]:
-		var bush := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.78
-		sm.height = 1.25
-		sm.material = _mat(Color("3b4c30"), 0.94)
-		bush.mesh = sm
-		bush.position = Vector3(bx, 0.58, 8.2)
-		add_child(bush)
-
 	# Slightly crooked curb mailbox at the street
 	_box(Vector3(0.11, 1.15, 0.11), Vector3(-3.3, 0.57, 17.5), post_mat, true, Vector3(0.0, 0.0, 0.06))
 	_box(Vector3(0.24, 0.24, 0.48), Vector3(-3.26, 1.22, 17.5), mail_mat, false, Vector3(0.0, 0.0, 0.06))
-
-
-func _build_trees() -> void:
-	var trunk_mat := _mat(Color("45362c"), 0.92)
-	var leaf_colors := [Color("8d5432"), Color("9c7336"), Color("6c6e3b"), Color("7a432d")]
-	var tree_positions := [
-		Vector3(-11.8, 0.0, 14.5),
-		Vector3(12.8, 0.0, 15.2),
-		Vector3(-10.5, 0.0, -13.2),
-		Vector3(10.8, 0.0, -13.6),
-		Vector3(-18.5, 0.0, 15.5),
-		Vector3(19.5, 0.0, 14.8),
-		Vector3(-14.0, 0.0, 31.0),
-		Vector3(14.5, 0.0, 31.5),
-	]
-	for i in range(tree_positions.size()):
-		var tp: Vector3 = tree_positions[i]
-		var trunk := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.22
-		cm.bottom_radius = 0.34
-		cm.height = 3.8
-		cm.material = trunk_mat
-		trunk.mesh = cm
-		trunk.position = tp + Vector3(0.0, 1.9, 0.0)
-		add_child(trunk)
-
-		var lmat := _mat(leaf_colors[i % leaf_colors.size()], 0.90)
-		for offset in [Vector3(0, 4.4, 0), Vector3(-1.1, 3.7, 0.5), Vector3(1.0, 3.8, -0.4), Vector3(0.2, 5.1, 0.2)]:
-			var crown := MeshInstance3D.new()
-			var sm := SphereMesh.new()
-			sm.radius = 1.65
-			sm.height = 2.6
-			sm.material = lmat
-			crown.mesh = sm
-			crown.position = tp + offset
-			add_child(crown)
 
 
 func _build_utility_poles() -> void:

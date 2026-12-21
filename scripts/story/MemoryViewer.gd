@@ -38,7 +38,16 @@ static func is_open() -> bool:
 
 
 static func show_memory(host: Node, memory_id: String, on_closed := Callable()) -> MemoryViewer:
-	return show_pages(host, [{"memory": memory_id, "header": "A memory"}], on_closed)
+	var pages := [{"memory": memory_id, "header": "A memory"}]
+	var def: Dictionary = GameState.MEMORY_DEFS.get(memory_id, {})
+	if def.has("enclosure"):
+		pages[0]["button"] = "Turn the photo over  [E]"
+		var photo: Dictionary = def["enclosure"].duplicate()
+		photo["text"] = photo["caption"]
+		photo["header"] = "Inside the folder"
+		photo["button"] = "Put it away  [E]"
+		pages.append(photo)
+	return show_pages(host, pages, on_closed)
 
 
 static func show_pages(host: Node, pages: Array, on_closed := Callable()) -> MemoryViewer:
@@ -122,7 +131,7 @@ func _show_page(i: int) -> void:
 	# text-only pages read like narration: a little larger, no picture
 	CuteUI.apply_body_font(_body, 19 if not _image.visible else 17, Color("f3e4f2"))
 	if i < _pages.size() - 1:
-		_button.text = "Continue  [E]"
+		_button.text = str(page.get("button", "Continue  [E]"))
 	else:
 		_button.text = str(page.get("button", "Keep it  [E]" if page.has("memory") else "Close  [E]"))
 	_age = 0.0

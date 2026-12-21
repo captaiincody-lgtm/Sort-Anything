@@ -62,6 +62,14 @@ func _ready() -> void:
 	check(book._binder_photo_overlay.visible,"Photo didn't open")
 	book._binder_photo_overlay.find_children("*","Button",true,false)[0].pressed.emit()
 	check(book._binder_photo_overlay==null,"Photo didn't close")
+	book._open_binder_photo_viewer(GameState.MEMORY_DEFS["divorce_folder"])
+	var first_page := book._binder_photo_overlay
+	first_page.find_children("*","Button",true,false)[0].pressed.emit()
+	check(book._binder_photo_overlay != first_page, "Binder did not turn the photo over")
+	var print_view := book._binder_photo_overlay.find_children("*","TextureRect",true,false)[0] as TextureRect
+	check(print_view.texture.resource_path.ends_with("family_photo.png"), "Wrong print in the folder")
+	book._binder_photo_overlay.find_children("*","Button",true,false)[0].pressed.emit()
+	check(book._binder_photo_overlay==null,"Family photo didn't close")
 	book.close_binder()
 	check(not book.visible,"Binder still visible")
 	GameState.trinkets_collected.assign(original)
