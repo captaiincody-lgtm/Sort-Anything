@@ -16,6 +16,7 @@ var layout: MomsHouseLayout
 var neighborhood: NeighborhoodExterior
 var helen: HelenNPC
 var cleaning: MomsHouseCleaning
+var living_room: MomsHouseLivingRoom
 
 var active_tool: int = ToolMode.TRASH_BAG
 var _player: FirstPersonController
@@ -24,6 +25,7 @@ var _pixel_overlay: ColorRect
 var _hud_layer: CanvasLayer
 var _room_label: Label
 var _progress_label: Label
+var _living_label: Label
 var _prompt_panel: PanelContainer
 var _prompt_label: Label
 var _toast_panel: PanelContainer
@@ -37,6 +39,14 @@ var _dialogue_speaker: Label
 var _dialogue_text: Label
 var _dialogue_lines: Array[String] = []
 var _dialogue_idx := 0
+
+# Collaborative Keep / Donate / Toss Decision Modal with Helen
+var _decision_panel: PanelContainer
+var _decision_title: Label
+var _decision_desc: Label
+var _decision_helen_lbl: Label
+var _active_decision_id := ""
+var _in_decision := false
 
 # First-person held tool visuals attached to Alice's camera
 var _tool_pivot: Node3D
@@ -76,6 +86,18 @@ func _ready() -> void:
 	)
 	add_child(cleaning)
 	cleaning.build(neighborhood.dumpster_node)
+
+	living_room = MomsHouseLivingRoom.new()
+	living_room.progress_changed.connect(_refresh_cleaning_hud)
+	living_room.toast_requested.connect(show_toast)
+	living_room.living_room_cleared.connect(func():
+		_start_dialogue("Helen", [
+			"...I can actually see the carpet again.",
+			"I didn't think we'd even make a dent in this room today. Thank you, Alice."
+		])
+	)
+	add_child(living_room)
+	living_room.build(cleaning)
 
 	_setup_player()
 	_setup_held_tools()
@@ -195,6 +217,9 @@ func _setup_ui() -> void:
 	_progress_label = Label.new()
 	CuteUI.apply_body_font(_progress_label, 13, Color("bfc6be"))
 	rv.add_child(_progress_label)
+	_living_label = Label.new()
+	CuteUI.apply_body_font(_living_label, 13, Color("b4cbb8"))
+	rv.add_child(_living_label)
 	_hud_layer.add_child(room_panel)
 
 	# Top-center quiet toast banner
@@ -303,6 +328,58 @@ func _setup_ui() -> void:
 	_dialogue_panel.visible = false
 	_hud_layer.add_child(_dialogue_panel)
 
+	# Collaborative Keep / Donate / Toss Decision Modal with Helen
+	_decision_panel = PanelContainer.new()
+	_decision_panel.anchor_left = 0.5
+	_decision_panel.anchor_right = 0.5
+	_decision_panel.anchor_top = 0.5
+	_decision_panel.anchor_bottom = 0.5
+	_decision_panel.offset_left = -290
+	_decision_panel.offset_right = 290
+	_decision_panel.offset_top = -155
+	_decision_panel.offset_bottom = 155
+	var dec_sb := dsb.duplicate()
+	_decision_panel.add_theme_stylebox_override("panel", dec_sb)
+	var dec_v := VBoxContainer.new()
+	dec_v.add_theme_constant_override("separation", 10)
+	_decision_panel.add_child(dec_v)
+	_decision_title = Label.new()
+	CuteUI.apply_display_font(_decision_title, 20, Color("f0eee8"))
+	dec_v.add_child(_decision_title)
+	_decision_desc = Label.new()
+	_decision_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	CuteUI.apply_body_font(_decision_desc, 14, Color("c4c8c2"))
+	dec_v.add_child(_decision_desc)
+	_decision_helen_lbl = Label.new()
+	_decision_helen_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	CuteUI.apply_body_font(_decision_helen_lbl, 15, Color("d8c4a6"))
+	dec_v.add_child(_decision_helen_lbl)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_row.add_theme_constant_override("separation", 12)
+	dec_v.add_child(btn_row)
+	for spec in [["Keep", "keep", Color("45684d")], ["Donate", "donate", Color("3f5b72")], ["Toss", "toss", Color("734440")]]:
+		var btn := Button.new()
+		btn.text = str(spec[0])
+		btn.custom_minimum_size = Vector2(130, 42)
+		var bsb := StyleBoxFlat.new()
+		bsb.bg_color = spec[2]
+		bsb.border_color = Color("d8ddd6")
+		bsb.set_border_width_all(1)
+		bsb.set_corner_radius_all(8)
+		btn.add_theme_stylebox_override("normal", bsb)
+		var choice_key: String = str(spec[1])
+		btn.pressed.connect(func(): choose_decision(choice_key))
+		btn_row.add_child(btn)
+
+	var cancel_btn := Button.new()
+	cancel_btn.text = "Leave it for now  [Esc]"
+	cancel_btn.pressed.connect(close_decision_modal)
+	dec_v.add_child(cancel_btn)
+	_decision_panel.visible = false
+	_hud_layer.add_child(_decision_panel)
+
 	_pause_ui = PauseSettingsUI.new()
 	_pause_ui.resume_requested.connect(_on_pause_resumed)
 	_pause_ui.return_hallway_requested.connect(func():
@@ -337,6 +414,8 @@ void fragment() {
 func _refresh_cleaning_hud() -> void:
 	if _progress_label:
 		_progress_label.text = cleaning.get_summary_text()
+	if _living_label and living_room:
+		_living_label.text = living_room.get_summary_text()
 	if _tool_labels.size() == 3:
 		if cleaning.carrying_tied_bag:
 			_tool_labels[0].text = "[1] Tied Bag (Dumpster!)"
@@ -374,6 +453,44 @@ func _on_pause_resumed() -> void:
 	_is_paused = false
 	get_tree().paused = false
 	_pause_ui.visible = false
+	_player.input_locked = _in_dialogue or _in_decision
+	_player.set_mouse_captured(not _in_decision)
+
+
+func open_decision_modal(item_id: String) -> bool:
+	var it := living_room.get_sentimental_item(item_id)
+	if it.is_empty() or it["resolved"]:
+		return false
+	_active_decision_id = item_id
+	_in_decision = true
+	_decision_title.text = str(it["name"])
+	_decision_desc.text = str(it["desc"])
+	_decision_helen_lbl.text = "Helen: \"What do you think we should do with this one, Alice?\""
+	_decision_panel.visible = true
+	_prompt_panel.visible = false
+	_player.input_locked = true
+	_player.set_mouse_captured(false)
+	return true
+
+
+func choose_decision(choice: String) -> Dictionary:
+	if not _in_decision or _active_decision_id == "":
+		return {"accepted": false, "helen_line": ""}
+	var res := living_room.evaluate_decision(_active_decision_id, choice)
+	var line := str(res.get("helen_line", ""))
+	if bool(res.get("accepted", false)):
+		close_decision_modal()
+		if line != "":
+			_start_dialogue("Helen", [line])
+	else:
+		_decision_helen_lbl.text = "Helen: \"%s\"" % line
+	return res
+
+
+func close_decision_modal() -> void:
+	_in_decision = false
+	_active_decision_id = ""
+	_decision_panel.visible = false
 	_player.input_locked = _in_dialogue
 	_player.set_mouse_captured(true)
 
@@ -417,7 +534,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var kc := (event as InputEventKey).keycode
 		if kc == KEY_ESCAPE:
-			if _in_dialogue:
+			if _in_decision:
+				close_decision_modal()
+			elif _in_dialogue:
 				_in_dialogue = false
 				_dialogue_panel.visible = false
 				_player.input_locked = false
@@ -430,7 +549,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_on_pause_resumed()
 			get_viewport().set_input_as_handled()
 			return
-		if _is_paused:
+		if _is_paused or _in_decision:
 			return
 		if _in_dialogue and (kc == KEY_E or kc == KEY_SPACE or kc == KEY_ENTER):
 			advance_dialogue()
@@ -458,7 +577,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 
-	if _is_paused:
+	if _is_paused or _in_decision:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		var mb := event as InputEventMouseButton
@@ -480,6 +599,10 @@ func _handle_primary_action() -> void:
 	var hit := _raycast()
 	var col: Object = hit["collider"] if not hit.is_empty() else null
 
+	if col != null and col.has_meta("moms_sentimental_id"):
+		open_decision_modal(str(col.get_meta("moms_sentimental_id")))
+		return
+
 	if active_tool == ToolMode.TRASH_BAG:
 		if col != null:
 			if col.has_meta("moms_dumpster"):
@@ -490,6 +613,12 @@ func _handle_primary_action() -> void:
 				return
 			if col.has_meta("moms_box_idx"):
 				cleaning.break_down_box(int(col.get_meta("moms_box_idx")))
+				return
+			if col.has_meta("moms_mail_idx"):
+				living_room.clear_mail_stack(int(col.get_meta("moms_mail_idx")))
+				return
+			if col.has_meta("moms_book_idx"):
+				living_room.reshelve_book(int(col.get_meta("moms_book_idx")))
 				return
 		var cam: Camera3D = _player.camera
 		var ti := cleaning.find_aimed_trash(cam.global_position, -cam.global_transform.basis.z, REACH)
@@ -517,7 +646,9 @@ func _handle_interact() -> void:
 	if hit.is_empty():
 		return
 	var col: Object = hit["collider"]
-	if col.has_meta("moms_door_id"):
+	if col.has_meta("moms_sentimental_id"):
+		open_decision_modal(str(col.get_meta("moms_sentimental_id")))
+	elif col.has_meta("moms_door_id"):
 		layout.toggle_door(str(col.get_meta("moms_door_id")))
 	elif col.has_meta("helen_npc"):
 		(col.get_meta("helen_npc") as HelenNPC).interact()
@@ -530,6 +661,8 @@ func _handle_interact() -> void:
 		cleaning.interact_trash_can(str(col.get_meta("moms_trash_can")))
 	elif col.has_meta("moms_mop_bucket"):
 		cleaning.rinse_mop()
+	elif col.has_meta("moms_book_idx"):
+		living_room.reshelve_book(int(col.get_meta("moms_book_idx")))
 	elif col.has_meta("alice_car"):
 		_start_dialogue("Alice", ["My car. I told Mom I'd help her get started today."])
 
@@ -554,7 +687,7 @@ func _process(delta: float) -> void:
 
 	# Hold-LMB continuous bagging / sweeping / scrubbing
 	_action_cd = maxf(0.0, _action_cd - delta)
-	if not _in_dialogue and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _action_cd <= 0.0:
+	if not _in_dialogue and not _in_decision and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _action_cd <= 0.0:
 		_handle_primary_action()
 		_action_cd = 0.22
 
@@ -563,7 +696,7 @@ func _process(delta: float) -> void:
 		_last_room_name = room_name
 		_room_label.text = "Mom's House — " + room_name
 
-	if _in_dialogue:
+	if _in_dialogue or _in_decision:
 		_prompt_panel.visible = false
 		return
 
@@ -574,6 +707,11 @@ func _update_crosshair_prompt() -> void:
 	var hit := _raycast()
 	if not hit.is_empty():
 		var col: Object = hit["collider"]
+		if col.has_meta("moms_sentimental_id"):
+			var it := living_room.get_sentimental_item(str(col.get_meta("moms_sentimental_id")))
+			_prompt_label.text = "[E / LMB] Decide with Mom: %s" % str(it.get("name", "Item"))
+			_prompt_panel.visible = true
+			return
 		if col.has_meta("moms_door_id"):
 			var d := layout.get_door_info(str(col.get_meta("moms_door_id")))
 			_prompt_label.text = "[E] %s %s" % ["Close" if d.get("is_open", false) else "Open", str(d.get("name", "Door"))]
@@ -593,6 +731,14 @@ func _update_crosshair_prompt() -> void:
 			return
 		if col.has_meta("moms_mop_bucket"):
 			_prompt_label.text = "[E / LMB] Rinse Mop in Soapy Water (%d%%)" % int(round(cleaning.mop_cleanliness))
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_mail_idx"):
+			_prompt_label.text = "[LMB] Bag Old Mail / Magazine Stack" if active_tool == ToolMode.TRASH_BAG else "Switch to [1] Trash Bag to clear mail"
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_book_idx"):
+			_prompt_label.text = "[LMB / E] Return Book to Oak Bookshelf"
 			_prompt_panel.visible = true
 			return
 		if col.has_meta("moms_box_idx"):

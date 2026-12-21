@@ -75,7 +75,44 @@ func _ready() -> void:
 	cl.rinse_mop()
 	check(cl.mop_cleanliness == 100.0, "Mop rinsed back to 100% in Mop Bucket")
 
+	# --- Section 3 Checks: Living Room Hoard & Collaborative Keep / Donate / Toss with Helen ---
+	var lr: MomsHouseLivingRoom = house.living_room
+	check(lr != null, "MomsHouseLivingRoom initialized")
+	check(lr.mail_stacks.size() == 24, "24 mail/magazine stacks spawned")
+	check(lr.loose_books.size() == 18, "18 loose living room books spawned")
+	check(lr.sentimental_items.size() == 8, "8 collaborative sentimental items spawned")
+
+	# Clear a mail stack & reshelve a living room book
+	check(lr.clear_mail_stack(0), "Cleared mail stack #0")
+	check(lr.mail_cleared_total == 1, "Mail cleared total == 1")
+	check(lr.reshelve_book(0), "Reshelved living room book #0")
+	check(lr.books_shelved_total == 1, "Books shelved total == 1")
+
+	# Collaborative Keep/Donate/Toss: Helen refuses tossing the Blue Cookie Tin, accepts Keep!
+	check(house.open_decision_modal("cookie_tin"), "Opened decision modal for Blue Cookie Tin")
+	var push := house.choose_decision("toss")
+	check(not bool(push["accepted"]), "Helen pushed back against tossing Cookie Tin")
+	check(house._in_decision, "Modal stayed open after Helen's pushback")
+	var keep_res := house.choose_decision("keep")
+	check(bool(keep_res["accepted"]), "Helen agreed to Keep Cookie Tin")
+	check(not house._in_decision and lr.keep_count == 1, "Cookie Tin moved to Keep Box (count == 1)")
+	house.advance_dialogue()
+
+	# Collaborative gentle persuasion on Broken VHS Rewinder (pushback once, then agrees on 2nd toss!)
+	check(house.open_decision_modal("broken_vhs"), "Opened decision modal for Broken VHS")
+	var vhs1 := house.choose_decision("toss")
+	check(not bool(vhs1["accepted"]), "Helen hesitated on first VHS toss attempt")
+	var vhs2 := house.choose_decision("toss")
+	check(bool(vhs2["accepted"]) and lr.toss_count == 1, "Helen relented on second VHS toss attempt")
+	house.advance_dialogue()
+
+	# Collaborative Donate on Porcelain Figurines
+	check(house.open_decision_modal("porcelain_figurines"), "Opened decision modal for Porcelain Figurines")
+	var don_res := house.choose_decision("donate")
+	check(bool(don_res["accepted"]) and lr.donate_count == 1, "Porcelain Figurines moved to Donate Box (count == 1)")
+	house.advance_dialogue()
+
 	house.queue_free()
 	await get_tree().process_frame
-	print("Mom's House Section 1 & 2 tests finished: %d failures" % failures)
+	print("Mom's House Section 1, 2 & 3 tests finished: %d failures" % failures)
 	get_tree().quit(1 if failures > 0 else 0)
