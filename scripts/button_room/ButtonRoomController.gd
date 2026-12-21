@@ -58,6 +58,7 @@ func _ready() -> void:
 	wonderland.name = "WonderlandBook"
 	wonderland.position = Vector3(2.3, 1.535, -6.24)
 	add_child(wonderland)
+	PeripheralHaunt.attach(self, [Vector3(-5.6, 0.0, -5.0), Vector3(5.6, 0.0, -5.2), Vector3(-5.8, 0.0, 4.6), Vector3(5.8, 0.0, 4.2)] as Array[Vector3])
 	_refresh_hud()
 	_hud.show_toast("Welcome to Grandma White's parlour! [LMB] Pick up buttons and file them in the sewing cabinet. Mind the cake...", 5.5)
 
@@ -210,7 +211,9 @@ func _refresh_hud() -> void:
 		_hud.show_toast("★ EVERY BUTTON IN ITS DRAWER! Grandma White is delighted%s ★" % ("! Unlocked '%s'" % unlocked if unlocked != "" else ""), 6.5, CuteUI.GOLD_BORDER)
 		parlour.grandma.say("Every last one! You're a dear.")
 		if wonderland:
-			wonderland.sync()
+			# the lamps stutter, she's standing by Grandma's bookshelf, lights out... and a book is glowing
+			get_tree().create_timer(3.0).timeout.connect(func():
+				StoryScare.play_or_reveal(self, Vector3(1.05, 0.0, -5.35), wonderland.sync))
 
 
 func _on_held_changed() -> void:

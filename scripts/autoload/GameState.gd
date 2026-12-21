@@ -474,6 +474,10 @@ var bgm_enabled: bool = true
 # Color-vision accessibility (see ColorVision.gd): type id and correction strength (0.0 - 2.0)
 var colorblind_mode: String = "off"
 var colorblind_strength: float = 1.0
+# "high" / "medium" / "low" (see GraphicsQuality.gd)
+var graphics_quality: String = "high"
+# The content note at launch; once ticked "don't show again" it stays off.
+var content_note_hidden: bool = false
 
 # Saved room state (jar assignments, counts, sealed/delivered states)
 var saved_room_state: Dictionary = {}
@@ -719,6 +723,17 @@ func update_settings(
 	master_volume = p_vol
 	bgm_enabled = p_bgm
 	settings_changed.emit()
+	save_game()
+
+
+func set_graphics_quality(level: String) -> void:
+	graphics_quality = level if level in ["low", "medium", "high"] else "high"
+	settings_changed.emit()
+	save_game()
+
+
+func set_content_note_hidden(hidden: bool) -> void:
+	content_note_hidden = hidden
 	save_game()
 
 
@@ -1347,6 +1362,8 @@ func save_game() -> void:
 			"bgm_enabled": bgm_enabled,
 			"colorblind_mode": colorblind_mode,
 			"colorblind_strength": colorblind_strength,
+			"graphics_quality": graphics_quality,
+			"content_note_hidden": content_note_hidden,
 		},
 		"room_state": saved_room_state,
 		"aquarium_room_state": aquarium_room_state,
@@ -1477,6 +1494,10 @@ func load_game() -> void:
 		bgm_enabled = bool(s.get("bgm_enabled", true))
 		colorblind_mode = str(s.get("colorblind_mode", "off"))
 		colorblind_strength = clampf(float(s.get("colorblind_strength", 1.0)), 0.0, 2.0)
+		graphics_quality = str(s.get("graphics_quality", "high"))
+		if not graphics_quality in ["low", "medium", "high"]:
+			graphics_quality = "high"
+		content_note_hidden = bool(s.get("content_note_hidden", false))
 	var rs = parsed.get("room_state", {})
 	if typeof(rs) == TYPE_DICTIONARY:
 		saved_room_state = rs

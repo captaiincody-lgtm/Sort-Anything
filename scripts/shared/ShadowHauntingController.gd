@@ -7,6 +7,7 @@ var candidate_spots: Array[Vector3] = []
 var min_interval_sec := 62.
 var max_interval_sec := 130.
 var enabled := true
+var chance := 1.0   # when the timer runs out, the odds she actually shows (rerolls otherwise)
 var _entity: Visitor
 var _state := "idle"
 var _cooldown := 75.
@@ -98,7 +99,9 @@ func update_haunting(delta: float, cam: Camera3D, suppressed: bool) -> void:
 	match _state:
 		"idle":
 			_cooldown -= delta
-			if _cooldown<=0. and not _try_spawn_in_periphery(cam):
+			if _cooldown<=0. and chance < 1. and randf() > chance:
+				_cooldown = randf_range(min_interval_sec*.5,max_interval_sec*.5)
+			elif _cooldown<=0. and not _try_spawn_in_periphery(cam):
 				_cooldown = randf_range(8.,16.)
 		"peripheral_lurk":
 			_lurk_timer += delta

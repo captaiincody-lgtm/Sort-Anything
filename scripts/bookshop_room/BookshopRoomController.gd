@@ -107,6 +107,7 @@ func _ready() -> void:
 	_build_bookcases()
 	_build_cart()
 	_setup_player()
+	PeripheralHaunt.attach(self, [Vector3(-9.5, 0.0, -8.0), Vector3(9.5, 0.0, -8.0), Vector3(-9.5, 0.0, 7.5), Vector3(9.5, 0.0, 7.5), Vector3(0.0, 0.0, -9.5)] as Array[Vector3])
 	_setup_books_and_restore()
 	_sync_owlets()
 	_setup_ui()

@@ -59,6 +59,7 @@ func _ready() -> void:
 	_sync_pixel_shader()
 	_completed = GameState.completed_rooms.has("arcade_vault")
 	_sync_story_key()
+	PeripheralHaunt.attach(self, [Vector3(-6.5, 0.0, -6.0), Vector3(6.5, 0.0, -6.0), Vector3(-6.5, 0.0, 6.0), Vector3(6.5, 0.0, 6.0)] as Array[Vector3])
 	_tickets_won = int(GameState.prize_room_state.get("tickets_won", 0))
 	station.best_combo = int(GameState.prize_room_state.get("best_combo", 0))
 	for d in vault.displays:
@@ -389,8 +390,12 @@ func _sync_story_key() -> void:
 		(vault.claws[0] as ClawMachine).add_key()
 
 
+var _key_scare_at: ClawMachine = null
+
+
 func _on_key_won() -> void:
 	GameState.give_story_item("arcade_key")
+	_key_scare_at = _claw
 	SoundManager.play_sfx("prize_chute", 0.8, -4.0)
 	_hud.show_toast("A little brass key on a paper tag. Just the letter H. That's not a prize.", 4.5, Color("ffe45c"))
 
@@ -422,6 +427,12 @@ func _exit_claw() -> void:
 	_player.visible = true
 	_claw = null
 	_save()
+	if _key_scare_at:
+		# stepping back from the machine with the key: the neon stutters and she's beside it
+		var cm := _key_scare_at
+		_key_scare_at = null
+		get_tree().create_timer(1.1).timeout.connect(func():
+			StoryScare.play_or_reveal(self, cm.global_transform * Vector3(1.15, 0.0, 1.5)))
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -244,6 +244,7 @@ func _load_streams() -> void:
 		"murky_glug", "flicker_hum", "garage_door",
 		"tool_clank_0", "tool_clank_1", "tool_clank_2", "screw_rattle",
 		"trash_bag", "bin_drop", "tape_rip", "marker_squeak", "idea_ding", "broom_sweep",
+		"shadow_sting", "light_pop", "breath",
 	]
 	for n in names:
 		var path := "res://assets/audio/%s.wav" % n

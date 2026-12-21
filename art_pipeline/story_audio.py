@@ -237,6 +237,34 @@ def broom_sweep():
     return shh * np.sin(np.pi * t / .6) ** 2
 
 
+# ── the shadow ─────────────────────────────────────────────────────────────
+def shadow_sting():
+    """A low dissonant swell with a thin glassy whine on top, cut off sharp. ~2.4 s."""
+    dur = 2.4
+    t = t_of(dur)
+    swell = np.clip(t / 1.9, 0, 1) ** 2.2 * (t < 2.15)
+    low = sum(np.sin(2 * np.pi * f * t + rng.uniform(0, 6)) for f in (55.0, 58.3, 82.4, 87.3)) * .3
+    whine = np.sin(2 * np.pi * (1760 + 40 * np.sin(2 * np.pi * .7 * t)) * t) * .08 + np.sin(2 * np.pi * 1866 * t) * .05
+    air = lp(hp(rng.uniform(-1, 1, t.size), 2), 3) * .12
+    return (low + whine + air) * swell
+
+
+def light_pop():
+    t = t_of(.7)
+    pop = hp(rng.uniform(-1, 1, t.size), 2) * np.exp(-t * 60) * 1.2
+    hum_die = (np.sin(2 * np.pi * 120 * t) * .4) * np.exp(-t * 9)
+    tink = place(.7, ping(3400, .3, 18) * .25, .04)
+    return pop + hum_die + tink
+
+
+def breath():
+    """A slow exhale close by, mostly noise."""
+    t = t_of(1.6)
+    shape = np.sin(np.pi * np.clip(t / 1.5, 0, 1)) ** 1.5
+    x = lp(rng.uniform(-1, 1, t.size), 5) - lp(rng.uniform(-1, 1, t.size), 40)
+    return x * shape
+
+
 def garage_tone():
     """Room tone: a fridge-like hum, a slow dripping tap and wind against the big door. Loops."""
     dur = 24.0
@@ -280,4 +308,7 @@ if __name__ == "__main__":
     write("marker_squeak", marker_squeak(), .5)
     write("idea_ding", idea_ding(), .6)
     write("broom_sweep", broom_sweep(), .5)
+    write("shadow_sting", shadow_sting(), .7)
+    write("light_pop", light_pop(), .7)
+    write("breath", breath(), .5)
     garage_tone()

@@ -13,6 +13,7 @@ var _guide: VBoxContainer
 var show_room_actions: bool = true
 
 var _pixel_check: CheckButton
+var _gq_name: Label
 var _bgm_check: CheckButton
 var _vol_slider: HSlider
 var _sens_slider: HSlider
@@ -127,7 +128,30 @@ func _build_ui() -> void:
 	_pixel_check.text = "Retro pixel filter"
 	CuteUI.style_cozy_check(_pixel_check,16)
 	_pixel_check.toggled.connect(_on_any_setting_changed)
-	_sheets[0].add_child(_pixel_check)
+	# pixel filter and graphics quality share a line, so the sheet stays the same height
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 6)
+	_sheets[0].add_child(top)
+	_pixel_check.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(_pixel_check)
+	var gq_lbl := Label.new()
+	gq_lbl.text = "Graphics"
+	CuteUI.apply_body_font(gq_lbl, 15, CuteUI.INK_DARK)
+	top.add_child(gq_lbl)
+	for step in [-1, 1]:
+		var b := Button.new()
+		b.text = "◀" if step < 0 else "▶"
+		b.tooltip_text = "Lower graphics quality" if step < 0 else "Higher graphics quality"
+		CuteUI.style_pill_button(b, Color(0.80, 0.90, 1.00), CuteUI.SKY_BORDER, CuteUI.INK_DARK, 13)
+		b.pressed.connect(_cycle_graphics.bind(step))
+		top.add_child(b)
+		if step < 0:
+			_gq_name = Label.new()
+			_gq_name.custom_minimum_size.x = 66
+			_gq_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_gq_name.mouse_filter = Control.MOUSE_FILTER_PASS
+			CuteUI.apply_body_font(_gq_name, 15, Art.PLUM)
+			top.add_child(_gq_name)
 	_sens_slider = _slider(_sheets[0],"Mouse speed",.0008,.006,.0002)
 	_sens_slider.value_changed.connect(_on_any_setting_changed)
 	_build_color_vision(_sheets[0])
@@ -302,6 +326,22 @@ func _build_color_vision(parent: VBoxContainer) -> void:
 	v.add_child(_cv_preview)
 
 
+func _cycle_graphics(step: int) -> void:
+	var lv := GraphicsQuality.cycle(GameState.graphics_quality, step)
+	if step > 0 and lv == "low":
+		lv = "high"   # ▶ stops at High rather than wrapping to Low
+	elif step < 0 and lv == "high":
+		lv = "low"
+	GameState.set_graphics_quality(lv)
+	_refresh_graphics()
+	SoundManager.play_sfx("paper_rustle", 1.3, -16.)
+
+
+func _refresh_graphics() -> void:
+	_gq_name.text = GraphicsQuality.NAMES.get(GameState.graphics_quality, "High")
+	_gq_name.tooltip_text = GraphicsQuality.HINTS.get(GameState.graphics_quality, "")
+
+
 func _cycle_color_vision(step: int) -> void:
 	GameState.set_color_vision(ColorVision.cycle(GameState.colorblind_mode, step), GameState.colorblind_strength)
 	_refresh_color_vision()
@@ -350,6 +390,7 @@ func open_menu(in_room: bool, show_reset: bool = true, from_title := false) -> v
 	_load_level(_sens_slider,GameState.mouse_sensitivity)
 	for key in _mix: _load_level(_mix[key],GameState.mix_levels[key])
 	_refresh_color_vision()
+	_refresh_graphics()
 	visible = true
 	get_tree().paused = true
 	_resume.grab_focus()

@@ -160,6 +160,8 @@ static func style_pill_button(
 	apply_body_font(btn, font_size, text_col)
 	btn.add_theme_color_override("font_hover_color", text_col)
 	btn.add_theme_color_override("font_pressed_color", text_col)
+	btn.add_theme_color_override("font_focus_color", text_col)
+	btn.add_theme_color_override("font_hover_pressed_color", text_col)
 	var normal := make_pill_box(bg, border, 12, 2, 10, 5)
 	var hover := make_pill_box(bg.lightened(0.08), border.lightened(0.15), 12, 2, 10, 5)
 	var pressed := make_pill_box(bg.darkened(0.08), border, 12, 2, 10, 6)

@@ -809,6 +809,7 @@ func _build_murky_tank() -> void:
 	_murky_tank.rotation_degrees.y = 90.0
 	_murky_tank.toast = func(msg: String): _show_toast(msg, 3.5)
 	add_child(_murky_tank)
+	PeripheralHaunt.attach(self, [Vector3(-8.4, 0.0, -2.5), Vector3(8.4, 0.0, -2.5), Vector3(-8.4, 0.0, 6.0), Vector3(8.4, 0.0, 6.0)] as Array[Vector3])
 
 
 func _restore_saved_state() -> void:

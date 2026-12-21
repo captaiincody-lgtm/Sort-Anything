@@ -82,10 +82,14 @@ func _use_cabinet() -> void:
 	SoundManager.play_sfx("key_turn", 1.0, -3.0)
 	GameState.take_story_item("arcade_key")
 	GameState.set_story_flag("cabinet_open", true)
+	_cabinet_spot.collision_layer = 0
+	_say("It fits.")
+	# the door creaks open, and the lights go wrong: she's standing right beside the cabinet
 	get_tree().create_timer(0.45).timeout.connect(func():
 		SoundManager.play_sfx("cabinet_creak", 1.0, -4.0)
-		_sync(true))
-	_say("It fits.")
+		_door_pivot.create_tween().tween_property(_door_pivot, "rotation_degrees:y", -110.0, 1.1).set_trans(Tween.TRANS_SINE)
+		get_tree().create_timer(0.9).timeout.connect(func():
+			StoryScare.play_or_reveal(self, to_global(Vector3(-1.25, -1.25, 0.55)), func(): _sync(false))))
 
 
 func _bottle_prompt() -> Array:

@@ -507,6 +507,8 @@ func _build_mirror_cabinet() -> void:
 	cab.rotation_degrees.y = 180.0
 	cab.toast = func(msg: String): _show_toast(msg, 3.5)
 	add_child(cab)
+	# and now and then, someone at the end of an aisle
+	PeripheralHaunt.attach(self, [Vector3(-6.9, 0.0, -3.9), Vector3(6.9, 0.0, -3.9), Vector3(-6.9, 0.0, 3.9), Vector3(6.9, 0.0, 3.9)] as Array[Vector3])
 
 
 func _restore_saved_state() -> void:

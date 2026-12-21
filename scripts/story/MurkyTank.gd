@@ -100,14 +100,9 @@ func _set_murky(on: bool) -> void:
 func turn() -> void:
 	if _murky:
 		return
-	SoundManager.play_sfx("flicker_hum", 0.9, -4.0)
-	var tw := create_tween()
-	for i in 7:
-		tw.tween_callback(func(): _lamp.light_energy = 0.0)
-		tw.tween_interval(0.06 + i * 0.015)
-		tw.tween_callback(func(): _lamp.light_energy = 0.6)
-		tw.tween_interval(0.08)
-	tw.tween_callback(func():
+	# lights flicker, she's standing by the tank and cocks her head at Alice, lights out,
+	# and when they come back the water is murky and the fish are dead
+	StoryScare.play_or_reveal(self, to_global(Vector3(0.95, 0.0, 1.2)), func():
 		_set_murky(true)
 		SoundManager.play_sfx("murky_glug", 0.8, -6.0))
 

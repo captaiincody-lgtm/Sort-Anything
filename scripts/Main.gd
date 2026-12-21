@@ -20,6 +20,7 @@ var _warm_pending := {}    # path -> true while a worker loads it
 var _warm_started := false
 var _hall_spawn := ""      # where Alice appears in the house: "" (hallway), "garage_door", "garage_inside", "car"
 var helen_call: HelenCall
+var content_note: ContentNote
 
 
 func _ready() -> void:
@@ -38,8 +39,12 @@ func _ready() -> void:
 	helen_call.main = self
 	add_child(helen_call)
 
-	# Boot directly into Player's Personal Bedroom with the cozy Start Menu overlaid!
+	GameState.settings_changed.connect(func(): GraphicsQuality.apply(_current_scene))
+
+	# Boot directly into Player's Personal Bedroom with the cozy Start Menu overlaid,
+	# and the content note over that (until the player turns it off).
 	_load_player_bedroom(true)
+	content_note = ContentNote.show_if_needed(self)
 
 
 func _queue_area(scene_path: String, urgent := false) -> void:
@@ -178,6 +183,7 @@ func _transition_to(scene_path: String, mode: String, with_start_menu: bool) -> 
 			_current_scene.spawn_spot = _hall_spawn
 		_hall_spawn = ""
 		add_child(_current_scene)
+		GraphicsQuality.apply(_current_scene)
 
 		if mode == "bedroom":
 			_current_scene.connect("exit_to_hallway_requested", _load_hallway)
@@ -214,5 +220,6 @@ func _transition_to(scene_path: String, mode: String, with_start_menu: bool) -> 
 	var tw2 := create_tween()
 	tw2.tween_property(_fade_rect, "color:a", 0.0, 0.35)
 	await tw2.finished
+	GraphicsQuality.apply(_current_scene)   # again, for anything the room built after its first frame
 	_transitioning = false
 	_start_warmup()

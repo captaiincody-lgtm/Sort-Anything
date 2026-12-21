@@ -84,6 +84,9 @@ func _place() -> void:
 	SoundManager.play_sfx("book_thwack_1", 0.9, -6.0)
 	sync()
 	shelved.emit()
+	# the reading lamps stutter, and she's at the end of the aisle
+	get_tree().create_timer(1.4).timeout.connect(func():
+		StoryScare.play_or_reveal(self, to_global(Vector3(0.7, -1.415, 2.8))))
 
 
 func _say(msg: String) -> void:

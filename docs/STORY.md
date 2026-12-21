@@ -45,6 +45,17 @@ Every chain ends in a memory; all seven bring Mom's call.
 - Aquarium done → the corner tank turns murky → **Memory 4**, the number.
 - All seven → Mom calls from that number → Mom's House unlocked (Alice's car, out front).
 
+## The shadow (Helen) outside the bedroom
+
+- **Sightings**: in the five fantasy rooms after the candy room, she can stand at the edge of Alice's vision now and then. The timer runs 110–240 s, then she shows with a 45% chance (otherwise half a timer more), and only at a spot that sits at the edge of the screen in clear line of sight. A faint breath plays and the nearest lamp stutters. Looking at her makes her dart away. Held off while paused, in menus, during a close-up or a scripted scare.
+- **Story beats** (`StoryScare`): the lights stutter (0.75 s) → the lights sink low and she's standing in view, cocking her head at Alice (about 2 s; sting and breath) → the lights cut out with a pop → they come back, she's gone, and the beat has landed:
+  - Aquarium: the corner tank is murky, with dead fish and the note.
+  - Potion Pantry: the mirrored cabinet creaks open, and she's beside it, before Alice sees the bottle.
+  - Button Parlour: a few seconds after the last button, she's by Grandma's bookshelf, and when the lights come back the book glows.
+  - Bookshop: after the book goes into the gap, she's at the end of the aisle.
+  - Prize Vault: when Alice steps back from the claw machine with the key, she's beside it.
+- **Never in the garage.** That room is real, and the folder's photo has no silhouette.
+
 ## The Garage
 
 No fantasy, no shopkeeper, no magic helpers. A separate map behind the big door: 7.2 x 8 m, two shop lights (one flickers) and a bare bulb over the bench. Room tone only.
@@ -101,8 +112,10 @@ Open questions: how Helen is shown; whether Dad appears at the end; whether ther
 | Claw key | `ClawMachine.add_key`, `ArcadeRoomController._sync_story_key` |
 | Front yard, car, garage door, keypad, living-room door | `scripts/hallway/HouseExterior.gd`, `scripts/ui/KeypadUI.gd` |
 | The garage | `scenes/GarageRoom.tscn`, `scripts/garage_room/` |
+| The shadow: sightings / story-beat scares | `scripts/story/PeripheralHaunt.gd`, `scripts/story/StoryScare.gd` (built on `scripts/shared/ShadowHauntingController.gd`, `VeiledVisitor.gd`) |
+| Content note | `scripts/ui/ContentNote.gd` |
 | Models / close-up images / sounds | `art_pipeline/garage.py`, `story_notes.py`, `story_audio.py` |
-| Tests | `tests/story_chain.tscn`, `tests/garage_room.tscn` |
+| Tests | `tests/story_chain.tscn`, `tests/garage_room.tscn`, `tests/shadow_scares.tscn` |
 
 ## Photo continuity
 
