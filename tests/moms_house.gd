@@ -198,6 +198,26 @@ func _ready() -> void:
 	for _i in range(k_lines.size()):
 		house.advance_dialogue()
 
+	# --- Polish Pass B Checks: Multi-Layer Hoard Mounds, Hidden Stains, Story Notes, Ambient Audio & Dumpster Lid ---
+	var hd: MomsHouseHoard = house.hoard
+	check(hd != null and hd.mounds.size() == 10 and hd.hidden_stains_total == 4, "10 hoard mounds & 4 hidden stains spawned")
+	check(house._amb_outside.stream != null and house._amb_inside.stream != null and house._amb_porch_motif.stream != null, "Grounded ambient audio streams loaded")
+	house.neighborhood.animate_dumpster_lid()
+	for _lv in range(3):
+		house.cleaning.carrying_tied_bag = false
+		house.cleaning.bag_fill = 0
+		check(hd.clear_mound_layer(0), "Peeled layer off hoard mound #0")
+	check(hd.mounds_cleared_total == 1, "Hoard mound #0 fully cleared")
+	check((hd.mounds[0]["body"] as CollisionObject3D).collision_layer == 0, "Walkway collider opened up after clearing mound #0")
+	check((hd.mounds[0]["stain_node"] as Node3D).visible, "Hidden floor stain revealed underneath mound #0")
+	house.cleaning.rinse_mop()
+	check(hd.clean_hidden_stain(0) and hd.hidden_stains_cleaned == 1, "Mopped hidden floor stain underneath mound #0")
+	check(hd.inspect_story_note("note_recital") and house._in_dialogue, "Inspected yellowed fridge sticky note")
+	for _i in range(4):
+		if house._in_dialogue:
+			house.advance_dialogue()
+	check(not house._in_dialogue, "Sticky note dialogue closed cleanly")
+
 	# Save progress, destroy room, reload fresh MomsHouse.tscn, and verify state persisted!
 	house.save_progress()
 	house.queue_free()
@@ -209,12 +229,21 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	check(house2.cleaning.bags_dumped_total == 2, "Reloaded bags_dumped_total == 2")
+	check(house2.hoard.mounds_cleared_total == 1 and house2.hoard.hidden_stains_cleaned == 1, "Reloaded hoard mound & hidden stain progress")
 	check(house2.living_room.keep_count == 1 and house2.living_room.donate_count == 1, "Reloaded Keep & Donate box counts")
 	check(house2.back_rooms.bath_scrubbed_total == 3, "Reloaded 3 scrubbed bathroom fixtures")
 	check(house2.finale.is_master_complete(), "Reloaded Mom's bedroom completion")
 	check(house2.helen.current_zone == "kitchen", "Reloaded Helen's room zone")
 
 	# Now finish every remaining item across all 6 areas and verify whole-house completion triggers Front Porch!
+	for i in range(house2.hoard.mounds.size()):
+		while int(house2.hoard.mounds[i]["layers_left"]) > 0:
+			house2.cleaning.carrying_tied_bag = false
+			house2.cleaning.bag_fill = 0
+			house2.hoard.clear_mound_layer(i)
+		if bool(house2.hoard.mounds[i]["has_stain"]) and not bool(house2.hoard.mounds[i]["stain_cleaned"]):
+			house2.cleaning.rinse_mop()
+			house2.hoard.clean_hidden_stain(i)
 	for i in range(house2.cleaning.trash_items.size()):
 		if house2.cleaning.trash_items[i]["active"]:
 			house2.cleaning.carrying_tied_bag = false

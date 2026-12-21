@@ -17,10 +17,17 @@ var layout: MomsHouseLayout
 var neighborhood: NeighborhoodExterior
 var helen: HelenNPC
 var cleaning: MomsHouseCleaning
+var hoard: MomsHouseHoard
 var living_room: MomsHouseLivingRoom
 var kitchen: MomsHouseKitchen
 var back_rooms: MomsHouseBackRooms
 var finale: MomsHouseFinale
+
+var _amb_outside: AudioStreamPlayer
+var _amb_inside: AudioStreamPlayer
+var _amb_porch_motif: AudioStreamPlayer
+var _sfx_dumpster: AudioStreamPlayer
+var _is_outside_audio := true
 
 var active_tool: int = ToolMode.TRASH_BAG
 var _player: FirstPersonController
@@ -78,6 +85,7 @@ var _last_room_name := ""
 
 
 func _ready() -> void:
+	SoundManager.abrupt_stop_music()
 	_setup_environment()
 
 	neighborhood = NeighborhoodExterior.new()
@@ -102,6 +110,13 @@ func _ready() -> void:
 	)
 	add_child(cleaning)
 	cleaning.build(neighborhood.dumpster_node)
+
+	hoard = MomsHouseHoard.new()
+	hoard.progress_changed.connect(_on_any_progress)
+	hoard.toast_requested.connect(show_toast)
+	hoard.note_inspected.connect(_start_dialogue)
+	add_child(hoard)
+	hoard.build(cleaning)
 
 	living_room = MomsHouseLivingRoom.new()
 	living_room.progress_changed.connect(_refresh_cleaning_hud)
@@ -163,6 +178,7 @@ func _ready() -> void:
 	_setup_player()
 	_setup_held_tools()
 	_setup_ui()
+	_setup_ambient_audio()
 
 	load_progress()
 
@@ -179,7 +195,7 @@ func _on_any_progress() -> void:
 
 func get_completed_areas_count() -> int:
 	var n := 0
-	if cleaning.is_complete(): n += 1
+	if cleaning.is_complete() and hoard.is_complete(): n += 1
 	if living_room.is_complete(): n += 1
 	if kitchen.is_complete(): n += 1
 	if back_rooms.is_bathroom_complete(): n += 1
@@ -203,6 +219,14 @@ func _check_whole_house_completion() -> void:
 
 func _trigger_porch_transition(instant := false) -> void:
 	helen.move_to_zone("porch", Vector3(-3.1, MomsHouseLayout.FLOOR_Y, 8.35), 0.15, instant)
+	if _amb_porch_motif and _amb_porch_motif.stream:
+		if not _amb_porch_motif.playing:
+			_amb_porch_motif.play()
+		if instant:
+			_amb_porch_motif.volume_db = -12.0
+		else:
+			var ptw := create_tween()
+			ptw.tween_property(_amb_porch_motif, "volume_db", -12.0, 3.0)
 	if _sky_mat:
 		if instant:
 			_sky_mat.sky_horizon_color = Color("cbb79f")
@@ -226,6 +250,7 @@ func _trigger_porch_transition(instant := false) -> void:
 func save_progress() -> void:
 	var payload := {
 		"cleaning": cleaning.serialize(),
+		"hoard": hoard.serialize(),
 		"living_room": living_room.serialize(),
 		"kitchen": kitchen.serialize(),
 		"back_rooms": back_rooms.serialize(),
@@ -249,6 +274,7 @@ func load_progress() -> void:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
 	cleaning.deserialize(parsed.get("cleaning", {}))
+	hoard.deserialize(parsed.get("hoard", {}))
 	living_room.deserialize(parsed.get("living_room", {}))
 	kitchen.deserialize(parsed.get("kitchen", {}))
 	back_rooms.deserialize(parsed.get("back_rooms", {}))
@@ -258,6 +284,67 @@ func load_progress() -> void:
 	else:
 		var hz := str(parsed.get("helen_zone", "living"))
 		_move_helen_for_zone(hz, true)
+
+
+func _load_loop_wav(path: String) -> AudioStream:
+	if not ResourceLoader.exists(path):
+		return null
+	var st := load(path) as AudioStream
+	if st is AudioStreamWAV:
+		var wav := st as AudioStreamWAV
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = int(wav.get_length() * float(wav.mix_rate))
+	return st
+
+
+func _setup_ambient_audio() -> void:
+	_amb_outside = AudioStreamPlayer.new()
+	_amb_outside.stream = _load_loop_wav("res://assets/audio/moms_house/moms_exterior_wind.wav")
+	_amb_outside.volume_db = -14.0
+	add_child(_amb_outside)
+	if _amb_outside.stream:
+		_amb_outside.play()
+
+	_amb_inside = AudioStreamPlayer.new()
+	_amb_inside.stream = _load_loop_wav("res://assets/audio/moms_house/moms_interior_stillness.wav")
+	_amb_inside.volume_db = -48.0
+	add_child(_amb_inside)
+	if _amb_inside.stream:
+		_amb_inside.play()
+
+	_amb_porch_motif = AudioStreamPlayer.new()
+	_amb_porch_motif.stream = _load_loop_wav("res://assets/audio/moms_house/moms_porch_motif.wav")
+	_amb_porch_motif.volume_db = -48.0
+	add_child(_amb_porch_motif)
+
+	_sfx_dumpster = AudioStreamPlayer.new()
+	if ResourceLoader.exists("res://assets/audio/moms_house/dumpster_thud.wav"):
+		_sfx_dumpster.stream = load("res://assets/audio/moms_house/dumpster_thud.wav") as AudioStream
+	_sfx_dumpster.volume_db = -3.0
+	add_child(_sfx_dumpster)
+
+
+func _update_ambient_audio(room_name: String) -> void:
+	var outside_now := room_name in ["Driveway & Street", "Front Porch", "Outside Yard"]
+	if outside_now == _is_outside_audio:
+		return
+	_is_outside_audio = outside_now
+	var tw := create_tween()
+	tw.set_parallel(true)
+	if _amb_outside:
+		tw.tween_property(_amb_outside, "volume_db", -14.0 if outside_now else -44.0, 1.1)
+	if _amb_inside:
+		tw.tween_property(_amb_inside, "volume_db", -44.0 if outside_now else -16.0, 1.1)
+
+
+func _dump_bag_with_feedback() -> bool:
+	if cleaning.dump_bag_in_dumpster():
+		neighborhood.animate_dumpster_lid()
+		if _sfx_dumpster and _sfx_dumpster.stream:
+			_sfx_dumpster.play()
+		return true
+	return false
 
 
 static func clear_save() -> void:
@@ -689,15 +776,17 @@ func toggle_checklist() -> void:
 
 func _refresh_cleaning_hud() -> void:
 	var done := get_completed_areas_count()
+	if layout:
+		layout.set_warmth_ratio(float(done) / 6.0)
 	if _progress_label:
 		if finale and finale.porch_ready:
 			_progress_label.text = "6 / 6 Areas Complete  •  Talk to Mom on the Front Porch"
 		else:
 			_progress_label.text = "House Progress: %d / 6 Areas Complete   •   [Tab] Checklist" % done
-	if _checklist_body and cleaning and living_room and kitchen and back_rooms and finale:
+	if _checklist_body and cleaning and hoard and living_room and kitchen and back_rooms and finale:
 		var mark := func(ok: bool) -> String: return "[✓]" if ok else "[ ]"
-		_checklist_body.text = "%s General Cleaning — %s\n%s Living Room — %s\n%s Kitchen & Freezer — %s\n%s Bathroom — Fixtures %d/3 • Expired Rx %d/5\n%s Alice's Old Room — Tank %s • Keepsakes %d/4\n%s Mom's Bedroom — %s" % [
-			mark.call(cleaning.is_complete()), cleaning.get_summary_text(),
+		_checklist_body.text = "%s General Cleaning & Hoard — %s  •  %s\n%s Living Room — %s\n%s Kitchen & Freezer — %s\n%s Bathroom — Fixtures %d/3 • Expired Rx %d/5\n%s Alice's Old Room — Tank %s • Keepsakes %d/4\n%s Mom's Bedroom — %s" % [
+			mark.call(cleaning.is_complete() and hoard.is_complete()), cleaning.get_summary_text(), hoard.get_summary_text(),
 			mark.call(living_room.is_complete()), living_room.get_summary_text(),
 			mark.call(kitchen.is_complete()), kitchen.get_summary_text(),
 			mark.call(back_rooms.is_bathroom_complete()), back_rooms.bath_scrubbed_total, back_rooms.bottles_cleared_total,
@@ -931,11 +1020,17 @@ func _handle_primary_action() -> void:
 	if col != null and col.has_meta("moms_sentimental_id"):
 		open_decision_modal(str(col.get_meta("moms_sentimental_id")))
 		return
+	if col != null and col.has_meta("moms_story_note_id"):
+		hoard.inspect_story_note(str(col.get_meta("moms_story_note_id")))
+		return
 
 	if active_tool == ToolMode.TRASH_BAG:
 		if col != null:
 			if col.has_meta("moms_dumpster"):
-				cleaning.dump_bag_in_dumpster()
+				_dump_bag_with_feedback()
+				return
+			if col.has_meta("moms_hoard_idx"):
+				hoard.clear_mound_layer(int(col.get_meta("moms_hoard_idx")))
 				return
 			if col.has_meta("moms_trash_can"):
 				cleaning.interact_trash_can(str(col.get_meta("moms_trash_can")))
@@ -992,6 +1087,9 @@ func _handle_primary_action() -> void:
 			if col.has_meta("moms_stain_idx"):
 				cleaning.scrub_floor_stain(int(col.get_meta("moms_stain_idx")), 0.55)
 				return
+			if col.has_meta("moms_hidden_stain_idx"):
+				hoard.clean_hidden_stain(int(col.get_meta("moms_hidden_stain_idx")))
+				return
 
 	if active_tool == ToolMode.SPONGE:
 		if col != null:
@@ -1016,6 +1114,8 @@ func _handle_interact() -> void:
 	var col: Object = hit["collider"]
 	if col.has_meta("moms_sentimental_id"):
 		open_decision_modal(str(col.get_meta("moms_sentimental_id")))
+	elif col.has_meta("moms_story_note_id"):
+		hoard.inspect_story_note(str(col.get_meta("moms_story_note_id")))
 	elif col.has_meta("moms_master_curtains"):
 		finale.open_curtains()
 	elif col.has_meta("moms_master_bed"):
@@ -1049,7 +1149,7 @@ func _handle_interact() -> void:
 			(col.get_meta("helen_npc") as HelenNPC).interact()
 	elif col.has_meta("moms_dumpster"):
 		if cleaning.carrying_tied_bag or cleaning.bag_fill > 0:
-			cleaning.dump_bag_in_dumpster()
+			_dump_bag_with_feedback()
 		else:
 			_start_dialogue("Alice", ["The rental dumpster. Fill a trash bag inside, then haul it out here."])
 	elif col.has_meta("moms_trash_can"):
@@ -1097,6 +1197,7 @@ func _process(delta: float) -> void:
 		_last_room_name = room_name
 		_room_label.text = "Mom's House — " + room_name
 		_update_helen_for_alice_room(room_name)
+		_update_ambient_audio(room_name)
 
 	if _in_dialogue or _in_decision or _in_ending:
 		_prompt_panel.visible = false
@@ -1112,6 +1213,22 @@ func _update_crosshair_prompt() -> void:
 		if col.has_meta("moms_sentimental_id"):
 			var it := living_room.get_sentimental_item(str(col.get_meta("moms_sentimental_id")))
 			_prompt_label.text = "[E / LMB] Decide with Mom: %s" % str(it.get("name", "Item"))
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_story_note_id"):
+			var nid := str(col.get_meta("moms_story_note_id"))
+			var ntitle := str(hoard.story_notes.get(nid, {}).get("title", "Note"))
+			_prompt_label.text = "[E / LMB] Look at %s" % ntitle
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_hoard_idx"):
+			var hidx := int(col.get_meta("moms_hoard_idx"))
+			var layers := int(hoard.mounds[hidx]["layers_left"])
+			_prompt_label.text = "[LMB] Bag Hoard Mound Layer (%d left)" % layers if active_tool == ToolMode.TRASH_BAG else "Switch to [1] Trash Bag to clear mound"
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_hidden_stain_idx"):
+			_prompt_label.text = "[LMB] Mop Hidden Floor Stain" if active_tool == ToolMode.WET_MOP else "Equip [3] Wet Mop to scrub hidden stain"
 			_prompt_panel.visible = true
 			return
 		if col.has_meta("moms_master_curtains"):

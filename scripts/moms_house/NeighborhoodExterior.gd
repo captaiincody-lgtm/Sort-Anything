@@ -259,5 +259,28 @@ func _build_car_and_dumpster() -> void:
 	dcol.position = Vector3(0.0, 0.7, 0.0)
 	dumpster_node.add_child(dcol)
 	if ResourceLoader.exists("res://assets/models/moms_house/dumpster.glb"):
-		dumpster_node.add_child(AssetHelper.instantiate_glb("res://assets/models/moms_house/dumpster.glb", Vector3.ONE))
+		var dvis := AssetHelper.instantiate_glb("res://assets/models/moms_house/dumpster.glb", Vector3.ONE)
+		dumpster_node.add_child(dvis)
+		_collect_dumpster_lids(dvis)
 	add_child(dumpster_node)
+
+
+var _dumpster_lids: Array[Node3D] = []
+
+
+func _collect_dumpster_lids(node: Node) -> void:
+	if node is Node3D and node.name.begins_with("Lid"):
+		_dumpster_lids.append(node as Node3D)
+	for ch in node.get_children():
+		_collect_dumpster_lids(ch)
+
+
+func animate_dumpster_lid() -> void:
+	for lid in _dumpster_lids:
+		if not is_instance_valid(lid):
+			continue
+		var base_rx := lid.rotation.x
+		var tw := create_tween()
+		tw.tween_property(lid, "rotation:x", base_rx - 0.85, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(0.24)
+		tw.tween_property(lid, "rotation:x", base_rx, 0.28).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)

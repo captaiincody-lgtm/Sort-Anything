@@ -396,7 +396,11 @@ func _build_room_fixtures() -> void:
 	_box(Vector3(2.1, 1.75, 0.08), Vector3(8.86, FLOOR_Y + 1.48, -4.6), curtain, false)
 
 
+var interior_lights: Array[OmniLight3D] = []
+
+
 func _build_interior_lights() -> void:
+	interior_lights.clear()
 	# Muted, grounded household overhead ceiling fixtures (soft warm-white, slightly dim)
 	var fixtures := [
 		Vector3(-4.2, CEIL_Y - 0.14, 4.2),   # Living Room
@@ -424,6 +428,17 @@ func _build_interior_lights() -> void:
 		lgt.light_energy = 1.15
 		lgt.omni_range = 8.2
 		add_child(lgt)
+		interior_lights.append(lgt)
+
+
+func set_warmth_ratio(t: float) -> void:
+	var k := clampf(t, 0.0, 1.0)
+	var energy := lerpf(1.12, 1.44, k)
+	var col := Color("ebe0c9").lerp(Color("fae9c8"), k)
+	for lgt in interior_lights:
+		if is_instance_valid(lgt):
+			lgt.light_energy = energy
+			lgt.light_color = col
 
 
 func get_room_name_at(pos: Vector3) -> String:
