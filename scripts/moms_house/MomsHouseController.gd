@@ -19,6 +19,7 @@ var cleaning: MomsHouseCleaning
 var living_room: MomsHouseLivingRoom
 var kitchen: MomsHouseKitchen
 var back_rooms: MomsHouseBackRooms
+var finale: MomsHouseFinale
 
 var active_tool: int = ToolMode.TRASH_BAG
 var _player: FirstPersonController
@@ -30,6 +31,7 @@ var _progress_label: Label
 var _living_label: Label
 var _kitchen_label: Label
 var _back_label: Label
+var _finale_label: Label
 var _prompt_panel: PanelContainer
 var _prompt_label: Label
 var _toast_panel: PanelContainer
@@ -51,6 +53,14 @@ var _decision_desc: Label
 var _decision_helen_lbl: Label
 var _active_decision_id := ""
 var _in_decision := false
+
+# Quiet Ending Card & Sky references
+var _sky_mat: ProceduralSkyMaterial
+var _sun_light: DirectionalLight3D
+var _ending_panel: PanelContainer
+var _ending_summary: Label
+var _in_ending := false
+var _pending_ending_card := false
 
 # First-person held tool visuals attached to Alice's camera
 var _tool_pivot: Node3D
@@ -132,6 +142,13 @@ func _ready() -> void:
 	add_child(back_rooms)
 	back_rooms.build(cleaning)
 
+	finale = MomsHouseFinale.new()
+	finale.progress_changed.connect(_refresh_cleaning_hud)
+	finale.toast_requested.connect(show_toast)
+	finale.master_bedroom_cleared.connect(_on_master_bedroom_cleared)
+	add_child(finale)
+	finale.build(cleaning)
+
 	_setup_player()
 	_setup_held_tools()
 	_setup_ui()
@@ -142,18 +159,34 @@ func _ready() -> void:
 	_update_tool_visuals()
 
 
+func _on_master_bedroom_cleared() -> void:
+	# Helen steps out onto the Front Porch as the overcast clouds thin slightly into late-afternoon amber
+	helen.position = Vector3(-3.1, MomsHouseLayout.FLOOR_Y, 8.35)
+	helen.rotation.y = 0.15
+	if _sky_mat:
+		var tw := create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(_sky_mat, "sky_horizon_color", Color("cbb79f"), 2.4)
+		tw.tween_property(_sky_mat, "sky_top_color", Color("7a8796"), 2.4)
+		if _sun_light:
+			tw.tween_property(_sun_light, "light_energy", 0.96, 2.4)
+			tw.tween_property(_sun_light, "light_color", Color("f4dec0"), 2.4)
+	show_toast("Mom stepped out onto the Front Porch for a breath of fresh air.", 5.2)
+	_refresh_cleaning_hud()
+
+
 func _setup_environment() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
-	var smat := ProceduralSkyMaterial.new()
-	smat.sky_top_color = Color("7b8690")
-	smat.sky_horizon_color = Color("b5b4ae")
-	smat.ground_bottom_color = Color("4b5240")
-	smat.ground_horizon_color = Color("8f9089")
-	smat.sun_angle_max = 18.0
-	sky.sky_material = smat
+	_sky_mat = ProceduralSkyMaterial.new()
+	_sky_mat.sky_top_color = Color("7b8690")
+	_sky_mat.sky_horizon_color = Color("b5b4ae")
+	_sky_mat.ground_bottom_color = Color("4b5240")
+	_sky_mat.ground_horizon_color = Color("8f9089")
+	_sky_mat.sun_angle_max = 18.0
+	sky.sky_material = _sky_mat
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("cfd4d6")
@@ -165,11 +198,11 @@ func _setup_environment() -> void:
 	env.environment = e
 	add_child(env)
 
-	var sun := DirectionalLight3D.new()
-	sun.light_color = Color("e8e2d5")
-	sun.light_energy = 0.72
-	sun.rotation_degrees = Vector3(-42.0, -32.0, 0.0)
-	add_child(sun)
+	_sun_light = DirectionalLight3D.new()
+	_sun_light.light_color = Color("e8e2d5")
+	_sun_light.light_energy = 0.72
+	_sun_light.rotation_degrees = Vector3(-42.0, -32.0, 0.0)
+	add_child(_sun_light)
 
 
 func _setup_player() -> void:
@@ -267,6 +300,9 @@ func _setup_ui() -> void:
 	_back_label = Label.new()
 	CuteUI.apply_body_font(_back_label, 13, Color("cbbad4"))
 	rv.add_child(_back_label)
+	_finale_label = Label.new()
+	CuteUI.apply_body_font(_finale_label, 13, Color("d8cca8"))
+	rv.add_child(_finale_label)
 	_hud_layer.add_child(room_panel)
 
 	# Top-center quiet toast banner
@@ -427,6 +463,56 @@ func _setup_ui() -> void:
 	_decision_panel.visible = false
 	_hud_layer.add_child(_decision_panel)
 
+	# Quiet, grounded Ending Card Overlay
+	_ending_panel = PanelContainer.new()
+	_ending_panel.anchor_left = 0.5
+	_ending_panel.anchor_right = 0.5
+	_ending_panel.anchor_top = 0.5
+	_ending_panel.anchor_bottom = 0.5
+	_ending_panel.offset_left = -310
+	_ending_panel.offset_right = 310
+	_ending_panel.offset_top = -175
+	_ending_panel.offset_bottom = 175
+	_ending_panel.add_theme_stylebox_override("panel", dsb.duplicate())
+	var end_v := VBoxContainer.new()
+	end_v.add_theme_constant_override("separation", 12)
+	_ending_panel.add_child(end_v)
+	var end_title := Label.new()
+	end_title.text = "Sort Anything!"
+	end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	CuteUI.apply_display_font(end_title, 26, Color("f0eee8"))
+	end_v.add_child(end_title)
+	var end_sub := Label.new()
+	end_sub.text = "A clean room doesn't fix everything — but it's a place to begin."
+	end_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	end_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	CuteUI.apply_body_font(end_sub, 15, Color("c4cec2"))
+	end_v.add_child(end_sub)
+	_ending_summary = Label.new()
+	_ending_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ending_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	CuteUI.apply_body_font(_ending_summary, 14, Color("d8d6ce"))
+	end_v.add_child(_ending_summary)
+	var end_row := HBoxContainer.new()
+	end_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	end_row.add_theme_constant_override("separation", 14)
+	end_v.add_child(end_row)
+	var stay_btn := Button.new()
+	stay_btn.text = "Keep Exploring"
+	stay_btn.custom_minimum_size = Vector2(170, 42)
+	stay_btn.pressed.connect(close_ending_card)
+	end_row.add_child(stay_btn)
+	var home_btn := Button.new()
+	home_btn.text = "Drive Home"
+	home_btn.custom_minimum_size = Vector2(170, 42)
+	home_btn.pressed.connect(func():
+		close_ending_card()
+		exit_to_hallway_requested.emit()
+	)
+	end_row.add_child(home_btn)
+	_ending_panel.visible = false
+	_hud_layer.add_child(_ending_panel)
+
 	_pause_ui = PauseSettingsUI.new()
 	_pause_ui.resume_requested.connect(_on_pause_resumed)
 	_pause_ui.return_hallway_requested.connect(func():
@@ -467,6 +553,8 @@ func _refresh_cleaning_hud() -> void:
 		_kitchen_label.text = kitchen.get_summary_text()
 	if _back_label and back_rooms:
 		_back_label.text = back_rooms.get_summary_text()
+	if _finale_label and finale:
+		_finale_label.text = finale.get_summary_text()
 	if _tool_labels.size() == 4:
 		if cleaning.carrying_tied_bag:
 			_tool_labels[0].text = "[1] Tied Bag (Dumpster!)"
@@ -505,6 +593,27 @@ func _on_pause_resumed() -> void:
 	_is_paused = false
 	get_tree().paused = false
 	_pause_ui.visible = false
+	_player.input_locked = _in_dialogue or _in_decision or _in_ending
+	_player.set_mouse_captured(not _in_decision and not _in_ending)
+
+
+func open_ending_card() -> void:
+	_in_ending = true
+	_ending_summary.text = "Bags hauled to the dumpster: %d\nItems decided together with Mom: %d / %d (Keep %d, Donate %d)\nKitchen cleared: %d/10 fridge • %d/10 freezer • %d/8 dishes\nBathroom & Alice's old room tidied, and Mom's curtains opened.\n\nThank you for playing." % [
+		cleaning.bags_dumped_total,
+		living_room.sentimental_resolved_total, living_room.sentimental_items.size(),
+		living_room.keep_count, living_room.donate_count,
+		kitchen.fridge_cleared_total, kitchen.freezer_cleared_total, kitchen.dishes_washed_total,
+	]
+	_ending_panel.visible = true
+	_prompt_panel.visible = false
+	_player.input_locked = true
+	_player.set_mouse_captured(false)
+
+
+func close_ending_card() -> void:
+	_in_ending = false
+	_ending_panel.visible = false
 	_player.input_locked = _in_dialogue or _in_decision
 	_player.set_mouse_captured(not _in_decision)
 
@@ -568,6 +677,9 @@ func advance_dialogue() -> void:
 		_in_dialogue = false
 		_dialogue_panel.visible = false
 		_player.input_locked = false
+		if _pending_ending_card:
+			_pending_ending_card = false
+			open_ending_card()
 	else:
 		_dialogue_text.text = _dialogue_lines[_dialogue_idx]
 
@@ -582,11 +694,18 @@ func _raycast() -> Dictionary:
 	return get_world_3d().direct_space_state.intersect_ray(q)
 
 
+func trigger_porch_ending() -> void:
+	_pending_ending_card = true
+	_start_dialogue("Helen", finale.get_porch_ending_lines())
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var kc := (event as InputEventKey).keycode
 		if kc == KEY_ESCAPE:
-			if _in_decision:
+			if _in_ending:
+				close_ending_card()
+			elif _in_decision:
 				close_decision_modal()
 			elif _in_dialogue:
 				_in_dialogue = false
@@ -601,7 +720,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_on_pause_resumed()
 			get_viewport().set_input_as_handled()
 			return
-		if _is_paused or _in_decision:
+		if _is_paused or _in_decision or _in_ending:
 			return
 		if _in_dialogue and (kc == KEY_E or kc == KEY_SPACE or kc == KEY_ENTER):
 			advance_dialogue()
@@ -633,7 +752,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 
-	if _is_paused or _in_decision:
+	if _is_paused or _in_decision or _in_ending:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		var mb := event as InputEventMouseButton
@@ -697,6 +816,9 @@ func _handle_primary_action() -> void:
 			if col.has_meta("moms_keepsake_idx"):
 				back_rooms.tidy_keepsake(int(col.get_meta("moms_keepsake_idx")))
 				return
+			if col.has_meta("moms_master_pile_idx"):
+				finale.clear_bedroom_pile(int(col.get_meta("moms_master_pile_idx")))
+				return
 		var cam: Camera3D = _player.camera
 		var ti := cleaning.find_aimed_trash(cam.global_position, -cam.global_transform.basis.z, REACH)
 		if ti >= 0:
@@ -740,6 +862,16 @@ func _handle_interact() -> void:
 	var col: Object = hit["collider"]
 	if col.has_meta("moms_sentimental_id"):
 		open_decision_modal(str(col.get_meta("moms_sentimental_id")))
+	elif col.has_meta("moms_master_curtains"):
+		finale.open_curtains()
+	elif col.has_meta("moms_master_bed"):
+		finale.make_master_bed()
+	elif col.has_meta("moms_clinic_referral"):
+		finale.place_clinic_referral()
+	elif col.has_meta("moms_facedown_photo"):
+		finale.tuck_facedown_photo()
+	elif col.has_meta("moms_master_pile_idx"):
+		finale.clear_bedroom_pile(int(col.get_meta("moms_master_pile_idx")))
 	elif col.has_meta("moms_fridge"):
 		kitchen.toggle_fridge()
 	elif col.has_meta("moms_freezer"):
@@ -757,7 +889,10 @@ func _handle_interact() -> void:
 	elif col.has_meta("moms_door_id"):
 		layout.toggle_door(str(col.get_meta("moms_door_id")))
 	elif col.has_meta("helen_npc"):
-		(col.get_meta("helen_npc") as HelenNPC).interact()
+		if finale.porch_ready:
+			trigger_porch_ending()
+		else:
+			(col.get_meta("helen_npc") as HelenNPC).interact()
 	elif col.has_meta("moms_dumpster"):
 		if cleaning.carrying_tied_bag or cleaning.bag_fill > 0:
 			cleaning.dump_bag_in_dumpster()
@@ -770,7 +905,7 @@ func _handle_interact() -> void:
 	elif col.has_meta("moms_book_idx"):
 		living_room.reshelve_book(int(col.get_meta("moms_book_idx")))
 	elif col.has_meta("alice_car"):
-		_start_dialogue("Alice", ["My car. I told Mom I'd help her get started today."])
+		exit_to_hallway_requested.emit()
 
 
 func _process(delta: float) -> void:
@@ -793,7 +928,7 @@ func _process(delta: float) -> void:
 
 	# Hold-LMB continuous bagging / sweeping / scrubbing
 	_action_cd = maxf(0.0, _action_cd - delta)
-	if not _in_dialogue and not _in_decision and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _action_cd <= 0.0:
+	if not _in_dialogue and not _in_decision and not _in_ending and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _action_cd <= 0.0:
 		_handle_primary_action()
 		_action_cd = 0.22
 
@@ -802,7 +937,7 @@ func _process(delta: float) -> void:
 		_last_room_name = room_name
 		_room_label.text = "Mom's House — " + room_name
 
-	if _in_dialogue or _in_decision:
+	if _in_dialogue or _in_decision or _in_ending:
 		_prompt_panel.visible = false
 		return
 
@@ -816,6 +951,26 @@ func _update_crosshair_prompt() -> void:
 		if col.has_meta("moms_sentimental_id"):
 			var it := living_room.get_sentimental_item(str(col.get_meta("moms_sentimental_id")))
 			_prompt_label.text = "[E / LMB] Decide with Mom: %s" % str(it.get("name", "Item"))
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_master_curtains"):
+			_prompt_label.text = "[E] Open Heavy Curtains"
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_master_bed"):
+			_prompt_label.text = "[E] Make Mom's Bed"
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_clinic_referral"):
+			_prompt_label.text = "[E] Set Clinic Referral Card on Dresser"
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_facedown_photo"):
+			_prompt_label.text = "[E] Tuck Old Photo Gently in Drawer"
+			_prompt_panel.visible = true
+			return
+		if col.has_meta("moms_master_pile_idx"):
+			_prompt_label.text = "[LMB / E] Clear Bedroom Pile"
 			_prompt_panel.visible = true
 			return
 		if col.has_meta("moms_med_cabinet"):
@@ -916,7 +1071,7 @@ func _update_crosshair_prompt() -> void:
 			_prompt_panel.visible = true
 			return
 		if col.has_meta("alice_car"):
-			_prompt_label.text = "[E] Alice's Car"
+			_prompt_label.text = "[E] Drive Home"
 			_prompt_panel.visible = true
 			return
 

@@ -169,7 +169,30 @@ func _ready() -> void:
 	check(br.clear_laundry_pile(0) and br.laundry_cleared_total == 1, "Cleared laundry pile #0")
 	check(br.tidy_keepsake(0) and br.keepsakes_tidied_total == 1, "Tidied lavender bunny plushie onto bed")
 
+	# --- Section 6 Checks: Helen's Master Bedroom & Front Porch Ending Sequence ---
+	var fin: MomsHouseFinale = house.finale
+	check(fin != null, "MomsHouseFinale initialized")
+	check(fin.bedroom_piles.size() == 6, "6 master bedroom clutter piles spawned")
+	check(fin.open_curtains() and fin.curtains_open, "Opened heavy curtains in Mom's room")
+	check(fin.make_master_bed() and fin.bed_made, "Made Mom's queen bed")
+	check(fin.place_clinic_referral() and fin.referral_placed, "Set clinic referral card on dresser")
+	check(fin.tuck_facedown_photo() and fin.photo_tucked, "Tucked old photo into drawer")
+	for i in range(6):
+		check(fin.clear_bedroom_pile(i), "Cleared master bedroom pile #%d" % i)
+	check(fin.porch_ready, "Front porch ending ready once Mom's bedroom is cleared")
+	check(house.helen.position.z > 7.5, "Helen moved out onto the Front Porch")
+
+	# Play final porch conversation and verify Ending Card opens cleanly
+	house.trigger_porch_ending()
+	check(house._in_dialogue and fin.ending_seen, "Final porch conversation started")
+	for _i in range(10):
+		if house._in_dialogue:
+			house.advance_dialogue()
+	check(house._in_ending and house._ending_panel.visible, "Quiet Ending Card opened after porch conversation")
+	house.close_ending_card()
+	check(not house._in_ending, "Ending Card closed cleanly")
+
 	house.queue_free()
 	await get_tree().process_frame
-	print("Mom's House Section 1-5 tests finished: %d failures" % failures)
+	print("Mom's House Section 1-6 (COMPLETE) tests finished: %d failures" % failures)
 	get_tree().quit(1 if failures > 0 else 0)
