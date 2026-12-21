@@ -40,6 +40,37 @@ func _ready() -> void:
 		check(swung.distance_to(opening) > .56, str(d["id"]) + " clears the opening")
 	check(house.helen != null and house.helen._head != null and house.helen._eyelids != null, "Helen NPC rig intact")
 	house.helen.update_presence(0.1, Vector3(-4.2, 1.5, 6.0))
+	var mom := house.helen
+	var start := mom.position
+	var eye := Vector3(-4.2,1.57,6.0)
+	check(mom._legs.size() == 2 and mom._mouth != null and mom._lashes != null, "Helen's moving parts imported")
+	check(mom._head.material_override.vertex_color_use_as_albedo, "Helen displays the model palette")
+	mom._blink_timer = 0.0
+	mom.update_presence(.11, eye)
+	check(mom._lashes.visible and not mom._eyelids.visible, "Blink covers both irises")
+	mom.update_presence(.15, eye)
+	check(not mom._lashes.visible and mom._eyelids.visible, "Blink reopens")
+	house._move_helen_for_zone("kitchen")
+	for i in 25:
+		mom.update_presence(.02, eye)
+	check(absf(mom._legs[0][0].rotation.x - mom._legs[1][0].rotation.x) > .04, "Helen steps toward the kitchen")
+	house._move_helen_for_zone("master")
+	var crossed_wall := false
+	var crossed_pile := false
+	for i in 950:
+		mom.update_presence(.02, eye)
+		for pile in house.hoard.mounds:
+			var off: Vector3 = mom.position - pile["pos"]
+			if absf(off.x)<.67 and absf(off.z)<.60:
+				crossed_pile = true
+		if absf(mom.position.z-1.0)<.08 and not (mom.position.x > -2 and mom.position.x < -.3):
+			crossed_wall = true
+		if absf(mom.position.x-1.0)<.08 and mom.position.z > -2.2 and mom.position.z < 3.2:
+			crossed_wall = true
+	check(not crossed_pile, "Helen walks around the hallway piles")
+	check(not crossed_wall and not mom._is_moving and mom.position.distance_to(Vector3(3.35,start.y,-3.1)) < .02, "Helen follows the hall to the bedroom")
+	house._move_helen_for_zone("living",true)
+	mom.update_presence(.1, eye)
 	var lines := house.helen.interact()
 	check(lines.size() >= 2 and house._in_dialogue, "Helen dialogue triggered")
 	for _i in range(lines.size()):

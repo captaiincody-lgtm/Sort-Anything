@@ -53,7 +53,7 @@ func _build_hoard_mounds() -> void:
 		{"pos": Vector3(2.2, FLOOR_Y, 1.3), "hidden_stain": false},   # Kitchen north wall
 		{"pos": Vector3(7.6, FLOOR_Y, -0.2), "hidden_stain": false},  # Utility porch corner
 		{"pos": Vector3(-1.32, FLOOR_Y, -0.6), "hidden_stain": true},  # Hallway west pinch
-		{"pos": Vector3(0.32, FLOOR_Y, -3.0), "hidden_stain": false},  # Hallway east pinch
+		{"pos": Vector3(0.32, FLOOR_Y, -4.35), "hidden_stain": false},  # Hallway east pinch
 		{"pos": Vector3(-1.32, FLOOR_Y, -5.8), "hidden_stain": false}, # Back hallway corner
 	]
 

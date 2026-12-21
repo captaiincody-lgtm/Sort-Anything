@@ -219,6 +219,8 @@ func _check_whole_house_completion() -> void:
 
 
 func _trigger_porch_transition(instant := false) -> void:
+	if not instant and not layout.get_door_info("front_door")["is_open"]:
+		layout.toggle_door("front_door")
 	helen.move_to_zone("porch", Vector3(-3.1, MomsHouseLayout.FLOOR_Y, 8.35), 0.15, instant)
 	if _amb_porch_motif and _amb_porch_motif.stream:
 		if not _amb_porch_motif.playing:
@@ -926,6 +928,7 @@ func _show_turn() -> void:
 	_dialogue_speaker.text = turn[0]
 	_dialogue_speaker.add_theme_color_override("font_color", Color("9fd9ff") if turn[0] == "Alice" else Color("b4cbb8"))
 	_dialogue_text.text = turn[1]
+	helen.dialogue_line(turn[0],turn[1])
 
 
 func _start_exchange(turns: Array, ending := false) -> void:
@@ -947,6 +950,7 @@ func advance_dialogue() -> void:
 	_dialogue_idx += 1
 	if _dialogue_idx >= _dialogue_turns.size():
 		_in_dialogue = false
+		helen.dialogue_line("", "")
 		_dialogue_panel.visible = false
 		_player.input_locked = false
 		if _pending_ending_card:
@@ -981,6 +985,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif _in_dialogue:
 				_pending_ending_card = false
 				_in_dialogue = false
+				helen.dialogue_line("", "")
 				_dialogue_panel.visible = false
 				_player.input_locked = false
 			elif not _is_paused:

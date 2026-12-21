@@ -102,13 +102,13 @@ func _spawn_mail_and_magazine_stacks() -> void:
 		Vector3(-3.8, FLOOR_Y, 6.4), Vector3(-0.3, FLOOR_Y, 6.2), Vector3(-1.3, FLOOR_Y, 5.4),
 		# Around sofa & coffee table center
 		Vector3(-5.3, FLOOR_Y, 3.6), Vector3(-4.6, FLOOR_Y, 3.3), Vector3(-3.6, FLOOR_Y, 3.5),
-		Vector3(-5.8, FLOOR_Y, 4.1), Vector3(-4.8, FLOOR_Y, 4.7), Vector3(-3.4, FLOOR_Y, 4.5),
+		Vector3(-5.8, FLOOR_Y, 4.1), Vector3(-4.8, FLOOR_Y, 4.7), Vector3(-3.68, FLOOR_Y, 4.94),
 		# By armchair & fireplace hearth
 		Vector3(-7.4, FLOOR_Y, 4.4), Vector3(-7.6, FLOOR_Y, 3.7), Vector3(-6.9, FLOOR_Y, 6.1),
 		Vector3(-5.2, FLOOR_Y, 6.4), Vector3(-6.4, FLOOR_Y, 6.7), Vector3(-7.8, FLOOR_Y, 4.9),
 		# Near TV console & Living/Kitchen archway
-		Vector3(-1.8, FLOOR_Y, 2.2), Vector3(-1.2, FLOOR_Y, 1.8), Vector3(-2.4, FLOOR_Y, 2.7),
-		Vector3(0.2, FLOOR_Y, 2.4), Vector3(0.3, FLOOR_Y, 5.8), Vector3(-0.4, FLOOR_Y, 4.6),
+		Vector3(-1.8, FLOOR_Y, 2.2), Vector3(-.48, FLOOR_Y, 1.67), Vector3(-2.4, FLOOR_Y, 2.7),
+		Vector3(0.2, FLOOR_Y, 2.4), Vector3(0.3, FLOOR_Y, 5.8), Vector3(-0.4, FLOOR_Y, 5.02),
 	]
 	for i in range(spots.size()):
 		var root := Node3D.new()
@@ -221,7 +221,7 @@ func _spawn_sentimental_items() -> void:
 			"id": "old_coupons",
 			"name": "Shoebox of 2014–2019 Coupons",
 			"desc": "Hundreds of expired grocery flyers and clipped cents-off coupons bound in brittle rubber bands.",
-			"pos": Vector3(-2.9, FLOOR_Y, 4.2),
+			"pos": Vector3(-3.01, FLOOR_Y + .024, 5.11),
 			"allowed": ["toss"],
 			"pushback": {
 				"keep": "...No, you don't have to humor me on those. The store closed four years ago. Toss them.",
