@@ -72,6 +72,23 @@ func _ready() -> void:
 	await get_tree().process_frame
 	hp = main._current_scene.find_children("*", "FirstPersonController", true, false)[0].global_position
 	_check(hp.distance_to(HouseExterior.GARAGE_INSIDE_SPOT) < 0.5 and GameState.story_flag("garage_house_door"), "the house door puts Alice in the living room and stays unlocked")
+	# after Mom's call, Alice's car drives to Mom's House and back
+	for id in GameState.MEMORY_DEFS:
+		GameState.discovered_photos.append(id)
+	GameState.story_flags["helen_called"] = true
+	main._current_scene.exterior._use_car()
+	await get_tree().process_frame
+	while main._transitioning:
+		await get_tree().process_frame
+	await get_tree().process_frame
+	_check(main._current_scene.scene_file_path == "res://scenes/MomsHouse.tscn", "the car drives to Mom's House")
+	main._current_scene.exit_to_hallway_requested.emit()
+	await get_tree().process_frame
+	while main._transitioning:
+		await get_tree().process_frame
+	await get_tree().process_frame
+	hp = main._current_scene.find_children("*", "FirstPersonController", true, false)[0].global_position
+	_check(hp.distance_to(HouseExterior.CAR_SPOT) < 0.5, "driving home puts Alice by her car")
 	await _go(main, "_load_bookshop_room")
 
 	var room: Node = main._current_scene

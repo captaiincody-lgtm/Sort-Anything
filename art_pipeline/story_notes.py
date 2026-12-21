@@ -249,8 +249,7 @@ def bookmark():
         pd.ellipse((56 * K, (y + 22) * K, 66 * K, (y + 32) * K), fill=ink)
         hand(pd, (84 * K, y * K), line, 40, ink, rng, 2.5)
         y += 64
-    hand(pd, (46 * K, 470 * K), 'appt. 10:30 am', 44, ink, rng, 2)
-    hand(pd, (96 * K, 526 * K), "(don't cancel again)", 36, (98, 64, 90, 255), rng, 2)
+    hand(pd, (46 * K, 480 * K), 'Level Arcade - 10:30 AM', 44, ink, rng, 2)
     # the date, underlined twice
     end = hand(pd, (190 * K, 610 * K), '05/04', 76, (150, 28, 48, 255), rng, 1)
     for k, dy in enumerate([104, 120]):

@@ -15,6 +15,7 @@ extends Node3D
 ##   z  -6.0  sidewalk, mailbox, street lamp ─ street beyond ─────┘
 
 signal enter_garage_requested()
+signal drive_requested()
 
 const HOUSE_X := 6.8
 const GARAGE := Rect2(6.8, -30.4, 6.6, 7.2)     # x, z, w, d
@@ -27,6 +28,7 @@ const FRONT_INSIDE := Vector3(5.85, 0.1, -17.3)
 const FRONT_OUTSIDE := Vector3(7.75, 0.2, -17.3)
 const GARAGE_DOOR_SPOT := Vector3(10.1, 0.1, -20.8)
 const GARAGE_INSIDE_SPOT := Vector3(5.0, 0.1, -21.7)
+const CAR_SPOT := Vector3(8.55, 0.1, -15.2)
 const LIVING_GARAGE_DOOR := Vector3(5.0, 0.0, -22.88)
 
 var player: FirstPersonController
@@ -368,7 +370,9 @@ func _car_prompt() -> Array:
 
 func _use_car() -> void:
 	if GameState.is_moms_house_unlocked():
-		MemoryViewer.show_pages(self, [{"header": "Mom's House", "title": "Not yet", "text": "Mom's House is the last chapter of the game, and it's still being built. It's coming in a future update.\n\nThe car will take Alice there once it is.", "button": "Okay  [E]"}])
+		SoundManager.play_sfx("door_open", 0.7, -4.0)
+		player.input_locked = true
+		drive_requested.emit()
 		return
 	_say("Dad's old hatchback. Mine now, mostly. The check-engine light has been on since spring.")
 
@@ -424,6 +428,8 @@ func apply_spawn(spot: String) -> void:
 			place_player(GARAGE_DOOR_SPOT, 0.0)
 		"garage_inside":
 			place_player(GARAGE_INSIDE_SPOT, PI)
+		"car":
+			place_player(CAR_SPOT, -0.35)
 
 
 static func is_outside(pos: Vector3) -> bool:

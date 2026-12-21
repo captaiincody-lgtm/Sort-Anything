@@ -78,7 +78,7 @@ const DOOR_DEFS: Array[Dictionary] = [
 ]
 
 
-## Set by Main before the scene enters the tree: "" (hallway), "garage_door" or "garage_inside".
+## Set by Main before the scene enters the tree: "" (hallway), "garage_door", "garage_inside" or "car".
 var spawn_spot := ""
 var exterior: HouseExterior
 
@@ -97,6 +97,7 @@ func _ready() -> void:
 	exterior.player = _player
 	exterior.toast = func(msg: String): _show_toast(msg, 4.0, true)
 	exterior.enter_garage_requested.connect(func(): enter_room_requested.emit("dads_garage"))
+	exterior.drive_requested.connect(func(): enter_room_requested.emit("moms_house"))
 	add_child(exterior)
 	if spawn_spot != "":
 		exterior.apply_spawn(spawn_spot)

@@ -26,7 +26,7 @@ Seven memories unlock the ending. Each is a real object that slipped into one of
 | 3 | Helen's prescription | Potion Pantry | Locked mirror cabinet; opens with the claw-machine key | Sertraline 50 mg, the same as Alice's. The name on it is Helen |
 | 4 | The soaked note | Aquarium Gallery | After completion, the corner tank turns murky; reach in | 573-042-2576. She doesn't know whose number it is |
 | 5 | Alice's Adventures in Wonderland | Button Parlour | After completion, it glows on Grandma White's top shelf | The copy from home. It has a bookmark in it |
-| 6 | The bookmark | Cozy Bookshop | After completion, the last gap on a shelf; shelve the book | Mom's party list, an appointment, 05/04 underlined twice |
+| 6 | The bookmark | Cozy Bookshop | After completion, the last gap on a shelf; shelve the book | Mom's party list: Level Arcade, 10:30 AM, 05/04 underlined twice |
 | 7 | The divorce folder | Dad's Garage | After the garage is spotless, where the big heap was | Divorce papers and a photo of all three of them, no silhouette |
 
 **Binder.** The stats page has a Memories card with seven slots. Found memories show their picture and open on click; empty slots show "?", and the line underneath names the rooms that still hide one.
@@ -81,7 +81,7 @@ No fantasy, no shopkeeper, no magic helpers. A separate map behind the big door:
 
 The final mission and the biggest room: ten years of hoarding. The size is the point; it's the emotional peak, not a victory lap.
 
-- After the call, Alice's car drives there (for now it says the chapter isn't built yet).
+- After the call, Alice's car drives there (`scenes/MomsHouse.tscn`, built in sections; see `docs/moms_house_design.md`). Leaving brings her back out by the car.
 - **Letting go is the core mechanic.** Every item is keep, donate or toss, and Alice can't decide alone for Helen's things. Helen can say no; pushing makes her shut down for a while, letting her keep a thing and moving on works. Some items carry memories and stop the work for a moment. Reward patience and working together, not speed.
 - **Room by room, each with a story beat** (entry, kitchen, living room, Alice's old bedroom, Helen's bedroom, bathroom), each ending in a short scene between Alice and Helen.
 - **Each fantasy room came from this house:** Halloween Candy → Alice's childhood bedroom; Potion Pantry → kitchen and medicine cabinet; Aquarium → a neglected living-room fish tank; Button Parlour → Helen's sewing box and the good china; Bookshop → Helen's books stacked everywhere; Prize Vault → boxes of Alice's childhood toys.

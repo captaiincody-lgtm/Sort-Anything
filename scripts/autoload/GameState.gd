@@ -145,7 +145,7 @@ const MEMORY_DEFS: Dictionary = {
 		"title": "The Bookmark",
 		"location": "Cozy Bookshop (the last gap on the shelves)",
 		"texture": "res://assets/textures/story/birthday_bookmark.png",
-		"caption": "Mom's handwriting. My party and an appointment on the same day, and she underlined the date twice.\n05/04. Dad uses dates for every lock in the house.",
+		"caption": "Mom's handwriting. My birthday party at Level Arcade, and she underlined the date twice.\n05/04. Dad uses dates for every lock in the house.",
 	},
 	"divorce_folder": {
 		"kind": "item",

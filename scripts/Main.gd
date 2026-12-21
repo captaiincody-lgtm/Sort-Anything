@@ -12,13 +12,13 @@ var _transitioning: bool = false
 # Alice is somewhere else, and kept, so walking through a door only has to build the room.
 const WARM_ORDER := ["res://scenes/Hallway.tscn", "res://scenes/CandyRoom.tscn", "res://scenes/PotionRoom.tscn",
 	"res://scenes/AquariumRoom.tscn", "res://scenes/ButtonRoom.tscn", "res://scenes/BookshopRoom.tscn",
-	"res://scenes/ArcadeRoom.tscn", "res://scenes/GarageRoom.tscn", "res://scenes/PlayerBedroom.tscn"]
+	"res://scenes/ArcadeRoom.tscn", "res://scenes/GarageRoom.tscn", "res://scenes/PlayerBedroom.tscn", "res://scenes/MomsHouse.tscn"]
 const WARM_PARALLEL := 2
 var _warm := {}            # path -> Resource, held so the cache keeps it
 var _warm_queue: Array[String] = []
 var _warm_pending := {}    # path -> true while a worker loads it
 var _warm_started := false
-var _hall_spawn := ""      # where Alice appears in the house: "" (hallway), "garage_door", "garage_inside"
+var _hall_spawn := ""      # where Alice appears in the house: "" (hallway), "garage_door", "garage_inside", "car"
 var helen_call: HelenCall
 
 
@@ -115,6 +115,11 @@ func _load_garage_room() -> void:
 	_transition_to("res://scenes/GarageRoom.tscn", "garage_room", false)
 
 
+## Alice's car, after Mom's call.
+func _load_moms_house() -> void:
+	_transition_to("res://scenes/MomsHouse.tscn", "moms_house", false)
+
+
 func _load_candy_room() -> void:
 	_transition_to("res://scenes/CandyRoom.tscn", "candy_room", false)
 
@@ -192,6 +197,8 @@ func _transition_to(scene_path: String, mode: String, with_start_menu: bool) -> 
 					_load_arcade_room()
 				elif room_id == "dads_garage":
 					_load_garage_room()
+				elif room_id == "moms_house":
+					_load_moms_house()
 				else:
 					_load_candy_room()
 			)
@@ -200,6 +207,9 @@ func _transition_to(scene_path: String, mode: String, with_start_menu: bool) -> 
 		elif mode == "garage_room":
 			_current_scene.connect("exit_to_hallway_requested", _load_hallway_at.bind("garage_door"))
 			_current_scene.connect("exit_to_house_requested", _load_hallway_at.bind("garage_inside"))
+		elif mode == "moms_house":
+			# driving home: Alice gets out by her car in the driveway
+			_current_scene.connect("exit_to_hallway_requested", _load_hallway_at.bind("car"))
 
 	var tw2 := create_tween()
 	tw2.tween_property(_fade_rect, "color:a", 0.0, 0.35)
