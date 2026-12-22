@@ -27,11 +27,11 @@ void fragment(){
 	if (kind == 0) {
 		float board = fract(wpos.y / 0.2);
 		float lip = smoothstep(0.0, 0.08, board) * (0.82 + 0.18 * board);
-		c = vec3(0.56, 0.6, 0.64) * lip * (0.92 + 0.08 * fbm(along * vec2(0.6, 8.0)));
+		c = vec3(0.411, 0.493, 0.558) * lip * (0.92 + 0.08 * fbm(along * vec2(0.6, 8.0)));
 	} else if (kind == 1) {
 		vec2 p = wpos.xz;
 		float g = fbm(p * 1.4) * 0.6 + noise(p * 31.0) * 0.4;
-		c = mix(vec3(0.12, 0.2, 0.09), vec3(0.22, 0.32, 0.13), g);
+		c = mix(vec3(0.055, 0.104, 0.049), vec3(0.17, 0.246, 0.088), g);
 		c = mix(c, vec3(0.28, 0.27, 0.16), smoothstep(0.7, 0.9, fbm(p * 0.35)) * 0.5);
 		rough = 0.95;
 	} else if (kind == 2) {
@@ -39,6 +39,15 @@ void fragment(){
 		float slab = step(0.97, fract(p.y / 1.5)) + step(0.985, fract(p.x / 1.7));
 		c = vec3(0.46, 0.45, 0.43) * (0.86 + 0.14 * fbm(p * 3.0)) * (1.0 - min(slab, 1.0) * 0.35);
 		c *= 1.0 - smoothstep(0.55, 0.8, fbm(p * 0.6 + 3.0)) * 0.25;
+		if (p.y < -6.0) {
+			// Patchy damp concrete, wheel tracks and contact shade under the parked hatchback.
+			float wet = smoothstep(.45,.68,fbm(p*1.06) + noise(p*27.)*.08);
+			float tracks = 1.-smoothstep(.086,.17,abs(abs(p.x-10.1)-.8));
+			c *= .85 - wet*.22 - tracks*.08;
+			vec2 q = max(abs(p-vec2(10.1,-16.6))-vec2(.66,1.64),vec2(0.));
+			c *= .38+.62*smoothstep(0.,.5,length(q));
+			rough = mix(.78,.27,wet);
+		}
 	} else if (kind == 3) {
 		vec2 p = vec2(wpos.x + wpos.z, wpos.y * 3.2);
 		float row = floor(p.y * 2.2);
@@ -47,7 +56,7 @@ void fragment(){
 	} else {
 		vec2 p = wpos.xz;
 		c = vec3(0.12, 0.12, 0.13) * (0.8 + 0.2 * noise(p * 23.0));
-		float dash = step(0.5, fract(p.x / 3.0)) * (1.0 - smoothstep(0.05, 0.08, abs(p.y - (-6.6))));
+		float dash = step(0.5, fract(p.x / 3.0)) * (1.0 - smoothstep(0.05, 0.08, abs(p.y + 3.0)));
 		c = mix(c, vec3(0.75, 0.68, 0.36), dash);
 	}
 	ALBEDO = c * tint;

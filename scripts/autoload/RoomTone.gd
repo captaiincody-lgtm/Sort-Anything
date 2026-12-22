@@ -1,6 +1,6 @@
 extends Node
 ## Room beds stay independent of records and the music toggle.
-const LEVEL := {"bedroom":-16., "hallway":-21., "halloween":-17., "parlour":-18.,
+const LEVEL := {"bedroom":-16., "hallway":-21., "porch":-16., "halloween":-17., "parlour":-18.,
 	"potion_pantry":-16., "aquarium":-15., "deep":-12., "garage":-17.}
 var room := ""
 var underwater := false

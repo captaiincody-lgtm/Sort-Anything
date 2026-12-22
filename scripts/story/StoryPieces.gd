@@ -41,7 +41,12 @@ static func piece(id: String, grime := 0.35, shadows := true) -> Node3D:
 	if ResourceLoader.exists(p):
 		var mi := MeshInstance3D.new()
 		mi.mesh = AssetHelper.merged_mesh(p)
-		mi.material_override = paint(grime)
+		if id == "story/car":
+			var enamel := paint(grime).duplicate() as ShaderMaterial
+			enamel.set_shader_parameter("gloss", .94)
+			mi.material_override = enamel
+		else:
+			mi.material_override = paint(grime)
 		if not shadows:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)

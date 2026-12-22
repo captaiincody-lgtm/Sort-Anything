@@ -182,8 +182,9 @@ func _build_car_and_dumpster() -> void:
 	ccol.shape = cbs
 	ccol.position = Vector3(0.0, 0.75, 0.0)
 	car_node.add_child(ccol)
-	if ResourceLoader.exists("res://assets/models/moms_house/alice_car.glb"):
-		car_node.add_child(AssetHelper.instantiate_glb("res://assets/models/moms_house/alice_car.glb", Vector3.ONE))
+	var hatchback := StoryPieces.piece("story/car", .15)
+	hatchback.rotation.y = PI
+	car_node.add_child(hatchback)
 	add_child(car_node)
 
 	# Forest-green rental roll-off dumpster at the top of the driveway (ready for Section 2 trash runs!)

@@ -1238,31 +1238,118 @@ def manila_folder():
 # OUTSIDE: Alice's car, the garage door and its keypad, porch light, mailbox
 # ═════════════════════════════════════════════════════════════════════════
 def car():
-    """Alice's old hatchback, nose toward -Z. 1.7 wide, 3.9 long."""
-    body = '5f7f8f'
-    L, W = 3.9, 1.7
-    m.rounded(0, .55, 0, W, .55, L, body, .16)
-    m.rounded(0, .95, .3, W * .92, .55, L * .58, body, .22)
-    # windows
+    """Dad's hand-me-down three-door. The same model at both ends of the drive."""
+    paint, light, shade = '466985', '6389a5', '2e475d'
+    trim, glass, sill = '212636', '172539', '8498a4'
+    # Cross-sections from grille to tailgate. Pinch in the roof and both bumpers.
+    sections = [
+        (-1.91,.72,.64),(-1.83,.807,.744),(-1.57,.851,.795),
+        (-.97,.858,.841),(-.87,.855,.867),(-.34,.846,1.356),
+        (-.19,.842,1.405),(.22,.842,1.42),(1.157,.838,1.403),
+        (1.34,.83,1.362),(1.716,.815,.923),(1.82,.793,.83),(1.845,.758,.63)]
+    rings=[]
+    for z,w,h in sections:
+        inset=max(0,h-.85)*.23
+        side=[(w-.075,.243),(w,.37),(w,min(h-.09,.789)),(w-.029,min(h-.065,.85)),
+              (w-.032-inset,h-.061),(w-.103-inset,h-.009),(0,h)]
+        rings.append([(x,y,z) for x,y in side]+[(-x,y,z) for x,y in side[-2::-1]])
+    for k,(a,b) in enumerate(zip(rings,rings[1:])):
+        for j in range(len(a)-1):
+            c=[shade,paint,light,paint,light,light][min(j,11-j)]
+            if k in (4,9) and 4<=j<=7:
+                c=glass
+            m.face([a[j],a[j+1],b[j+1],b[j]],c)
+    m.face(rings[0],paint)
+    m.face(rings[-1][::-1],paint)
+    m.box(0,.261,0,1.458,.102,3.56,trim)
     for s in S:
-        m.box(s * W * .461, 1.0, .3, .005, .3, L * .5, '2a3a48')
-    m.box(0, 1.0, -.67, W * .82, .3, .005, '2a3a48')
-    m.box(0, 1.0, 1.42, W * .82, .26, .005, '2a3a48')
-    # wheels
-    for z in (-1.25, 1.25):
-        for s in S:
-            m.hcyl(s * .82, .32, z, .32, .22, rubber, 'x', 16)
-            m.hcyl(s * .9, .32, z, .2, .02, steel, 'x', 12)
-    # lights, bumpers, plate
-    for s in S:
-        m.box(s * .6, .6, -1.96, .3, .12, .02, 'f2eecb')
-        m.box(s * .65, .65, 1.96, .25, .14, .02, 'b8282d')
-    m.box(0, .38, -1.98, W, .14, .08, rubber)
-    m.box(0, .38, 1.98, W, .14, .08, rubber)
-    m.box(0, .55, 1.985, .4, .12, .01, white)
-    # a bumper sticker and a dent
-    m.box(-.45, .4, 2.025, .3, .07, .005, '2b2b2b')
-    m.box(-.45, .4, 2.03, .22, .03, .002, pink)
+        def pane(points,c,offset=0):
+            m.face([(s*(.819-(y-.85)*.224+offset),y,z) for z,y in points],c)
+        pane([(-.856,.86),(-.305,1.353),(1.286,1.353),(1.674,.86)],trim,.005)
+        for pts in [[(-.772,.886),(-.274,1.321),(.464,1.321),(.464,.886)],
+                    [(.55,.89),(.55,1.316),(1.236,1.316),(1.567,.89)]]:
+            pane(pts,glass,.013)
+        for z in [-.22,.74,.835]:
+            pane([(z-.24,.896),(z,1.311),(z+.066,1.311),(z-.174,.896)],'293c52',.017)
+        # Bright reveal strips around the roll-down window and the rear quarter glass.
+        for z0,y0,z1,y1 in [(-.81,.868,-.294,1.339),(-.294,1.339,1.27,1.339),
+                            (1.27,1.339,1.614,.862),(.509,.865,.509,1.336)]:
+            m.tube((s*(.846-(y0-.85)*.224),y0,z0),(s*(.846-(y1-.85)*.224),y1,z1),
+                   .016 if z0!=.509 else .032,sill if z0!=.509 else shade,6)
+        m.box(s*.815,.852,.408,.029,.035,2.477,trim)
+        m.box(s*.844,.82,.367,.016,.018,2.65,sill)
+        m.box(s*.852,.494,0,.019,.065,1.704,trim)
+        m.box(s*.865,.514,0,.007,.009,1.694,sill)
+        for z in (-.787,.52):
+            m.box(s*.849,.555,z,.018,.55,.011,shade)
+        m.rounded(s*.859,.744,.348,.034,.053,.187,trim)
+        m.box(s*.88,.75,.348,.013,.02,.14,steel)
+        m.tube((s*.78,.924,-.62),(s*.943,.969,-.671),.03,trim,8)
+        m.rounded(s*.962,1.012,-.676,.188,.123,.114,paint,.55)
+        m.rounded(s*.962,1.013,-.619,.177,.105,.023,trim,.55)
+        m.rounded(s*.962,1.013,-.605,.148,.082,.009,'8799ae',.55)
+        m.tube((s*.633,1.397,-.227),(s*.633,1.396,1.253),.011,sill,6)
+        for z in (-1.219,1.171):
+            m.hcyl(s*.773,.305,z,.305,.221,rubber,n=32)
+            m.hcyl(s*.878,.305,z,.267,.027,'191821',n=28)
+            m.hcyl(s*.89,.305,z,.194,.027,steel,n=24)
+            m.hcyl(s*.905,.305,z,.167,.012,iron,n=24)
+            m.hcyl(s*.919,.305,z,.075,.033,sill,n=12)
+            for j in range(8):
+                a=j*tau/8
+                m.tube((s*.914,.305+.061*cos(a),z+.061*sin(a)),
+                       (s*.91,.305+.166*cos(a+.15),z+.166*sin(a+.15)),.024,chrome,6)
+                if j%2==0:
+                    m.hcyl(s*.936,.305+.048*cos(a),z+.048*sin(a),.013,.012,iron,n=6)
+            for radius,c,x in ((.317,trim,.858),(.354,light,.854)):
+                m.strand([(s*x,.31+radius*sin(j*pi/18),z+radius*cos(j*pi/18)) for j in range(19)],.019,c)
+        m.box(s*.633,.65,-1.91,.348,.163,.062,trim)
+        m.box(s*.601,.655,-1.944,.247,.121,.022,'ece6cb')
+        for i in range(7):
+            m.box(s*(.497+.034*i),.654,-1.956,.009,.108,.005,'afa897')
+        m.box(s*.77,.646,-1.935,.075,.127,.038,orange)
+        m.box(s*.61,.676,1.846,.343,.212,.076,trim)
+        for j,c in enumerate(('9b1522','dc2925','f29639')):
+            m.box(s*.611,.613+j*.063,1.89,.304,.056,.024,c)
+        m.box(s*.492,.608,1.905,.064,.048,.011,white)
+        for k in range(8):
+            m.box(s*(.471+k*.04),.668,1.904,.005,.172,.004,'8a1c22')
+        m.box(0,.373,s*1.89,1.714,.171,.163,trim)
+        m.box(0,.415,s*1.974,1.672,.02,.008,sill)
+    for i in range(4):
+        m.box(0,.548+i*.042,-1.917,.883,.033,.021,trim)
+    m.box(0,.615,-1.937,.136,.055,.023,steel)
+    for side in S:
+        m.tube((side*.707,.87,-.894),(side*.63,1.354,-.356),.023,shade)
+        m.tube((side*.645,1.356,1.36),(side*.705,.906,1.778),.026,shade)
+        m.tube((side*.677,.78,-1.588),(side*.617,.852,-1.006),.009,shade)
+    # Soft sky reflections on the raked windscreen and the tailgate.
+    for x,w in ((-.425,.149),(-.241,.038),(.43,.052)):
+        m.face([(x,.871,-.885),(x+w,.871,-.885),(x+w+.11,1.331,-.387),
+                (x+.11,1.331,-.387)],'293b51')
+    for x in (-.344,.259):
+        m.tube((x-.215,.911,-.837),(x+.268,.932,-.812),.012,trim,6)
+    m.box(0,1.368,1.343,1.37,.064,.176,shade)
+    m.box(0,1.348,1.432,.408,.029,.01,red)
+    m.tube((0,.904,1.772),(.465,1.057,1.623),.013,rubber)
+    m.tube((0,1.398,1.097),(.035,1.714,1.326),.006,iron)
+    m.box(0,.627,1.864,.499,.198,.064,trim)
+    m.box(0,.627,1.902,.441,.153,.014,'f8e1aa')
+    m.box(0,.685,1.912,.441,.023,.005,navy)
+    m.letters(0,.608,1.914,'MOTH',.015,navy)
+    m.hcyl(-.568,.205,1.835,.047,.158,steel,'z')
+    m.hcyl(-.568,.205,1.92,.039,.018,black,'z')
+    # Alice's crescent moon and two stars on the hatch glass
+    start = len(m.verts)
+    m.oval(-.464,1.133,1.568,.082,.082,'fae4aa')
+    m.oval(-.429,1.151,1.571,.074,.073,glass)
+    m.star(-.342,1.139,1.574,.034,pink)
+    m.star(-.42,1.078,1.624,.022,cream)
+    # Lay the vinyl directly on the inclined rear glass.
+    m.verts[start:] = [(x, -(1.34 + (1.362-y)*.857 + .022 - (nz+1.568)*.14), y)
+                       for x,nz,y in m.verts[start:]]
+    m.box(.511,.351,1.975,.35,.083,.008,'643353')
+    m.letters(.511,.352,1.982,'NIGHT',.011,'ffd2e9')
     send('car', STORY)
 
 
@@ -1275,10 +1362,20 @@ def garage_door_out():
         m.box(0, y - .28, .026, w, .02, .01, 'c9c2b2')
         for k in range(4):
             if i == 3:
-                m.box(-1.05 + k * .7, y, .027, .6, .32, .006, '202a33')
+                x = -1.05 + k * .7
+                m.frame(x,y,.028,.643,.39,.036,.019,'c4b59a')
+                m.box(x,y,.027,.6,.32,.006,'202a33')
+                m.box(x,y,.04,.592,.02,.016,cream)
+                for side in S:
+                    m.box(x+side*.104,y,.04,.018,.322,.016,cream)
             else:
-                m.box(-1.05 + k * .7, y, .027, .6, .42, .008, 'f4efe3')
-    m.box(0, .45, .03, .3, .04, .03, black)
+                x = -1.05 + k * .7
+                m.frame(x,y,.029,.642,.457,.036,.021,'c9bda9')
+                m.frame(x,y,.036,.588,.395,.027,.019,cream)
+                m.box(x,y,.028,.539,.344,.01,'e1d8c9')
+    for x in (-.114,.114):
+        m.hcyl(x,.45,.07,.021,.063,iron,'z')
+    m.hcyl(0,.45,.104,.015,.278,iron)
     send('garage_door_out', STORY)
 
 
