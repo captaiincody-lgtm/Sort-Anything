@@ -31,6 +31,9 @@ const ROOM_CEIL_Y := 14.30        # ceiling raised a full story
 const CATWALK_TOP_Y := TANK_WALL_TOP_Y + 0.08
 const CATWALK_FRONT_Z := -3.90    # catwalks end here; the outside ladders hang off this edge
 const BOARD_Z := -9.10            # diving boards jut in from both catwalks
+const DOOR_X := -1.90             # the Water Door (upgrade) in the front glass, between two mullions
+const DOOR_W := 1.40
+const DOOR_H := 2.45
 # Coral-covered rock pillars rising from the cavern floor: (x, z, radius, height)
 const PILLARS := [Vector4(-2.20, -10.60, 1.05, 10.6), Vector4(3.70, -11.70, 0.80, 5.2)]
 # Half-buried buttresses along the cave walls and boulders on the floor (same layout).
@@ -382,8 +385,28 @@ func _build_giant_back_wall_aquarium_and_ladders() -> void:
 	_gold_mat = gold_frame
 
 	# --- Glass shell above the gallery floor (front + both sides) on a bronze sill ---
-	_make_static_box(Vector3(tw + 0.48, 0.22, 0.34), Vector3(cx, 0.11, TANK_MAX_Z + 0.03), frame_mat)
-	_make_static_box(Vector3(tw + 0.20, th, 0.14), Vector3(cx, th * 0.5, TANK_MAX_Z), clear_glass)
+	# The front sill and glass are split around the spot for the Water Door (an upgrade), which
+	# stays plugged with glass until it's bought.
+	var dl := DOOR_X - DOOR_W * 0.5
+	var dr := DOOR_X + DOOR_W * 0.5
+	var l0 := TANK_MIN_X - 0.24
+	var r0 := TANK_MAX_X + 0.24
+	_make_static_box(Vector3(dl - l0, 0.22, 0.34), Vector3((l0 + dl) * 0.5, 0.11, TANK_MAX_Z + 0.03), frame_mat)
+	_make_static_box(Vector3(r0 - dr, 0.22, 0.34), Vector3((dr + r0) * 0.5, 0.11, TANK_MAX_Z + 0.03), frame_mat)
+	_door_sill = _make_static_box(Vector3(DOOR_W, 0.22, 0.34), Vector3(DOOR_X, 0.11, TANK_MAX_Z + 0.03), frame_mat)
+	var glass_mi := MeshInstance3D.new()
+	var glass_bm := BoxMesh.new()
+	glass_bm.size = Vector3(tw + 0.20, th, 0.14)
+	glass_bm.material = clear_glass
+	glass_mi.mesh = glass_bm
+	glass_mi.position = Vector3(cx, th * 0.5, TANK_MAX_Z)
+	add_child(glass_mi)
+	var gl0 := TANK_MIN_X - 0.10
+	var gr0 := TANK_MAX_X + 0.10
+	_make_collider(Vector3(dl - gl0, th, 0.14), Vector3((gl0 + dl) * 0.5, th * 0.5, TANK_MAX_Z))
+	_make_collider(Vector3(gr0 - dr, th, 0.14), Vector3((dr + gr0) * 0.5, th * 0.5, TANK_MAX_Z))
+	_make_collider(Vector3(DOOR_W, th - DOOR_H, 0.14), Vector3(DOOR_X, (th + DOOR_H) * 0.5, TANK_MAX_Z))
+	_door_plug = _make_collider(Vector3(DOOR_W, DOOR_H, 0.14), Vector3(DOOR_X, DOOR_H * 0.5, TANK_MAX_Z))
 	for side in [-1.0, 1.0]:
 		_make_static_box(Vector3(0.14, th, td + 0.20), Vector3(side * TANK_MAX_X, th * 0.5, cz), clear_glass)
 	for mx in [TANK_MIN_X, -3.8, 0.0, 3.8, TANK_MAX_X]:
@@ -786,6 +809,10 @@ func _build_ten_crystal_exhibit_aquariums() -> void:
 		var fish_holder := Node3D.new()
 		fish_holder.position = Vector3(0.0, 1.48, 0.0)
 		tank_root.add_child(fish_holder)
+		# glows when there's a fish for it in the net basket
+		var glow := MatchGlow.make(Vector3(1.88, 1.22, 0.88), 0.09, 0.16)
+		glow.position = Vector3(0.0, 1.49, 0.0)
+		tank_root.add_child(glow)
 		add_child(tank_root)
 
 		_exhibit_tanks.append({
@@ -795,7 +822,51 @@ func _build_ten_crystal_exhibit_aquariums() -> void:
 			"fish_holder": fish_holder,
 			"count": 0,
 			"swimmers": [],
+			"glow": glow,
 		})
+
+
+var _glow_t := 0.0
+
+
+## Lights up the exhibit for each kind of fish in the net basket. A kind with no exhibit yet
+## lights the nearest open one.
+func update_match_glows() -> void:
+	var kinds := {}
+	for s in _caught_fish:
+		kinds[s] = true
+	var open_for := -1
+	for s in kinds.keys():
+		var claimed := false
+		for et in _exhibit_tanks:
+			if int(et["species_idx"]) == int(s):
+				claimed = true
+				break
+		if not claimed:
+			open_for = int(s)
+			break
+	var nearest := -1
+	if open_for >= 0 and _player:
+		var best := INF
+		for ti in _exhibit_tanks.size():
+			var et: Dictionary = _exhibit_tanks[ti]
+			if int(et["species_idx"]) < 0:
+				var d := (et["node"] as Node3D).global_position.distance_squared_to(_player.global_position)
+				if d < best:
+					best = d
+					nearest = ti
+	for ti in _exhibit_tanks.size():
+		var et: Dictionary = _exhibit_tanks[ti]
+		var g: MatchGlow = et.get("glow")
+		if g == null:
+			continue
+		var s_idx := int(et["species_idx"])
+		if s_idx >= 0 and kinds.has(s_idx) and int(et["count"]) < AquariumCatalog.FISH_PER_SPECIES:
+			g.set_on(true, (AquariumCatalog.get_species(s_idx)["color"] as Color).lightened(0.15))
+		elif ti == nearest:
+			g.set_on(true, (AquariumCatalog.get_species(open_for)["color"] as Color).lightened(0.35), 0.6)
+		else:
+			g.set_on(false)
 
 
 ## The quarantine tank in the south-west corner (story: Helen's number on a soaked note).
@@ -1341,7 +1412,131 @@ func _sync_pixel_shader() -> void:
 		(_pixel_overlay.material as ShaderMaterial).set_shader_parameter("pixel_size", GameState.pixel_size)
 
 
+var _door_plug: StaticBody3D
+var _door_sill: StaticBody3D
+var _door_open_nodes: Node3D
+
+
+## The Water Door: once bought, the glass plug and the sill step in that bay give way to a gold
+## arch, a shimmering water curtain and a little ramp up onto the reef shelf.
+func _sync_water_door() -> void:
+	if _door_plug == null:
+		return
+	var open := GameState.has_aquarium_water_door()
+	_door_plug.collision_layer = 0 if open else 1
+	_door_sill.collision_layer = 0 if open else 1
+	_door_sill.visible = not open
+	if not open:
+		if _door_open_nodes:
+			_door_open_nodes.queue_free()
+			_door_open_nodes = null
+		return
+	if _door_open_nodes:
+		return
+	var root := Node3D.new()
+	root.name = "WaterDoor"
+	root.position = Vector3(DOOR_X, 0.0, TANK_MAX_Z)
+	add_child(root)
+	_door_open_nodes = root
+	var gold: Material = _gold_mat
+	for side in [-1.0, 1.0]:
+		var post := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.14, DOOR_H + 0.1, 0.26)
+		pm.material = gold
+		post.mesh = pm
+		post.position = Vector3(side * (DOOR_W * 0.5 + 0.02), (DOOR_H + 0.1) * 0.5, 0.0)
+		root.add_child(post)
+	var arch := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = DOOR_W * 0.5 - 0.05
+	tm.outer_radius = DOOR_W * 0.5 + 0.09
+	tm.rings = 32
+	tm.ring_segments = 10
+	tm.material = gold
+	arch.mesh = tm
+	arch.rotation.x = PI * 0.5
+	arch.position = Vector3(0.0, DOOR_H - 0.02, 0.0)
+	arch.scale = Vector3(1.0, 1.0, 0.55)
+	root.add_child(arch)
+	var lintel := MeshInstance3D.new()
+	var lm := BoxMesh.new()
+	lm.size = Vector3(DOOR_W + 0.18, 0.12, 0.26)
+	lm.material = gold
+	lintel.mesh = lm
+	lintel.position = Vector3(0.0, DOOR_H, 0.0)
+	root.add_child(lintel)
+	# the water curtain: you can see the reef through it, and it ripples
+	var curtain := MeshInstance3D.new()
+	var cq := QuadMesh.new()
+	cq.size = Vector2(DOOR_W, DOOR_H - 0.22)
+	var sh := Shader.new()
+	sh.code = """shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+void fragment() {
+	vec2 uv = UV;
+	float w = sin(uv.y * 26.0 - TIME * 3.1 + sin(uv.x * 9.0 + TIME) * 1.6) * 0.5 + 0.5;
+	float rim = 1.0 - smoothstep(0.0, 0.09, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
+	ALBEDO = mix(vec3(0.20, 0.70, 0.86), vec3(0.78, 1.0, 0.98), w * 0.55 + rim * 0.45);
+	ALPHA = 0.16 + w * 0.10 + rim * 0.30;
+}"""
+	var cmat := ShaderMaterial.new()
+	cmat.shader = sh
+	cq.material = cmat
+	curtain.mesh = cq
+	curtain.position = Vector3(0.0, 0.22 + (DOOR_H - 0.22) * 0.5, 0.02)
+	curtain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(curtain)
+	# a gentle ramp up from the gallery floor, then a landing over the tank's footing onto the shelf
+	var rise := 0.27
+	var run := 0.95
+	var ang := atan2(rise, run)
+	var land_d := 0.62
+	var ramp := StaticBody3D.new()
+	ramp.name = "DoorRamp"
+	var rlen := run / cos(ang)
+	ramp.position = Vector3(0.0, rise * 0.5 - 0.05 / cos(ang), 0.40 + run * 0.5)
+	ramp.rotation.x = ang
+	var rcs := CollisionShape3D.new()
+	var rbs := BoxShape3D.new()
+	rbs.size = Vector3(DOOR_W, 0.10, rlen)
+	rcs.shape = rbs
+	ramp.add_child(rcs)
+	var rmi := MeshInstance3D.new()
+	var rbm := BoxMesh.new()
+	rbm.size = rbs.size
+	rbm.material = _frame_mat
+	rmi.mesh = rbm
+	ramp.add_child(rmi)
+	root.add_child(ramp)
+	var landing := StaticBody3D.new()
+	landing.name = "DoorLanding"
+	landing.position = Vector3(0.0, rise - 0.05, 0.40 - land_d * 0.5)
+	var lcs := CollisionShape3D.new()
+	var lbs := BoxShape3D.new()
+	lbs.size = Vector3(DOOR_W, 0.10, land_d)
+	lcs.shape = lbs
+	landing.add_child(lcs)
+	var lmi := MeshInstance3D.new()
+	var lbm := BoxMesh.new()
+	lbm.size = lbs.size
+	lbm.material = gold
+	lmi.mesh = lbm
+	landing.add_child(lmi)
+	root.add_child(landing)
+	var sign := Label3D.new()
+	sign.text = "Water Door"
+	sign.font = CuteUI.get_body_font()
+	sign.font_size = 40
+	sign.pixel_size = 0.0028
+	sign.modulate = Color("fff1bc")
+	sign.outline_size = 0
+	sign.position = Vector3(0.0, DOOR_H + 0.62, 0.16)
+	root.add_child(sign)
+
+
 func _on_upgrades_changed() -> void:
+	_sync_water_door()
 	if _phone != null:
 		_phone.refresh_badge()
 	if _player:
@@ -2071,6 +2266,10 @@ func _process(delta: float) -> void:
 
 	_advance_net(delta)
 	_update_boids_fish_ai(delta)
+	_glow_t -= delta
+	if _glow_t <= 0.0:
+		_glow_t = 0.15
+		update_match_glows()
 
 	# Smooth elliptical 3D swimming + S-wave tail undulation inside the 10 Wall Exhibit Aquariums!
 	for et in _exhibit_tanks:

@@ -222,4 +222,5 @@ func _transition_to(scene_path: String, mode: String, with_start_menu: bool) -> 
 	await tw2.finished
 	GraphicsQuality.apply(_current_scene)   # again, for anything the room built after its first frame
 	_transitioning = false
+	RoomGuide.show_if_new(self, _current_scene)   # first visit: how this room works
 	_start_warmup()

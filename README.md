@@ -27,6 +27,8 @@ Start on a cozy, colorful **Start Menu (`Sort Anything!`)** overlaid live on **Y
   - **Pick up & put down** individual physics-driven candies with your fingers (`LMB` / `RMB`), sort matching varieties into **pure same-type floor piles**, and **scoop whole pure piles** (`R` / `RMB`) straight into your cupped hands (`12 → 24` pieces with upgrades) to pour into the **18 Glass Candy Jars** organized on a tall **3-level vertical shelving unit**!
   - **Nimble Finger Pull Upgrade**: Hold `LMB` to pull `2 → 5` matching candies right into your fingers without needing a pile scoop!
   - **Hireable Helper Rats**: Walk up to a bedroom mouse-hole rat and press `[E]` to **pay Sugar Coins & pat them on the head** — they'll put on a cute bandana, look around at the candies, and slowly sort matching pieces into neat pure floor piles for you!
+  - **Taking one back out**: `RMB` on a jar takes its top candy back into your hand, so you can show a rat (or a spider) what to fetch without hunting the floor for a piece.
+  - **Telling the spiders what to web**: with Web-Sorting Spiders, aim up at a ceiling spider while holding a candy and press `[E]`; she webs up that kind (a little label says which) until there's none left on the floor, then goes back to picking the biggest pile. `[E]` with empty hands lets her choose again.
   - **Edible Golden King-Size Bars**: Find & eat all 8 hidden Golden Bars with a 3-bite crunching animation & cozy androgynous happy sigh (`+350 Coins` each!).
 - **Rainy Moonlit 3D Delivery Window & Interactive Trinket Binder (`Tab`)**:
   - Look outside onto a full 3D rainy Halloween night: wooden front porch extending from the window, moonlit grassy yard, crooked fence, gnarled trees, glowing full moon, falling 3D rain, occasional lightning flashes & thunder, and an eagerly **peeking Trick-or-Treater kid**!
@@ -76,6 +78,8 @@ The main tank is 15.2 × 9.35 m and runs from a cavern floor two stories below t
 
 The 500 fish (50 per species) are drawn with one `MultiMesh` per species (`assets/shaders/fish_swim_multi.gdshader` reads each fish's tail phase from the instance custom data), swim in schools of ~10 (shared goal + cohesion/alignment per school, grid-based separation), steer around the rock and ease away from Alice when she swims close. Tunables are the `FISH_*` / `SEP_*` constants at the top of `AquariumRoomController.gd`; wall exhibits count to 50 but draw at most `EXHIBIT_VISIBLE_MAX` fish. Tests: `res://tests/aquarium_cavern.tscn`.
 
+**Mermaid's Water Door** (25 Doubloons, first on Captain Clink's Dive gear page): opens a gold-arched doorway with a water curtain in the front glass, between the first two mullions left of centre, with a little ramp up onto the reef shelf. Walk straight in and swim back out the same way. **Glowing exhibits**: the exhibit for each kind of fish in your basket pulses in that fish's colour; a kind with no exhibit yet lights the nearest open one (`MatchGlow.gd`, `assets/shaders/match_glow.gdshader`). Swimming now pushes off the sand when you start moving, so you can't wedge yourself on the shelf edge.
+
 Her new voice sounds (sneezes, sigh, yawn, giggle) are synthesized by `python3 art_pipeline/generate_alice_voice.py`.
 
 ## Grandma White's button parlour (Door 4)
@@ -85,6 +89,8 @@ Her new voice sounds (sneezes, sigh, yawn, giggle) are synthesized by `python3 a
 There are **18,650 buttons**: 25 kinds × 746 (`ButtonCatalog.gd`), in many colours, shapes (round with 2 or 4 holes, domes, hearts, card suits, stars, flowers, squares, hexagons, teardrops, rosettes, toggles, ovals) and sizes. Each kind is one `MultiMesh` with meshes built in `ButtonShapes.gd`; `ButtonManager.gd` keeps them in a grid for aiming and pick-ups. They sit in eight heaps on the rugs, scattered across the floor, on the tea table and cushions, and in six blue cookie tins (`[E]` tips one out). The first kind poured into one of the hutch's 25 jam jars claims it. Saving keeps the jar contents and which tins are poured.
 
 The Wonderland nods: flamingo figurines on the mantel and a flamingo lamp, flamingo croquet mallets (and a hedgehog) in the umbrella stand, a card-soldier plush on the sofa, the Dormouse asleep in a teapot, the Hatter's hat (10/6) on the head chair, a Cheshire grin over the fireplace, a "We're all mad here" sampler, half-painted roses, the Caterpillar on a mushroom, a teacup chandelier, a clock stuck at tea-time and a very small door. The slice of cake marked **EAT ME** can be eaten as often as you like: it makes Alice 2.4× taller, too big to stand under the ceiling (or to leave through the door), so she crawls until she drinks the **DRINK ME** bottle or her shrink elixir `[1]`. A sip of DRINK ME at normal size shrinks her; the cake grows her back.
+
+The drawer for the buttons in your hands glows (the nearest empty drawer for a kind with none yet), the same as the aquarium exhibits.
 
 Models: `art_pipeline/parlour.py` (Blender 5, vertex-coloured, writes `assets/models/parlour/`). Music and sound effects: `art_pipeline/generate_parlour_audio.py`. Tests: `res://tests/button_room.tscn`. (The potion room's cat is now called Cheshire.)
 
@@ -110,6 +116,10 @@ Files:
 - Icons and TIX-E's portrait: `art_pipeline/arcade_icons.gd`.
 - Audio (chiptune loop and SFX): `art_pipeline/generate_arcade_audio.py`.
 - Tests: `res://tests/arcade_room.tscn`.
+
+## How this room works (room guides)
+
+The first time Alice walks into a sorting room (candy, potions, aquarium, buttons, prize vault, bookshop, Dad's garage) a short card explains the goal and the controls in 4–5 steps, with key chips. It pauses the game until you close it. **Pause → Controls → How this room works** shows it again any time. Which rooms have been explained is saved (`GameState.guides_seen`, cleared on a new game). The text lives in `scripts/ui/RoomGuide.gd` (`GUIDES`); write keys as `{LMB}`. Test: `tests/feedback_round.tscn` (with the jar, spider, glow and Water Door changes).
 
 ## Colorblind support
 

@@ -19,7 +19,7 @@ const STOCK := [
 	["finger_pull","hand_scoop","helper_rats","rat_speed","tidy_aura","comfy_socks",
 	"rat_buckets","lucky_shot","selective_grab","pet_distraction","spider_helpers"],
 	["cigarettes","pour_gloves","crystal_sight","alchemist_boots","steady_tray","crystal_bonus"],
-	["wide_net","swim_fins","net_basket"],
+	["wide_net","swim_fins","net_basket","water_door"],
 	["nimble_fingers","apron_pocket","teacup_scoop","spectacles","pocket_watch"],
 	["armful_strap","book_cart","bookmark_magnet","reading_lantern","quell_chime","owl_assistants"],
 	["prize_vac","prize_sack","bundle_bags","magnet_hoops","grippy_claw","tixe_helper"]
@@ -46,6 +46,7 @@ const HINTS := {
 	"wide_net":"Widen the catch radius to scoop up darting fish.",
 	"swim_fins":"Swim faster through the main tank.",
 	"net_basket":"Carry more fish between visits to the exhibits.",
+	"water_door":"A door in the front glass. Walk right into the tank, no ladder.",
 	"nimble_fingers":"Click a button and its matching neighbours come along too.",
 	"apron_pocket":"Deeper pockets carry more buttons between the heaps and the hutch.",
 	"teacup_scoop":"R scoops a handful of the kind you're looking at.",
@@ -342,6 +343,8 @@ func _select(page: int) -> void:
 			_pellet(i,AquariumCatalog.FISH_SPECIES[i])
 	else:
 		var keys: Array = STOCK[kind]
+		if kind==2:
+			keys = ["water_door","wide_net","swim_fins","net_basket"]
 		if kind==0:
 			keys = ["finger_pull","hand_scoop","tidy_aura","comfy_socks","lucky_shot","selective_grab"] if page==0 else ["helper_rats","rat_speed","rat_buckets","spider_helpers","pet_distraction"]
 		for i in keys.size(): _upgrade(i,keys[i])
@@ -373,7 +376,7 @@ func _definition(key: String) -> Dictionary:
 
 func _upgrade(i: int, key: String) -> void:
 	var info := _definition(key)
-	var wide := kind==2
+	var wide: bool = kind==2 and (STOCK[kind] as Array).size() <= 3
 	var rect := Rect2(0,i*149,798,137) if wide else Rect2((i%2)*405,floori(i/2.)*149,393,137)
 	var card := _panel(_shelf,rect,_paper,_accent)
 	var icon_id: int
@@ -384,7 +387,7 @@ func _upgrade(i: int, key: String) -> void:
 		icon_id = [0,11,17,24,0,30][kind] + STOCK[kind].find(key)
 	var offset := 113 if wide else 81
 	var icon_rect := Rect2(15,23,89,89) if wide else Rect2(9,12,65,65)
-	_texture(card,icon_rect,_badge(icon_id))
+	_texture(card,icon_rect,load("res://assets/textures/merchants/water_door.svg") if key == "water_door" else _badge(icon_id))
 	_label(card,Rect2(offset,10,rect.size.x-offset-6,26),info.name,16,_base,true)
 	var desc := _label(card,Rect2(offset,39,rect.size.x-offset-12,40),"",15,_base.lightened(.13))
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -466,10 +469,11 @@ func _buy(key: String) -> void:
 		match key:
 			"helper_rats": reply = "One more spot on the crew! Pat a rat with E to recruit it."
 			"rat_buckets": reply = "Each rat can carry %d sweets now. Mind the tails!" % GameState.get_rat_bucket_capacity()
-			"spider_helpers": reply = "Look up! Each web can hold %d sweets." % GameState.get_spider_bundle_size()
+			"spider_helpers": reply = "Look up! Each web can hold %d sweets. Show a spider a sweet with E to pick what she webs." % GameState.get_spider_bundle_size()
 			"selective_grab": reply = "Hold LMB near a pile to pull up to %d matching sweets." % GameState.get_selective_grab_limit()
 			"cigarettes": reply = "I've left the pack on the table. Let's hope he takes the hint."
 			"net_basket": reply = "Room for %d fish. Don't forget to come up for air." % GameState.get_aquarium_basket_cap()
+			"water_door": reply = "There's a door in the front glass now. Walk right in. The water knows to stay put."
 			"nimble_fingers": reply = "Quick fingers! Up to %d matching buttons come along with every pick." % GameState.get_button_pull_count()
 			"apron_pocket": reply = "There. Room for %d buttons in those pockets now." % GameState.get_button_hand_capacity()
 			"teacup_scoop": reply = "Mind you don't drink from it. %d buttons to a scoop." % GameState.get_button_scoop_cap()

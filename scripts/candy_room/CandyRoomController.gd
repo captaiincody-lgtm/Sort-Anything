@@ -856,6 +856,33 @@ func _handle_aim_and_interactions() -> void:
 				_hud.show_toast("Pour or drop other candies before scooping a web bundle!", 2.0, CuteUI.PEACH_BORDER)
 		return
 
+	# 1a3. A ceiling Jumping Spider: show her a candy and she'll web up that kind
+	if collider and collider.has_meta("ceiling_spider") and _carried_jar == null:
+		var s_idx: int = int(collider.get_meta("ceiling_spider"))
+		var held_t := _candy_mgr.get_active_bucket_type()
+		var cur_t := _decor.get_spider_assigned_type(s_idx)
+		var has_webs := GameState.get_spider_bundle_size() > 0
+		var title := "Jumping Spider" if cur_t < 0 else "Jumping Spider (webbing %s)" % str(CandyCatalog.get_by_index(cur_t).get("name", "Candy"))
+		var sub := ""
+		if not has_webs:
+			sub = "Web-Sorting Spiders on 555-SORT lets her bundle candy"
+		elif held_t >= 0:
+			sub = "[E] Web up %s" % str(CandyCatalog.get_by_index(held_t).get("name", "Candy"))
+		elif cur_t >= 0:
+			sub = "[E] Let her choose  •  Hold a candy to pick one"
+		else:
+			sub = "Hold a candy and [E] to pick what she webs"
+		_hud.set_prompt(title, sub, Color(0.86, 0.78, 1.0))
+		if has_webs and Input.is_action_just_pressed("interact"):
+			if held_t >= 0:
+				var nm := _decor.assign_spider_candy_type(s_idx, held_t)
+				_hud.show_toast("🕷 She'll web up %s next!" % nm, 2.4, CandyCatalog.get_by_index(held_t).get("color", CuteUI.MINT_BORDER))
+			elif cur_t >= 0:
+				_decor.assign_spider_candy_type(s_idx, -1)
+				_hud.show_toast("🕷 She'll pick the biggest pile herself.", 2.2, CuteUI.LAVENDER_BORDER)
+			_player.pulse_hand("pat")
+		return
+
 	# Carrying ANY Candy Jar (empty, partially filled, or sealed!) -> place on any horizontal surface or return!
 	if _carried_jar != null:
 		var can_place := false
@@ -1210,18 +1237,31 @@ func _handle_jar_interaction(jar: CandyJar) -> void:
 	else:
 		var info := CandyCatalog.get_by_index(jar.assigned_type)
 		var held_matching: int = (_candy_mgr.bucket_by_type.get(jar.assigned_type, []) as Array).size()
+		var take := "  •  [RMB] Take One" if jar.filled_count > 0 else ""
 		if held_matching > 0:
 			_hud.set_prompt(
 				"%s Jar (%d/%d)" % [info["name"], jar.filled_count, int(info["count"])],
-				"[LMB] Pour %d  •  [E] Move" % held_matching,
+				"[LMB] Pour %d  •  [E] Move%s" % [held_matching, take],
 				info["color"].lightened(0.25)
 			)
 		else:
 			_hud.set_prompt(
 				"%s Jar (%d/%d)" % [info["name"], jar.filled_count, int(info["count"])],
-				"[E] Move Jar",
+				"[E] Move Jar%s" % take,
 				Color(0.90, 0.85, 0.95)
 			)
+		# take one back out: hand it to a rat ([E]) or a spider to show them what to fetch
+		if Input.is_action_just_pressed("secondary_action"):
+			var got := _candy_mgr.take_one_from_jar(jar)
+			if got > 0:
+				SoundManager.play_sfx("jar_clink", randf_range(1.05, 1.2), -6.0)
+				_player.pulse_hand("scoop")
+				_hud.show_toast("Took a %s — show it to a rat or a spider with [E]" % info["name"], 2.6, info["color"].lightened(0.2))
+			elif got == 0:
+				_hud.show_toast("Hands full!", 1.6, CuteUI.PEACH_BORDER)
+			elif got == -2:
+				_hud.show_toast("Put down the pile in your hands first!", 2.0, CuteUI.PEACH_BORDER)
+			return
 
 	if Input.is_action_pressed("primary_action") and _deposit_cd <= 0.0:
 		var res := _candy_mgr.deposit_into_jar(jar, 24)

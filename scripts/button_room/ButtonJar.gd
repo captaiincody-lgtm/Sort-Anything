@@ -25,6 +25,7 @@ var _focus := 0.0
 var _linger := 0.0
 var _flash := 0.0
 var _pane: StandardMaterial3D
+var glow: MatchGlow
 
 
 func _print_line(y: float, size: float) -> Label3D:
@@ -79,6 +80,10 @@ func build() -> void:
 	_award = Parlour.piece("spool_rosette")
 	_award.position = Vector3(0.17, 0.307, 0.252)
 	_tray.add_child(_award)
+	# lights up when Alice holds buttons that go here
+	glow = MatchGlow.make(Vector3(0.47, 0.40, 0.03), 0.032, 0.14)
+	glow.position = Vector3(0, 0.199, 0.262)
+	add_child(glow)
 	refresh()
 
 

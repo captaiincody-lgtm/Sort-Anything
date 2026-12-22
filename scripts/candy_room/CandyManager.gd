@@ -851,6 +851,42 @@ func scoop_spider_bundle_cids(cids: Array, type_idx: int) -> int:
 	return taken
 
 
+func take_one_from_jar(jar: CandyJar) -> int:
+	"""Takes the top candy back out of a jar into Alice's hand (to show a rat or a spider what to fetch).
+	Returns 1 when taken, 0 when hands are full, -1 when the jar has nothing to give, -2 when the hand
+	holds a scooped pile of something else."""
+	if jar == null or jar.assigned_type < 0 or jar.filled_count <= 0 or jar.is_sealed or jar.is_delivered or jar.is_carried:
+		return -1
+	var t_idx := jar.assigned_type
+	if held_is_scooped and bucket_total > 0 and not bucket_by_type.has(t_idx):
+		return -2
+	var cap := maxi(GameState.get_hand_scoop_capacity(), GameState.get_finger_pull_limit())
+	if bucket_total >= cap:
+		return 0
+	var cid := -1
+	var best_slot := -1
+	for i in range(total_candies):
+		if c_state[i] == State.IN_JAR and c_jar[i] == jar.jar_index and c_slot[i] > best_slot:
+			best_slot = c_slot[i]
+			cid = i
+	if cid < 0:
+		return -1
+	var xf := jar.get_slot_world_transform(best_slot, t_idx)
+	c_jar[cid] = -1
+	c_slot[cid] = -1
+	c_pos[cid] = xf.origin
+	c_state[cid] = State.LOOSE
+	if t_idx < _loose_count_by_type.size():
+		_loose_count_by_type[t_idx] += 1
+	_start_fly_to_bucket(cid)
+	active_bucket_type = t_idx
+	jar.register_candy_removed()
+	GameState.halloween_sorted = maxi(0, GameState.halloween_sorted - 1)
+	GameState.progress_updated.emit(GameState.halloween_sorted, total_candies)
+	bucket_changed.emit()
+	return 1
+
+
 func place_held_candies(target_pos: Vector3, max_drop: int = -1) -> int:
 	"""Gently places held candies from your fingers onto the floor/pile with realistic physics drop & settling!"""
 	if bucket_total <= 0 or active_bucket_type < 0:

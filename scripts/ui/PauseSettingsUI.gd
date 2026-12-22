@@ -41,6 +41,8 @@ var _sheets: Array[VBoxContainer] = []
 var _tabs: Array[Button] = []
 var _mix := {}
 var _chapter: Label
+var _how_btn: Button
+var _how_room := ""
 var _buttons: VBoxContainer
 
 func _caption(parent: Control, title: String, pt: int, color: Color) -> Label:
@@ -111,6 +113,13 @@ func _build_ui() -> void:
 	_heading.position = Vector2(145,32)
 	_chapter = _caption(panel,"Controls",26,Art.MILK)
 	_chapter.position = Vector2(571,35)
+	_how_btn = Button.new()
+	_how_btn.text = "How this room works"
+	CuteUI.style_pill_button(_how_btn, Color("ffd98a"), CuteUI.GOLD_BORDER, CuteUI.INK_DARK, 14)
+	_how_btn.position = Vector2(571, 72)
+	_how_btn.visible = false
+	_how_btn.pressed.connect(func(): RoomGuide.open(self, _how_room))
+	panel.add_child(_how_btn)
 	var tabs := HBoxContainer.new()
 	tabs.position = Vector2(52,111)
 	tabs.size.x = 414
@@ -224,9 +233,11 @@ func _controls() -> void:
 	for child in _guide.get_children():
 		_guide.remove_child(child)
 		child.queue_free()
+	var room := get_parent().scene_file_path.get_file().get_basename()
+	_how_room = room
+	_how_btn.visible = RoomGuide.has_guide(room)
 	_section("Movement", [["W A S D","Walk"],["Shift","Sprint"],["Space","Jump"],["C / Ctrl","Crouch / double C for prone"]])
 	var actions := [["Tab","Open trinket binder"],["Esc","Pause or go back"]]
-	var room := get_parent().scene_file_path.get_file().get_basename()
 	match room:
 		"AquariumRoom":
 			_section("Aquarium", [["Left click","Swing net or deposit fish"],["Right click","Throw pellets"],["Scroll","Choose pellet type"],["W / Space","Climb up a ladder"],["S / C","Climb down a ladder"]])
@@ -235,11 +246,13 @@ func _controls() -> void:
 		"ButtonRoom":
 			_section("Button parlour", [["Left click","Pick up or file buttons"],["Scroll","Switch button type"],["E","Interact or tip the tin"],["Q","Ping nearby buttons"]])
 		"CandyRoom":
-			_section("Candy sorting", [["Left click","Pick up or fill a jar"],["Scroll","Switch candy type"],["F / RMB","Put down a pile"],["R","Scoop a matching pile"],["E","Move a jar or pat a rat"],["Q","Ping nearby candy"]])
+			_section("Candy sorting", [["Left click","Pick up or fill a jar"],["Scroll","Switch candy type"],["F / RMB","Put down, or take one from a jar"],["R","Scoop a matching pile"],["E","Move a jar, pick for a rat or spider"],["Q","Ping nearby candy"]])
 		"ArcadeRoom":
 			_section("Prize Vault", [["Hold LMB","Collect prizes with the vac"],["Left click","Toss into a matching hoop"],["E","Use a claw machine"]])
 		"BookshopRoom":
 			_section("Moon & Moth", [["Left click","Pick up or shelve books"],["R","Summon the cart"],["E","Transfer books"],["Q","Use the reading lantern"]])
+		"GarageRoom":
+			_section("Dad's garage", [["LMB / E","Pick up, put away, throw out"],["Hold E","Clean a stain"],["RMB","Put something down"],["T","Idea notebook"]])
 		"Hallway":
 			_section("Sorting hallway", [["E / Click","Open a door or look closer"],["E","Knock on a locked door"]])
 		_:

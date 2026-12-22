@@ -234,9 +234,28 @@ func _build_cute_ceiling_jumping_spiders() -> void:
 		thread.visible = false
 		add_child(thread)
 
+		# something to aim at, so Alice can show a spider which candy to fetch
+		var hit := StaticBody3D.new()
+		hit.name = "SpiderHit"
+		var hs := CollisionShape3D.new()
+		var sph := SphereShape3D.new()
+		sph.radius = 0.30
+		hs.shape = sph
+		hit.add_child(hs)
+		hit.set_meta("ceiling_spider", idx)
+		hit.collision_layer = 1 << 9   # only the aim ray sees her; nobody bumps into her on her thread
+		hit.collision_mask = 0
+		sp.add_child(hit)
+		var lbl_id := -1
+		if _world_labels != null:
+			lbl_id = _world_labels.register_label(sp, Vector3(0.0, 0.34, 0.0), "", 11, Color(0.92, 0.88, 1.0), 7.0, true)
+			_world_labels.update_label(lbl_id, "", Color(-1, -1, -1), false)
+
 		_spiders.append({
 			"idx": idx,
 			"node": sp,
+			"assigned": -1,
+			"label_id": lbl_id,
 			"thread": thread,
 			"bay": bay,
 			"target": Vector2(_rng.randf_range(bay["min_x"], bay["max_x"]), _rng.randf_range(bay["min_z"], bay["max_z"])),
@@ -777,6 +796,32 @@ func _update_frankenstein(delta: float) -> void:
 		_frank_light.light_energy = 1.45 + 0.25 * sin(_frank_idle_t * 2.2)
 
 
+## Tells one ceiling spider which candy to web up (-1 = she picks the biggest pile herself).
+func assign_spider_candy_type(spider_idx: int, candy_type_idx: int) -> String:
+	if spider_idx < 0 or spider_idx >= _spiders.size():
+		return ""
+	var s: Dictionary = _spiders[spider_idx]
+	s["assigned"] = candy_type_idx
+	var lid: int = int(s.get("label_id", -1))
+	if candy_type_idx < 0:
+		if _world_labels != null and lid >= 0:
+			_world_labels.update_label(lid, "", Color(-1, -1, -1), false)
+		return ""
+	var info := CandyCatalog.get_by_index(candy_type_idx)
+	if _world_labels != null and lid >= 0:
+		_world_labels.update_label(lid, "🕷 Webbing %s" % str(info.get("name", "Candy")), (info.get("color", Color.WHITE) as Color).lightened(0.25), true)
+	# don't make her wait out a long rest before going for it
+	if str(s.get("web_state", "roam")) == "roam":
+		s["web_cd"] = minf(float(s.get("web_cd", 2.0)), 1.5)
+	return str(info.get("name", "Candy"))
+
+
+func get_spider_assigned_type(spider_idx: int) -> int:
+	if spider_idx < 0 or spider_idx >= _spiders.size():
+		return -1
+	return int(_spiders[spider_idx].get("assigned", -1))
+
+
 func _update_spider_thread(thread: MeshInstance3D, spider_pos: Vector3) -> void:
 	if thread == null:
 		return
@@ -957,6 +1002,13 @@ func _update_spiders(delta: float) -> void:
 			s["web_cd"] = float(s.get("web_cd", 6.0)) - delta
 			if float(s["web_cd"]) <= 0.0:
 				var pick_t := _candy_mgr.get_best_rat_target_type([])
+				var want: int = int(s.get("assigned", -1))
+				if want >= 0:
+					if _candy_mgr.get_loose_count_for_type(want) <= 0:
+						# all of that candy is picked up: back to choosing for herself
+						assign_spider_candy_type(int(s["idx"]), -1)
+					else:
+						pick_t = want
 				if pick_t >= 0 and _candy_mgr.get_loose_count_for_type(pick_t) >= 2:
 					s["web_type"] = pick_t
 					s["web_state"] = "rappel_down"

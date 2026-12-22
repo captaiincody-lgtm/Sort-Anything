@@ -366,10 +366,46 @@ func _process(delta: float) -> void:
 		_save_t = 0.0
 		_save_room_state()
 	parlour.grandma.update(delta, _player.global_position)
+	_glow_t -= delta
+	if _glow_t <= 0.0:
+		_glow_t = 0.15
+		update_match_glows()
 	if _is_paused or _ui_open or _player.input_locked:
 		_hud.set_prompt("")
 		return
 	_aim()
+
+
+var _glow_t := 0.0
+
+
+## Lights the drawer for each kind of button in Alice's hands (or the nearest empty drawer
+## for a kind that has none yet).
+func update_match_glows() -> void:
+	var kinds := mgr.held_types()
+	var open_for := -1
+	for t in kinds:
+		if not mgr.type_claimed(int(t)):
+			open_for = int(t)
+			break
+	var nearest: ButtonJar = null
+	if open_for >= 0:
+		var best := INF
+		for j in mgr.jars:
+			if j.type_idx < 0:
+				var d := j.global_position.distance_squared_to(_player.global_position)
+				if d < best:
+					best = d
+					nearest = j
+	for j in mgr.jars:
+		if j.glow == null:
+			continue
+		if j.type_idx >= 0 and kinds.has(j.type_idx) and not j.full():
+			j.glow.set_on(true, ButtonCatalog.color(j.type_idx).lightened(0.2))
+		elif j == nearest:
+			j.glow.set_on(true, ButtonCatalog.color(open_for).lightened(0.4), 0.6)
+		else:
+			j.glow.set_on(false)
 
 
 func _pressed() -> bool:

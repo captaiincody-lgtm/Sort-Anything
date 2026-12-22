@@ -317,6 +317,11 @@ func register_candy_added(silent_restore: bool = false) -> void:
 	_refresh_visuals()
 
 
+func register_candy_removed() -> void:
+	filled_count = maxi(0, filled_count - 1)
+	_refresh_visuals()
+
+
 func set_carried(carried: bool) -> void:
 	is_carried = carried
 	_jar_visual.visible = not carried and not is_delivered
@@ -408,9 +413,8 @@ func _refresh_visuals() -> void:
 		_fill_core.position.y = 0.04 + 0.22 * h_scale
 
 	if _world_labels != null and _label_id >= 0:
-		if is_delivered:
-			_world_labels.update_label(_label_id, "★ DELIVERED ★", Color(0.55, 1.0, 0.65), true)
-		elif is_carried:
+		if is_delivered or is_carried:
+			# a delivered jar is gone through the window: no label left floating where it last stood
 			_world_labels.update_label(_label_id, "", Color(-1, -1, -1), false)
 		elif is_sealed:
 			_world_labels.update_label(_label_id, "★ FULL! [E] ★", Color(1.0, 0.90, 0.28), true)

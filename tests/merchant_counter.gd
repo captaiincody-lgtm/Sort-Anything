@@ -68,7 +68,7 @@ func _ready() -> void:
 		shop.queue_free()
 		await get_tree().process_frame
 	await get_tree().create_timer(.5).timeout
-	check(count==35,"Check inventory size")
+	check(count==36,"Check inventory size")
 	if FileAccess.file_exists(GameState.SAVE_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.SAVE_PATH))
 	print(count," items tested, ",failures," failures")

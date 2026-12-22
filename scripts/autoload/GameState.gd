@@ -280,6 +280,7 @@ var aquarium_upgrades: Dictionary = {
 	"wide_net": 0,        # Wider fish net sweep radius
 	"swim_fins": 0,       # Faster underwater swimming
 	"net_basket": 0,      # Hold more fish in net at once (5 -> 10)
+	"water_door": 0,      # A doorway in the front glass: walk straight into the big tank
 }
 
 const POTION_UPGRADE_DEFS: Dictionary = {
@@ -349,6 +350,13 @@ const AQUARIUM_UPGRADE_DEFS: Dictionary = {
 		"costs": [75, 175, 320],
 		"values_label": ["10 fish", "15 fish", "20 fish", "25 fish"],
 	},
+	"water_door": {
+		"name": "Mermaid's Water Door",
+		"desc": "Opens a doorway in the front glass so Alice can walk straight into the big tank from the gallery. The water stays put. Mermaid magic.",
+		"max": 1,
+		"costs": [25],
+		"values_label": ["Closed", "Open"],
+	},
 }
 
 var trinkets_collected: Array[String] = []
@@ -365,6 +373,7 @@ var discovered_photos: Array[String] = []   # memory ids found (see MEMORY_DEFS)
 var story_items: Array[String] = []         # STORY_ITEM_DEFS ids Alice is carrying
 var story_flags: Dictionary = {}            # e.g. cabinet_open, book_shelved, garage_unlocked, helen_called
 var garage_state: Dictionary = {}           # the garage room's saved layout and ideas
+var guides_seen: Array[String] = []         # rooms whose how-to card has been shown (RoomGuide)
 
 # Expanded tactile bedroom-sorting upgrades + 5 specialty high-tier Sugar Cube upgrades!
 var upgrades: Dictionary = {
@@ -1036,6 +1045,10 @@ func add_doubloons(amount: int) -> void:
 	doubloons_changed.emit(aquarium_doubloons)
 
 
+func has_aquarium_water_door() -> bool:
+	return int(aquarium_upgrades.get("water_door", 0)) > 0
+
+
 func get_aquarium_upgrade_cost(key: String) -> int:
 	if not AQUARIUM_UPGRADE_DEFS.has(key):
 		return -1
@@ -1351,6 +1364,7 @@ func save_game() -> void:
 		"story_items": story_items,
 		"story_flags": story_flags,
 		"garage_state": garage_state,
+		"guides_seen": guides_seen,
 		"upgrades": upgrades,
 		"settings": {
 			"pet_chaos_enabled": pet_chaos_enabled,
@@ -1468,6 +1482,11 @@ func load_game() -> void:
 	story_flags = sf if typeof(sf) == TYPE_DICTIONARY else {}
 	var gs = parsed.get("garage_state", {})
 	garage_state = gs if typeof(gs) == TYPE_DICTIONARY else {}
+	guides_seen.clear()
+	var gsn = parsed.get("guides_seen", [])
+	if typeof(gsn) == TYPE_ARRAY:
+		for r in gsn:
+			guides_seen.append(str(r))
 	var rds = parsed.get("rat_drop_spots", {})
 	rat_drop_spots = rds if typeof(rds) == TYPE_DICTIONARY else {}
 	var u = parsed.get("upgrades", {})
@@ -1589,6 +1608,7 @@ func reset_all_progress() -> void:
 	story_items.clear()
 	story_flags = {}
 	garage_state = {}
+	guides_seen.clear()
 	for k in upgrades.keys():
 		upgrades[k] = 0
 	saved_room_state = {}

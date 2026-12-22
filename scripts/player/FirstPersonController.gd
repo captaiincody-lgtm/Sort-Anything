@@ -1109,6 +1109,10 @@ func _physics_process(delta: float) -> void:
 			velocity = velocity.lerp(swim_v * sw_spd, clampf(delta * 6.5, 0.0, 1.0))
 			if swim_v.length_squared() < 0.01:
 				velocity.y = lerpf(velocity.y, -0.14, clampf(delta * 2.5, 0.0, 1.0))
+			elif is_on_floor():
+				# push off the sand when she starts swimming, so she never drags along the floor
+				# (and can't wedge herself on the edge of the reef shelf)
+				velocity.y = maxf(velocity.y, 0.45)
 		else:
 			velocity = velocity.lerp(Vector3.ZERO, clampf(delta * 5.0, 0.0, 1.0))
 	elif not seated_static:
